@@ -331,9 +331,10 @@ def open_session(name="", first=""):
             st = read_state()
             st.setdefault("opened", {})[str(pid)] = {"name": name if named else "", "at": time.strftime("%Y-%m-%d %H:%M")}
             write_state(st)
-            hidden = minimize_new(windows_before)
-            log("opened pid %d name %r%s" % (pid, name if named else "", ", minimised" if hidden else ""))
-            return {"ok": True, "pid": pid, "name": name if named else "", "named": named, "minimized": bool(hidden)}
+            minimised = minimize_new(windows_before)   # not `hidden`: that is the module this function starts with
+            log("opened pid %d name %r%s" % (pid, name if named else "", ", minimised" if minimised else ""))
+            return {"ok": True, "pid": pid, "name": name if named else "", "named": named,
+                    "minimized": bool(minimised)}
         time.sleep(0.5)
     log("open: no new session appeared")
     return {"ok": False, "error": "the shortcut was started but no new Claude session appeared in %d s" % OPEN_WAIT_S}

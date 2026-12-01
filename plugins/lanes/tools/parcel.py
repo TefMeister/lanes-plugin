@@ -285,8 +285,11 @@ def wake_local_keeper():
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import doorman
         doorman.wake_keeper()
-    except Exception:  # noqa: BLE001 - the upload is done; a wake that cannot run is only a missed nudge
-        pass
+    except Exception as e:  # noqa: BLE001 - the upload is done; a wake that cannot run is only a missed nudge,
+        try:                #   but it is written down: a silent one hid a broken Keeper wake for a whole release
+            doorman.log("wake failed: %s: %s" % (type(e).__name__, e))
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def push_direct(pid):
