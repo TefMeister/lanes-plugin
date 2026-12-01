@@ -7,7 +7,7 @@ create a slash command so that you go through all this info and filter out thing
 it, just puttin it in categories of camera work, guns, jitter data, first person stuff, enemies in game, menus ... we
 need to save all the collected data in the MEGA transfer folder so both pc's can access it freely."
 
-    python gd.py where                          the Gold Digger folder (lanes.conf `gold_digger =`, else
+    python gd.py where                          the Gold Digger folder (lanes.conf `gold_digger = <full path>`, else
                                                 <transfer>/Gold Digger, else ~/Lanes Gold Digger)
     python gd.py sources <game>                 where this PC finds that game's logs (one list per PC)
     python gd.py sources <game> add <glob> [<shelf>]   add a place: a file, a folder or a pattern; ~ allowed
@@ -130,7 +130,10 @@ def root():
     if os.environ.get("LANES_GD_DIR"):
         return os.environ["LANES_GD_DIR"]
     own = conf("gold_digger")
-    if own:
+    # `gold_digger = on` is also the feature switch (features.py): a value that is not a full path is not a folder.
+    # Read as one, the shelves went to a folder named "on" under whatever folder the tool ran from (Workshop
+    # 2026-12-01: steamapps/common/on, invisible to a /lanes:gd started anywhere else).
+    if own and os.path.isabs(own):
         return own
     t = conf("transfer")
     return os.path.join(t, "Gold Digger") if t else os.path.join(HOME, "Lanes Gold Digger")
