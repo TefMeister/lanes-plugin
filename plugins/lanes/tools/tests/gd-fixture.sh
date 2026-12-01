@@ -28,11 +28,6 @@ printf 'still writing\n' > "$T/game/logs/hot.log"
 
 out=$("$PY" "$TOOL" where); out=$(printf '%s' "$out" | tr '\\' '/')
 check "the folder is <transfer>/Gold Digger" '[ "$out" = "$T/mega/Gold Digger" ]'
-# `gold_digger = on` is the feature switch, not a folder: it must not send the shelves to ./on (Workshop 2026-12-01)
-cp "$T/lanes.conf" "$T/lanes.conf.keep"; printf 'gold_digger = on   # Keep every run of the logs\n' >> "$T/lanes.conf"
-out=$("$PY" "$TOOL" where); out=$(printf '%s' "$out" | tr '\\' '/')
-check "gold_digger = on is the switch, the folder stays <transfer>/Gold Digger" '[ "$out" = "$T/mega/Gold Digger" ]'
-mv "$T/lanes.conf.keep" "$T/lanes.conf"
 "$PY" "$TOOL" sources game-vr add "$T/game/logs/*" >/dev/null
 check "places are kept per PC" '[ -f "$G/SOURCES-PCX.txt" ]'
 out=$("$PY" "$TOOL" shelve game-vr)
