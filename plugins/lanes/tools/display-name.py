@@ -128,6 +128,12 @@ def main(argv):
                   file=sys.stderr)
             return 2
         print("display name set to %s in %s" % (value, write(value)))
+        login = (os.environ.get("USERNAME") or os.environ.get("USER") or "").strip().lower()
+        if len(login) >= 3 and login in value.lower().split() and login != value.lower():
+            # 0.126.0 (issue #8): said once, so the choice is a known one
+            print("note: this name holds this PC's login as one of its words. Lanes will write it in notes and "
+                  "on GitHub as part of your name; your home-folder paths stay refused. If that is not wanted, "
+                  "choose another name: display-name.py set <name>")
         return 0
     print(__doc__, file=sys.stderr)
     return 2

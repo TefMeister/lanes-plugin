@@ -34,6 +34,12 @@ second file whenever it is up, and if it is not up yet leaves a quiet watcher th
 restarts the recording so both files begin together). `sim <exe>` says whether it is up. The main window never picks
 the preview, even when the preview is the bigger window.
 
+A RECORDING NEVER OUTLIVES ITS GAME (0.126.0, issue #17): the guard stops a recording about 15 s after the game's
+process is gone, `stop` with nothing recording drops the state (so a guard mid-restart cannot bring it back), and a
+recording that OBS's own guard stopped is never restarted. That OBS-side guard ships beside this file,
+`obs-recording-guard.lua`: in OBS, Tools -> Scripts -> + adds it (with OBS fully closed edits to the scene collection
+stick); it stops ANY recording when the drive is under 20 GB free or after 180 minutes, both set in that window.
+
 THE CLOCK BESIDE EACH FILE (0.76.0): every saved file gets a small `<file>.json` beside it saying when its first frame
 was on the PC's clock (`start_ms`, milliseconds since 1970: the moment OBS confirmed recording, less how long OBS
 says it had already run), when it stopped, which game and which window. BeG0nE lines a jitter log up with it by that
@@ -59,6 +65,11 @@ BREAKS_LOG = os.path.join(os.path.expandvars("%LOCALAPPDATA%"), "obs-rec-breaks.
 GUARD_POLL_S = 5        # how often the guard looks at OBS while it records
 GUARD_MISSES = 3        # WebSocket polls in a row without an answer before OBS counts as stopped
 GUARD_RESTART_S = 120   # the most a fresh start may take (OBS may have to start first)
+# 0.126.0 (issue #17): on 2026-11-24 a recording restarted by the guard outlived its crashed game by 12 hours, wrote
+# 50 GB and filled C:. The guard now stops the recording once the game's process is gone, and never restarts one that
+# OBS's own recording-guard.lua stopped on purpose (low free space, or too long); that script writes GUARD_MARK.
+GUARD_GAME_GONE = 3     # polls in a row without the game's process before the guard stops the recording
+GUARD_MARK = os.path.join(os.path.expandvars("%LOCALAPPDATA%"), "obs-recording-guard.stop")
 OBS_CFG = os.path.expandvars(r"%APPDATA%\obs-studio\plugin_config\obs-websocket\config.json")
 def lanes_conf(key, default=None):
     """A value from lanes.conf ($LANES_CONFIG, else ~/.claude/lanes.conf): `key = value` lines, # comments."""
@@ -547,18 +558,49 @@ def guard_check(misses):
         misses += 1
         return ("OBS stopped answering" if misses >= GUARD_MISSES else None), misses
 
+def game_running(exe):
+    out = hidden.run(["tasklist", "/fi", f"imagename eq {exe}", "/nh"], capture_output=True,
+                     creationflags=NO_WINDOW, text=True).stdout
+    return exe.lower() in (out or "").lower()
+
+def guard_stopped_it(since_ms):
+    """Why OBS's recording-guard.lua stopped a recording after since_ms (its mark: '<unix s> TAB <why>'), else None."""
+    try:
+        t, _, why = open(GUARD_MARK, encoding="utf-8").read().partition("\t")
+        return (why.strip() or "stopped") if int(t) * 1000 >= since_ms else None
+    except (OSError, ValueError):
+        return None
+
+def drop_recording_state():
+    state = load_state(); state.pop("recording", None); save_state(state)
+
 def cmd_guard():
     hidden.ensure_console()             # 0.125.1
     rec = load_state().get("recording")
     if not rec: return
-    mine, misses = rec.get("start_ms"), 0
+    mine, misses, gone = rec.get("start_ms"), 0, 0
     while True:
         time.sleep(GUARD_POLL_S)
         rec = load_state().get("recording")
         if not rec or rec.get("start_ms") != mine and not rec.get("sim_since"): return   # stopped, or a newer start
         if rec.get("sim_since"): mine = rec.get("start_ms")   # the simulator watcher restarted it on purpose
+        if rec.get("exe"):   # 0.126.0 (issue #17): the game is gone, so nothing is left to record
+            gone = 0 if game_running(rec["exe"]) else gone + 1
+            if gone >= GUARD_GAME_GONE:
+                try:
+                    cmd_stop()
+                except BaseException:   # noqa: BLE001 - OBS may be gone too; the state still goes
+                    pass
+                drop_recording_state()
+                log_break(rec, "game closed, so the recording was stopped", False)
+                return
         why, misses = guard_check(misses)
         if not why: continue
+        mark = guard_stopped_it(rec.get("start_ms") or 0)
+        if mark and why == "OBS stopped recording":   # stopped on purpose by OBS's recording guard: no restart
+            drop_recording_state()
+            log_break(rec, "OBS recording guard: " + mark, False)
+            return
         if crash_boxes() or not obs_running() or why == "OBS stopped answering":
             hidden.run(["taskkill", "/f", "/im", "obs64.exe"], capture_output=True, creationflags=NO_WINDOW)   # clears the boxes too
             time.sleep(2)
@@ -631,6 +673,7 @@ def cmd_stop():
     state = load_state()
     cl = connect()
     if not cl.get_record_status().output_active:
+        state.pop("recording", None); save_state(state)   # 0.126.0 (issue #17): asked to stop, so no guard restarts it
         print("not recording"); return
     stop_ms = int(time.time() * 1000)
     path = cl.stop_record().output_path

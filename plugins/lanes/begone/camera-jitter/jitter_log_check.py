@@ -30,7 +30,8 @@ JITTER_HELD_SHARE = 0.20      # a turning second with 20%+ held pictures is JITT
 LOW_CAMERA_RATE = 0.85        # camera writes per picture below this: the camera is renewed less often than pictures
 LOW_POSE_RATE = 0.85          # pose reads per picture below this: the pose is read less often than pictures
 STALE_POSE_SHARE = 0.15       # 15%+ pose reads identical to the previous while turning: the runtime gave a stale pose
-LAG_SHARE = 0.60              # 60%+ pictures whose camera matches the pose before last: one-frame lag
+POSE_STEP_MATCH = 0.10        # camera-held within this of pose-repeated in a second: the pose itself stepped (0.126.0)
+LAG_SHARE = 0.60             # 60%+ pictures whose camera matches the pose before last: one-frame lag
 POSE_AGE_HIGH_MS = 12.0       # median pose age above this (about one 90 Hz frame) is worth saying
 MIN_TURNING_S = 2.0           # fewer turning seconds than this: no jitter verdict
 MIN_PICTURES_S = 20.0         # fewer pictures a second than this: the mod was not really running
@@ -209,6 +210,11 @@ def analyse_hands(rows, end):
 def judge(a):
     if "error" in a:
         return dict(a, quality="faulty", verdict=f"Not usable: {a['error']}.", causes=[])
+    # 0.126.0 (issue #27): a second holding the game's own recentre mark is a jump on purpose, not jitter
+    recentres = [t for t, m in a.get("marks", []) if "recent" in str(m).lower()]
+    for w in a["windows"]:
+        if w.get("kind") == "JITTER" and any(w["at_s"] <= t < w["at_s"] + WINDOW_S for t in recentres):
+            w["kind"] = "recentre"
     turning = [w for w in a["windows"] if w.get("kind") in ("smooth", "JITTER")]
     jit = [w for w in turning if w["kind"] == "JITTER"]
     s = dict(a)
@@ -225,6 +231,14 @@ def judge(a):
     cam_rate, pose_rate = med("camera_per_picture"), med("pose_per_picture")
     stale, lag, age = med("stale_pose_share"), med("lag_share"), med("pose_age_ms")
     if jit:
+        # 0.126.0 (issue #27): judge the pose over the jittery seconds themselves, not the mostly smooth rest
+        stale = max(stale, float(np.median([w.get("stale_pose_share") or 0.0 for w in jit])))
+        pose_stepped = [w for w in jit if (w.get("stale_pose_share") or 0.0) >= STALE_POSE_SHARE
+                        and abs(w.get("held_share", 0.0) - (w.get("stale_pose_share") or 0.0)) <= POSE_STEP_MATCH]
+        if len(pose_stepped) * 2 >= len(jit):
+            causes.append(f"the pose itself stepped (the runtime or the head input, not the game): in "
+                          f"{len(pose_stepped)} of {len(jit)} jittery seconds the camera held about as often as the "
+                          f"pose repeated")
         if cam_rate < LOW_CAMERA_RATE:
             causes.append(f"the camera is written {cam_rate:.2f} times per picture: it is renewed less often than "
                           f"pictures are drawn, so some pictures reuse the previous camera (the rate fault)")
@@ -298,6 +312,9 @@ def check(path, out=None):
     s = judge(analyse(rows))
     s["file"], s["game"], s["runtime"] = os.path.basename(path), head.get("game", "game"), head.get("runtime", "?")
     s["place"] = place_of(s["runtime"])
+    if s["place"] == "simulator" and s.get("seconds_jitter"):   # 0.126.0 (issue #27)
+        s["verdict"] += (" Simulator, not judged as a headset result: its set-angle head moves are single jumps, so "
+                         "check it on the headset before changing the mod.")
     if out:
         os.makedirs(out, exist_ok=True)
         with open(os.path.join(out, "summary.json"), "w", encoding="utf-8") as f:
@@ -312,7 +329,7 @@ def check(path, out=None):
 
 
 # ----- self-test: logs with known faults -----
-def _synth(case, hz=90.0, seconds=8.0, turn_deg_s=30.0):
+def _synth(case, hz=90.0, seconds=12.0, turn_deg_s=30.0):
     lines = ["#jitterlog 1 game=selftest runtime=none"]
     dt = 1.0 / hz
     n = int(seconds * hz)
@@ -324,6 +341,8 @@ def _synth(case, hz=90.0, seconds=8.0, turn_deg_s=30.0):
         pose = (yaw, 0.0)
         if case == "stale" and i % 2 == 1:
             pose = last_pose          # runtime handed the same pose again
+        if case in ("fewstale", "recentre") and int(t) in (3, 7) and i % 2 == 1:
+            pose = last_pose          # 0.126.0 (issue #27): the pose steps in two seconds only, the rest is smooth
         us = lambda s: int(s * 1e6)
         lines.append(f"{us(t)} P {pose[0]:.3f} {pose[1]:.3f} 0 0 1.6 0")
         write_cam = True
@@ -337,6 +356,8 @@ def _synth(case, hz=90.0, seconds=8.0, turn_deg_s=30.0):
         if write_cam:
             lines.append(f"{us(t + 0.001)} C {cam[0]:.3f} {cam[1]:.3f} 0 0 1.6 0")
         lines.append(f"{us(t + 0.005)} F 0 0 0 0 0 0")
+        if case == "recentre" and i in (int(3.2 * hz), int(7.2 * hz)):
+            lines.append(f"{us(t + 0.006)} M recentre")
         prev_pose, last_pose = last_pose, pose
     lines.append("#end")
     return "\n".join(lines) + "\n"
@@ -349,6 +370,9 @@ EXPECT = {
     "stale": lambda s: s["seconds_jitter"] >= s["seconds_turning"] - 1 and any("stale pose" in c for c in s["causes"]),
     "lag": lambda s: s["seconds_jitter"] == 0 and any("trails the pose" in c for c in s["causes"]),
     "still": lambda s: s["quality"] == "no-movement",
+    "fewstale": lambda s: s["seconds_jitter"] == 2 and any("pose itself stepped" in x for x in s["causes"])
+                          and not any("held still" in x for x in s["causes"]),
+    "recentre": lambda s: s["seconds_jitter"] == 0,
 }
 
 

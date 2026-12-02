@@ -267,13 +267,24 @@ def get(name):
     return [f"{t['label']}: got ({got(name)}) in {d}"] + notes
 
 
+def installed_by_hand(name):
+    """0.126.0 (issue #10): an app whose program is there but carries no Lanes note (installed from its own page)."""
+    t = TOOLS[name]
+    return (t["kind"] == "app" and not got(name) and bool(t.get("exe"))
+            and os.path.isfile(os.path.join(where(name), t["exe"])))
+
+
 def newer():
     out = []
     for name, t in TOOLS.items():
         have = got(name)
-        if not have or t["kind"] != "app":
+        by_hand = installed_by_hand(name)
+        if (not have and not by_hand) or t["kind"] != "app":
             continue
         rel = latest(t["repo"])
+        if by_hand:
+            import release_date
+            have = release_date.judge(where(name), os.path.join(where(name), t["exe"]), rel) or "version unknown"
         if rel and rel.get("tag_name") and rel["tag_name"] != have:
             out.append(f"{t['label']}: {have} -> {rel['tag_name']} ({GH}{t['repo']}/releases)")
     return out
@@ -281,7 +292,9 @@ def newer():
 
 def rows():
     return [{"name": n, "label": t["label"], "maker": "TefMeister", "link": GH + t["repo"], "what": t["what"],
-             "kind": t["kind"], "on": is_on(n), "got": got(n)} for n, t in TOOLS.items()]
+             "kind": t["kind"], "on": is_on(n),
+             "got": got(n) or ("installed (version unknown)" if installed_by_hand(n) else None)}
+            for n, t in TOOLS.items()]
 
 
 def main(a):
@@ -316,7 +329,7 @@ def main(a):
             s = json.loads(hidden.run([sys.executable, hf, "status", "--json"], capture_output=True, text=True,
                                           timeout=HAND_FREEZE_TIMEOUT_S).stdout or "{}")
             if s.get("installed") and s.get("newer"):
-                n.append(f"Hand Freeze: {s.get('installed_release')} -> {s.get('latest_release')} "
+                n.append(f"Hand Freeze: {s.get('installed_release') or 'version unknown'} -> {s.get('latest_release')} "
                          f"(python hand-freeze.py install)")
         except (OSError, ValueError, subprocess.SubprocessError):
             pass

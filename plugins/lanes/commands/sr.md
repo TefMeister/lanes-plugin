@@ -29,7 +29,8 @@ status board itself.**
 ## 🤖 Background helpers are allowed in this lane
 
 Same test as `/gr`: could the user name this helper's job without asking? Small count, stated jobs,
-reported results.
+reported results, and never more at once than `python "${CLAUDE_PLUGIN_ROOT}/tools/helpers.py"` prints
+(`max_helpers`, default 3, 0.126.0).
 
 ## 0. Your clone root is not the live lane's
 

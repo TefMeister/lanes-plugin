@@ -314,12 +314,20 @@ def cmd_after():
     save_state(state)
     if fixed:
         print("Builds now that failed before: " + ", ".join(fixed))
+    # 0.126.0 (issue #1): name only what moved since `before` and was not already proved safe by an earlier `after`.
+    kept = state.setdefault("kept", [])
+    moved = [i for i, v in state.get("versions", {}).items() if v and current_version(i) != v]
     if broke:
         print("BROKEN BY THE UPDATE: " + ", ".join(broke) + ". Put it back: gu_guard.py putback <item>")
-        for item, version in state.get("versions", {}).items():
-            if version:
-                print(f"   {item}: back to {version}")
+        suspects = [i for i in moved if i not in kept] or [i for i, v in state.get("versions", {}).items()
+                                                          if v and i not in kept]
+        for item in suspects:
+            print(f"   {item}: back to {state['versions'][item]}")
+        if kept:
+            print("   (already proved safe by an earlier check, so not suspected: " + ", ".join(kept) + ")")
         return 1
+    kept.extend(i for i in moved if i not in kept)
+    save_state(state)
     print("SAFE: every check that built before still builds.")
     return 0
 

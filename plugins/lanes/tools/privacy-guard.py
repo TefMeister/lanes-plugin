@@ -115,7 +115,9 @@ def words(public):
     out = []
     for login in {os.environ.get("USERNAME", ""), os.environ.get("USER", ""), safe_getuser()}:
         login = login.strip().lower()
-        if len(login) >= 3 and login != display and login not in PLACEHOLDERS:
+        # 0.126.0 (issue #8): a login that is one word of the chosen display name was published by the person's
+        # own choice, so it is allowed as a word; home-folder paths naming it are still refused (check_line)
+        if len(login) >= 3 and login != display and login not in display.split() and login not in PLACEHOLDERS:
             out.append((login, "this PC's login name"))
     for email in set(git("config", "--get-all", "user.email").lower().split()
                      + git("config", "--global", "--get-all", "user.email").lower().split()):
@@ -721,7 +723,16 @@ def cmd_private_words(argv):
     """private-words: how many words the PC's own private list holds. private-words add [WORD]: add one (from
     stdin when no word is given, so it stays out of the shell history). The list itself is never printed."""
     if argv[:1] == ["add"]:
-        w = (argv[1] if len(argv) > 1 else sys.stdin.read()).strip()
+        if len(argv) > 1:
+            w = argv[1]
+        elif sys.stdin.isatty():
+            # 0.126.0 (issue #2): typed at a hidden prompt, like a password: no Ctrl+Z, no history, nothing on screen
+            import getpass
+            w = getpass.getpass("The word to keep off GitHub (for your e-mail: the address your GitHub account uses);"
+                                " it stays hidden while you type, then press Enter: ")
+        else:
+            w = sys.stdin.read()
+        w = w.strip()
         if not w or "\n" in w:
             print("give one word or address")
             return 2

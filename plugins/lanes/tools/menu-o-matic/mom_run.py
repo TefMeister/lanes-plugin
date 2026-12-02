@@ -192,6 +192,14 @@ def run_route(route, start, timeout, lost_dir, check_mode="auto"):
             hwnd = W.wait_window(step.get("wait_for") or route["window"], step.get("timeout") or WINDOW_TIMEOUT_S,
                                  exe="" if step.get("wait_for") else None)   # a launcher may be another program
             if not hwnd:
+                try:   # 0.126.0 (issue #16): Steam may be waiting on a question in its own window
+                    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                    import steam_check
+                    held = steam_check.waiting()
+                except Exception:  # noqa: BLE001 - the check is a help, never a new way to fail
+                    held = None
+                if held:
+                    gone(i, steam_check.say(held))
                 gone(i, f"no game window within {step.get('timeout') or WINDOW_TIMEOUT_S} s: it did not start, "
                         "or it crashed while starting")
             time.sleep(LAUNCH_SETTLE_S)

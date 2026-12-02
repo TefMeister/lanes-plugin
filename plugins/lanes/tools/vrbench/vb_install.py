@@ -58,10 +58,19 @@ def status():
     if os.environ.get("LANES_OPENXRSIM_OFFLINE") or os.environ.get("LANES_VRBENCH_OFFLINE"):   # start-up checks
         return {"installed": have is not None, "release": have or None, "latest_release": None, "newer": False,
                 "error": None}
+    rel = None
     try:
-        latest, err = latest_release().get("tag_name", ""), None
+        rel = latest_release()
+        latest, err = rel.get("tag_name", ""), None
     except Exception as e:   # network down, rate limit: say so, never guess
         latest, err = "", str(e)
+    if have == "" and latest:   # 0.126.0 (issue #10): installed from its own page: judged by the layer's date
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        import release_date
+        dll = os.path.join(S.LAYER_DIR, S.LAYER_DLL64)
+        if not os.path.isfile(dll):
+            dll = os.path.join(S.LAYER_DIR, S.LAYER_DLL32)
+        have = release_date.judge(S.LAYER_DIR, dll, rel, MARKER)
     return {"installed": have is not None, "release": have or None, "latest_release": latest or None,
             "newer": bool(latest) and have is not None and have != latest, "error": err}
 

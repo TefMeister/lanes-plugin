@@ -110,7 +110,9 @@ for r in "${ROOTS[@]}"; do
 done
 
 missing=0; added=0; failed=0
-for name in $(printf '%s\n' "${!SOURCE[@]}" | sort); do
+# 0.126.0 (issue #9): one name per line, never split on spaces; an empty or unknown name is skipped.
+while IFS= read -r -u 3 name; do
+  [ -n "$name" ] && [ -n "${SOURCE[$name]:-}" ] || continue
   src="${SOURCE[$name]}/$name"
   if [ -n "$STORE_URL" ]; then
     u="$(git -C "$src" remote get-url origin 2>/dev/null | tr 'A-Z' 'a-z')"
@@ -140,7 +142,7 @@ for name in $(printf '%s\n' "${!SOURCE[@]}" | sort); do
       failed=$((failed + 1))
     fi
   done
-done
+done 3< <(printf '%s\n' "${!SOURCE[@]}" | sort)
 
 total="${#SOURCE[@]}"
 if [ "$missing" -eq 0 ]; then

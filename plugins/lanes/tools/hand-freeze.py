@@ -80,6 +80,9 @@ def status(as_json):
         latest, err = rel.get("tag_name", ""), None
     except Exception as e:  # network down, rate limit: say so, never guess
         latest, err = "", str(e)
+    if have == "" and latest:   # 0.126.0 (issue #10): installed from its own page: judged by the program's date
+        import release_date
+        have = release_date.judge(INSTALL_DIR, os.path.join(INSTALL_DIR, EXE), rel, MARKER)
     newer = bool(latest) and have is not None and have != latest
     if as_json:
         print(json.dumps({"installed": have is not None, "installed_release": have or None,

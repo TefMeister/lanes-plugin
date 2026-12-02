@@ -272,6 +272,32 @@ def clean_name(name):
     return re.sub(r"[^A-Za-z0-9 _-]", "", name or "").strip()[:40]
 
 
+KEEPER_DIR = os.path.join(HOME, "Lanes-Keeper")
+
+
+def keeper_folder():
+    """0.126.0 (issue #24): the folder a Keeper window opens in when there is no terminal icon to copy. It is marked
+    trusted in Claude Code's own settings (~/.claude.json, hasTrustDialogAccepted), so no question waits in a
+    minimised window. Only that one folder's entry is touched; the file is written whole, then swapped in."""
+    folder = expand(conf().get("keeper_dir", KEEPER_DIR))
+    os.makedirs(folder, exist_ok=True)
+    settings = os.path.join(HOME, ".claude.json")
+    key = os.path.abspath(folder).replace("\\", "/")
+    try:
+        with open(settings, encoding="utf-8") as f:
+            data = json.load(f)
+        projects = data.setdefault("projects", {})
+        if not projects.get(key, {}).get("hasTrustDialogAccepted"):
+            projects.setdefault(key, {})["hasTrustDialogAccepted"] = True
+            tmp = settings + ".lanes-tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, settings)
+    except (OSError, ValueError):   # no settings file yet, or one being written: the question may show once
+        pass
+    return folder
+
+
 def open_session(name="", first=""):
     """first: only ROUND_TEXT (the Keeper's round) or a hand-on pointer to a prompt file Lanes wrote (0.118.0,
     handon.first_allowed) is ever passed on as the new window's first message; anything else is dropped"""
@@ -293,7 +319,10 @@ def open_session(name="", first=""):
         if not os.path.isfile(wt):
             return {"ok": False, "error": "no terminal shortcut at the configured place (doorman_shortcut in "
                                           "lanes.conf), and no Windows Terminal to open instead"}
-        sc = {"target": wt, "args": '-d "%s" claude' % HOME}
+        # 0.126.0 (issue #24): never the home folder, which Claude Code does not keep trusted, so the window sat at
+        # "Do you trust this folder?" with nobody there: a folder of Lanes' own, marked trusted once
+        folder = keeper_folder()
+        sc = {"target": wt, "args": '-d "%s" claude' % folder, "dir": folder}
     name = clean_name(name) or clean_name(c.get("doorman_name", DEFAULT_NAME))
     before = set(session_pids())
     windows_before = terminal_windows()
@@ -331,9 +360,10 @@ def open_session(name="", first=""):
             st = read_state()
             st.setdefault("opened", {})[str(pid)] = {"name": name if named else "", "at": time.strftime("%Y-%m-%d %H:%M")}
             write_state(st)
-            hidden = minimize_new(windows_before)
-            log("opened pid %d name %r%s" % (pid, name if named else "", ", minimised" if hidden else ""))
-            return {"ok": True, "pid": pid, "name": name if named else "", "named": named, "minimized": bool(hidden)}
+            minimised = minimize_new(windows_before)   # not `hidden`: that is the module this function starts with
+            log("opened pid %d name %r%s" % (pid, name if named else "", ", minimised" if minimised else ""))
+            return {"ok": True, "pid": pid, "name": name if named else "", "named": named,
+                    "minimized": bool(minimised)}
         time.sleep(0.5)
     log("open: no new session appeared")
     return {"ok": False, "error": "the shortcut was started but no new Claude session appeared in %d s" % OPEN_WAIT_S}

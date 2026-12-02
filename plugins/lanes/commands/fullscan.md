@@ -18,6 +18,9 @@ before leaving the PC.
 Argument: `$ARGUMENTS` — optional. `skip:<part>` leaves a part out (`skip:gr`); a project name narrows the research
 and Gold Digger parts to that project.
 
+**Background helpers (0.126.0):** never more running at once than `python "${CLAUDE_PLUGIN_ROOT}/tools/helpers.py"`
+prints (`max_helpers` in lanes.conf, default 3); the next waits until one reports back.
+
 ## 0. Rules
 
 - **Never launch, drive or close an app**, in any part.

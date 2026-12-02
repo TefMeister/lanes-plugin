@@ -158,12 +158,14 @@ assert_contains "this session committed 1 code file" "$cell" "an Inspector that 
 
 echo "close: the front-page row of a repo this session pushed work to (0.94.2)"
 mkdir -p "$T/A/profile"; echo "# log" > "$T/A/profile/ACTIVITY.md"
-printf '| Project | Where it stands | Updated |\n| --- | --- | --- |\n| **Demo dirty** | [demo](https://github.com/someone/demo-dirty) worked on | 01-01 |\n' > "$T/A/profile/README.md"
+# 0.126.0: a row dated the day before the work (a fixed 01-01 counts as "a January row after December work" in December)
+OLD=$(date -d yesterday +%m-%d 2>/dev/null || echo 01-01)
+printf '| Project | Where it stands | Updated |\n| --- | --- | --- |\n| **Demo dirty** | [demo](https://github.com/someone/demo-dirty) worked on | %s |\n' "$OLD" > "$T/A/profile/README.md"
 cp "$T/A/lanes.conf" "$T/A/lanes-fp.conf"; printf 'frontpage = %s\n' "$TP/A/profile/ACTIVITY.md" >> "$T/A/lanes-fp.conf"
 cp "$T/A/lanes-sessions/handover-fixture-s1.json" "$T/A/lanes-sessions/handover-fixture-fp.json"
 out=$(LANES_CONFIG="$TP/A/lanes-fp.conf" "$PY" "$TOOL" close --no-write --session=fixture-fp 2>&1)
-assert_contains "| 🪧 Front page | ⚠️ this session's work is not on its row yet: \"Demo dirty\" (01-01)." "$out" "a row older than today is named"
-sed -i "s/| 01-01 |/| $(date +%m-%d) |/" "$T/A/profile/README.md"
+assert_contains "| 🪧 Front page | ⚠️ this session's work is not on its row yet: \"Demo dirty\" ($OLD)." "$out" "a row older than today is named"
+sed -i "s/| $OLD |/| $(date +%m-%d) |/" "$T/A/profile/README.md"
 out=$(LANES_CONFIG="$TP/A/lanes-fp.conf" "$PY" "$TOOL" close --no-write --session=fixture-fp 2>&1)
 assert_contains "| 🪧 Front page | 1 row up to date |" "$out" "a row dated today is fine"
 # 0.107.0: a session that runs past midnight. Its work and its row are both dated yesterday; the row is right.

@@ -26,9 +26,14 @@ STATE_DIR = os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser
 
 QUOTED = re.compile(r"`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”")
 RIGHT = re.compile(r"\byou(?:'|’| a)re (?:right|correct)\b|\bgood catch\b", re.I)
-KEEP_RUNNING = re.compile(r"\b(?:keep|leave) (?:it|the game) running\b", re.I)
-MAY_CLOSE = re.compile(r"\b(?:quit|close|restart|relaunch) (?:it|the game)\b|\bneeds? a restart\b|\byou can close\b",
-                       re.I)
+# 0.126.0 (issue #22): only the GAME counts here; "leave it running", "close that window" or "let it finish" about a
+# Keeper window or a background job no longer ask for a tick
+KEEP_RUNNING = re.compile(r"\b(?:keep|leave) the game (?:running|open)\b", re.I)
+MAY_CLOSE = re.compile(r"\b(?:quit|close|restart|relaunch) the game\b|\bthe game needs? a restart\b"
+                       r"|\byou can (?:quit|close) the game\b", re.I)
+# the shell line says something still runs, or closing is not safe: no tick line then, it would read as "safe to close"
+SHELL_BUSY = re.compile("\U0001F41A[^\n]*(?:still running|still runs|not safe|keep (?:it|this window|the window) open"
+                        "|do not close|don't close|leave (?:it|this window) open)", re.I)
 HOLD = re.compile(r"\bhold (?:the|your|both) (?:controllers?|gun|trigger|button|grip|head|headset|pose|hands?|arms?)\b"
                   r"|\bkeep holding\b|\bhold (?:it|them|still) (?:there|steady|for)\b|\bcontrollers? up\b", re.I)
 HOLD_GOES_ON = re.compile(r"\bkeep holding\b|\bstill (?:need you to )?hold", re.I)
@@ -94,6 +99,11 @@ def findings(text, state, drives=False):
         out.append("The reply says \"you're right\" (or \"good catch\"). Check the fact and say what was found "
                    "(\"I checked: ...\"), or \"agreed\" when it really is: add a one-line correction.")
     ticked = TICK in text
+    if SHELL_BUSY.search(text):   # 0.126.0 (issue #22): the tick only when closing is safe
+        if FREE_LINE in text:
+            out.append("The \u2705 line is there while the \U0001F41A line says something still runs, so it reads as "
+                       "safe to close when it is not: take the \u2705 line out.")
+        return out
     if state.get("game_in_hand") and not ticked and MAY_CLOSE.search(text):
         out.append("The person is running the game for this session and this reply means they may close or restart "
                    "it: add the line ✅ **You can quit the game now.** (or say plainly it must stay open).")

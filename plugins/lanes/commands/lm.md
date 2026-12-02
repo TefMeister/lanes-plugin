@@ -202,6 +202,11 @@ sharing one **keyboard** — two `/lm` on different projects both read `NONE` an
 bash "${CLAUDE_PLUGIN_ROOT}/tools/lane-claim.sh" list
 ```
 
+**A Steam game that closes again at once, or never shows a window** (0.126.0): run
+`python "${CLAUDE_PLUGIN_ROOT}/tools/steam_check.py"`. Exit 1 means Steam is waiting in its own window because the
+same account is playing on another computer; say its one line to the person and **never press Continue** (it stops
+the game on the other computer). Menu-o-matiC runs the same check when no game window comes.
+
 The claim line carries the **machine label**. If another `/lm` claim shows the **same machine**, **do not
 launch.** Name the job holding the machine and since when, then take static work instead or put it
 to the user.

@@ -28,6 +28,11 @@ printf 'still writing\n' > "$T/game/logs/hot.log"
 
 out=$("$PY" "$TOOL" where); out=$(printf '%s' "$out" | tr '\\' '/')
 check "the folder is <transfer>/Gold Digger" '[ "$out" = "$T/mega/Gold Digger" ]'
+# `gold_digger = on` is the feature switch, not a folder: it must not send the shelves to ./on (Workshop 2026-12-01)
+cp "$T/lanes.conf" "$T/lanes.conf.keep"; printf 'gold_digger = on   # Keep every run of the logs\n' >> "$T/lanes.conf"
+out=$("$PY" "$TOOL" where); out=$(printf '%s' "$out" | tr '\\' '/')
+check "gold_digger = on is the switch, the folder stays <transfer>/Gold Digger" '[ "$out" = "$T/mega/Gold Digger" ]'
+mv "$T/lanes.conf.keep" "$T/lanes.conf"
 "$PY" "$TOOL" sources game-vr add "$T/game/logs/*" >/dev/null
 check "places are kept per PC" '[ -f "$G/SOURCES-PCX.txt" ]'
 out=$("$PY" "$TOOL" shelve game-vr)
@@ -89,6 +94,22 @@ check "--against ignores a moved address but keeps a changed word" '! printf "%s
 { echo "time,uptime_s,game_fps,game_stutters"; for s in $(seq 1 300); do if [ "$s" -gt 120 ] && [ "$s" -le 180 ]; then echo "x,$s,38,4"; else echo "x,$s,95,0"; fi; done; } > "$T/perf.csv"
 out=$("$PY" "$TOOL" fold "$T/perf.csv")
 check "a frame-rate table is read by minute and only the bad minute is shown" 'printf "%s" "$out" | grep -q "^! minute   2: game_fps 38" && [ "$(printf "%s" "$out" | grep -c "^! minute")" -eq 1 ]'
+# 2026-12-02 (Workshop): a hardware monitor's log (sensor paths in row 1, names in row 2, wall-clock stamps) is a table too
+"$PY" - "$T/temperature.csv" <<'EOF'
+import datetime, sys
+t0 = datetime.datetime(2026, 12, 1, 14, 0, 0)
+with open(sys.argv[1], "w") as f:
+    f.write(",/lpc/fan/0,/lpc/temperature/0,/intelcpu/0/load/0,/nvidia/clock/0\n")
+    f.write('Time,"Fan #1","Temperature #1","CPU Total","GPU Core"\n')
+    for s in range(0, 300, 2):
+        hot = 120 <= s < 180
+        f.write(f"{(t0 + datetime.timedelta(seconds=s)).strftime('%m/%d/%Y %H:%M:%S')},900,{95 if hot else 50},30,1200\n")
+EOF
+out=$("$PY" "$TOOL" fold "$T/temperature.csv")
+check "a hardware monitor's log is read by minute, not as lines" 'printf "%s" "$out" | grep -q "^! minute   2: Temperature #1 95" && [ "$(printf "%s" "$out" | grep -c "^! minute")" -eq 1 ]'
+printf '{\n  "missing": [],\n  "errors": {},\n  "failed": null,\nERROR: the real one\n}\n' > "$T/card.txt"
+out=$("$PY" "$TOOL" fold "$T/card.txt")
+check "a warning word with an empty value is not a warning" '[ "$(printf "%s" "$out" | grep -c "^W ")" -eq 1 ] && printf "%s" "$out" | grep -q "^W .*the real one"'
 out=$("$PY" "$TOOL" fold "$T/not-there.txt" 2>&1)
 check "a missing file is said in one line, no traceback" 'printf "%s" "$out" | grep -q "no such file" && ! printf "%s" "$out" | grep -q Traceback'
 
@@ -104,6 +125,16 @@ out=$("$PY" "$TOOL" digest dg-vr)
 check "the digest counts a copy with nothing new as a repeat" 'printf "%s" "$out" | grep -q "3 copies, 3 not read; 2 add something new, 1 are only repeats"'
 check "the digest shows only the line no earlier copy had" 'printf "%s" "$out" | grep -q "new gun found" && [ "$(printf "%s" "$out" | grep -c "start")" -eq 0 ]'
 check "the digest shows the first copy's warnings once" '[ "$(printf "%s" "$out" | grep -c "lamp missing")" -eq 1 ]'
+# 2026-12-02 (Workshop): an item that also fits another shelf is read on its own shelf only, and named on the other
+mkdir -p "$T/al"
+for i in 1 2 3 4 5 6; do printf 'console output log line %s\n' "$i"; done > "$T/al/L5-run.log"
+printf 'ERROR: pipeline leaked\n' >> "$T/al/L5-run.log"; old "$T/al/L5-run.log"
+"$PY" "$TOOL" add al-vr "$T/al/L5-run.log" --shelf profiles >/dev/null
+ALSO=$(cut -f5 "$T/mega/Gold Digger/al-vr/"INDEX-*.tsv | tail -1)
+out_home=$("$PY" "$TOOL" digest al-vr profiles); out_other=$("$PY" "$TOOL" digest al-vr logs)
+check "the fixture item is on profiles and also fits logs" 'printf "%s" "$ALSO" | grep -q logs'
+check "an also-item is read on its own shelf" 'printf "%s" "$out_home" | grep -q "pipeline leaked"'
+check "and only named, not repeated, on the other shelf" '! printf "%s" "$out_other" | grep -q "pipeline leaked" && printf "%s" "$out_other" | grep -q "read on their own shelf.*(profiles)"'
 
 # ---- 0.112.0: rotated logs are one log, crash dumps are read as crash records, an older shelf name is joined ----
 mkdir -p "$T/rot"

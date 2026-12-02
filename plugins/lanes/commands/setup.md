@@ -236,6 +236,14 @@ first?"* Options: **"Yes"** and **"Not now"**. On yes run `python tools/compact.
 next restart of Claude Code. If it answers that this Claude Code does not have the setting, say the close-out box
 will tell them when it is safe to type `/clear` instead. What it does: `docs/PROTOCOL.md` §21.
 
+## 0.11.5 How many background helpers at once? (0.126.0, everyone, asked once)
+
+Skip it when `max_helpers` is already in `lanes.conf`. Say in plain words: some jobs (research, the full scan) can
+hand parts to background helpers; more helpers finish sooner but use the plan's usage limit faster, and a run that
+hits the limit stops half-saved. Ask **one question**: *"How many background helpers may run at the same time?"*
+Options: **"2 (a small plan)"**, **"3 (recommended)"**, **"5 (a large plan)"**. Write it with
+`python tools/helpers.py set <N>`; it can be changed the same way later.
+
 ## 0.12 Thank the people your work uses? (0.75.0, everyone with a GitHub account, offered once)
 
 Only if `python "${CLAUDE_PLUGIN_ROOT}/tools/offers.py" should thanks` says `offer`. Say in plain words: much of

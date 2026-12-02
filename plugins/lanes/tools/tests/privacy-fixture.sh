@@ -141,5 +141,13 @@ check "zip: a pk3 inside a zip naming a home folder is refused at commit" 'stage
 cd "$HERE"
 check "zip: gh release upload of that zip is refused" 'gh_refused "gh release upload v1 rel.zip"'
 check "zip: a clean release zip passes" '! gh_refused "gh release upload v1 relclean.zip"'
+# 0.126.0 (issue #8): a display name holding the login as one of its words
+D2="$T/lanes-dn.conf"; printf 'display_name = bobx Workshop\n' > "$D2"
+dn_refused() { printf '%s\n' "$1" | USERNAME=bobx LANES_CONFIG="$D2" LANES_STATE_DIR="$T/state" "$PY" "$PG" text >/dev/null 2>&1; [ $? -eq 1 ]; }
+check "a display name holding the login: the login as a word passes" '! dn_refused "Notes by bobx Workshop."'   # privacy-guard:allow scrub-scan:allow (made-up name)
+check "a display name holding the login: a home path naming it is still refused" 'dn_refused "C:\\Users\\bobx\\notes"'   # privacy-guard:allow scrub-scan:allow (made-up name)
+printf 'display_name = Workshop\n' > "$D2"
+check "the login alone is still refused when the display name does not hold it" 'dn_refused "notes by bobx"'   # privacy-guard:allow scrub-scan:allow (made-up name)
+
 echo "privacy-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

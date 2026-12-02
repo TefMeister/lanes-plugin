@@ -284,3 +284,5 @@ role = DEV
 
 # One PC or two (0.120.0, written by /lanes:setup §0.6.1). One PC is the recommended setup: docs/ONE-PC.md.
 # pcs = 1
+# max_helpers = 3            # background helpers (subagents) at once: /gr, /sr, the full scan (helpers.py; 0.126.0)
+# keeper_dir = ~/Lanes-Keeper   # where a Keeper window opens without a Desktop icon, marked trusted (doorman.py; 0.126.0)

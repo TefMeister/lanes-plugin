@@ -392,6 +392,20 @@ def take_round_lock():
     os.replace(ROUND_LOCK + ".tmp", ROUND_LOCK)
 
 
+def front_pages():
+    """The pages that sum up every project (the profile README and INDEX.json beside `frontpage =`), as gu.py finds
+    them; an empty list when the account has none (0.126.0, issue #15)."""
+    fp = expand_conf_path(D.conf().get("frontpage", ""))
+    if not fp:
+        return []
+    folder = fp if os.path.isdir(fp) else os.path.dirname(fp)
+    return [p for p in (os.path.join(folder, "README.md"), os.path.join(folder, "INDEX.json")) if os.path.isfile(p)]
+
+
+def expand_conf_path(p):
+    return os.path.expandvars(os.path.expanduser(p.strip())) if p and p.strip() else ""
+
+
 def cmd_round(mark):
     other = round_running()
     if other:
@@ -428,6 +442,10 @@ def cmd_round(mark):
         print("       moved forward: " + (r.get("note") or "(no note: nothing to say on the front page)"))
         for s in r.get("subjects", [])[:4]:
             print("       . " + s)
+    if ups and not front_pages():
+        # 0.126.0 (issue #15): an account with no profile page and no INDEX.json has nothing to refresh; say so
+        print("   No front page on this account (no `frontpage =` in lanes.conf with a README.md or INDEX.json beside "
+              "it): nothing to refresh there. Check the uploads, then mark the round.")
     refused = [r for _, r in P.labels(f["receipts"]) if r.get("status") == P.REFUSED
                and os.path.isfile(os.path.join(f["outbox"], r["id"] + ".json"))]
     print("\n3. Refused hand-overs still waiting for the session that builds (%d):" % len(refused))

@@ -57,5 +57,18 @@ check "putback installs the exact old version" 'echo "$out" | grep -q "would run
 out=$("$PY" "$TOOL" putback pip:never-noted 2>&1); rc=$?
 check "putback of something not noted refuses" '[ $rc -eq 2 ] && echo "$out" | grep -q "cannot be put back"'
 
+# 0.126.0 (issue #1): several updates kept one after another; the one that breaks is the only one named
+rm -f "$T/proj/broken.txt"
+printf '{"winget:MartinStorsjo.LLVM-MinGW.UCRT": "20260908", "pip:psutil": "6.1.0"}' > "$T/versions.json"
+"$PY" "$TOOL" before winget:MartinStorsjo.LLVM-MinGW.UCRT pip:psutil >/dev/null 2>&1
+printf '{"winget:MartinStorsjo.LLVM-MinGW.UCRT": "20261101", "pip:psutil": "6.1.0"}' > "$T/versions.json"
+out=$("$PY" "$TOOL" after 2>&1); rc=$?
+check "the first update kept: SAFE" '[ $rc -eq 0 ]'
+printf '{"winget:MartinStorsjo.LLVM-MinGW.UCRT": "20261101", "pip:psutil": "7.0.0"}' > "$T/versions.json"
+touch "$T/proj/broken.txt"
+out=$("$PY" "$TOOL" after 2>&1); rc=$?
+check "the second update breaks it: only psutil is to go back" 'echo "$out" | grep -q "pip:psutil: back to 6.1.0" && ! echo "$out" | grep -q "LLVM-MinGW.UCRT: back to"'
+check "the update proved safe earlier is named as not suspected" 'echo "$out" | grep -q "not suspected: winget:MartinStorsjo.LLVM-MinGW.UCRT"'
+
 echo "gu-guard-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

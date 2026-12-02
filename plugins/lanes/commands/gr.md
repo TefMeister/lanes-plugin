@@ -40,7 +40,9 @@ session that launches something collides with the live lane's one slot.
 
 Ask before spawning one: *could the user name this helper's job without asking?* The line is
 **opacity, not concurrency**. Keep the count small, give each a stated job, and say in the report
-what each returned.
+what each returned. **Never more at once than `python "${CLAUDE_PLUGIN_ROOT}/tools/helpers.py"` prints**
+(`max_helpers` in lanes.conf, default 3, 0.126.0): with that many running, the next one waits until one
+reports back, so a usage limit never cuts a run off half-saved.
 
 ## 0. Your clone root is not the live lane's
 

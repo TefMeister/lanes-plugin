@@ -416,6 +416,9 @@ def lane_roots(root):
     return listed or [root.rstrip("/\\") + s for s in LANE_SUFFIXES]
 
 
+LANE_COPY_FAILED = "copying into the lane roots failed"   # 0.126.0 (issue #9): a failed copy fails the step
+
+
 def sync_lane_roots(root):
     for lr in lane_roots(root):
         os.makedirs(lr, exist_ok=True)
@@ -424,7 +427,7 @@ def sync_lane_roots(root):
         return "the lane roots were made, but bash was not found to copy the repos into them: run tools/root-sync.sh --fix"
     rc, out, err = run([bash, os.path.join(HERE, "root-sync.sh"), "--fix", root], timeout=SYNC_TIMEOUT_S)
     return ("every lane root holds a copy of every repo but builds (saved builds stay in one place on purpose)"
-            if rc == 0 else f"copying into the lane roots failed: {(err or out)[:300]}")
+            if rc == 0 else f"{LANE_COPY_FAILED}: {(err or out)[:300]} (try again: tools/root-sync.sh --fix)")
 
 
 def cmd_check():
@@ -541,8 +544,9 @@ def cmd_make(argv, dry):
         print("  lanes.conf: root and the places above")
         return 0
     print("  lanes.conf root:", conf_set("root", root, "the folder holding every clone"))
-    print("  lane roots:", sync_lane_roots(root))
-    return 1 if failed else 0
+    lanes_msg = sync_lane_roots(root)
+    print("  lane roots:", lanes_msg)
+    return 1 if failed or lanes_msg.startswith(LANE_COPY_FAILED) else 0
 
 
 def cmd_project(argv):
@@ -594,8 +598,9 @@ def cmd_project(argv):
                 print(f"board page written, but git {label} failed: {err[:200]}")
                 return 1
         print(f"board page status/{name}.md: written and pushed")
-    print("lane roots:", sync_lane_roots(root))
-    return 0
+    lanes_msg = sync_lane_roots(root)
+    print("lane roots:", lanes_msg)
+    return 1 if lanes_msg.startswith(LANE_COPY_FAILED) else 0
 
 
 def main(argv):
