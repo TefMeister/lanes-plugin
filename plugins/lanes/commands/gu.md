@@ -91,7 +91,13 @@ Five sections (the fifth only points at `/lanes:od`). If one is empty because no
    small (and test it), otherwise turn it into a board row or an issue on the tool's repo. Anything learned that
    other people's tools could use goes where those tools keep knowledge (the cross-engine library's `inbox/`, the
    toolkit's notes).
-5. **The PC's own development tools** (0.68.0): `winget upgrade` lists programs with a newer version; update the
+5. **The PC's own development tools** (0.68.0; one list since 0.127.0): `python "${CLAUDE_PLUGIN_ROOT}/tools/gu_updates.py"
+   list` gives programs (winget) and Python packages (pip) together, each marked BUILD-CRITICAL or low, and leaves
+   out, naming why, what `gu_hold =` in lanes.conf holds back (an update known to break: add one there with its
+   reason whenever an update is put back, so it is not offered again) and what another package's pin keeps back.
+   The update guard import-tests every Python MCP server in `~/.claude.json` before and after by itself
+   (`imports: <name>` checks), and the quiet installer leaves out a program whose own processes are running.
+   From that list, update the
    ones used for the work (compilers and build tools, cmake, git hosting tools, runtimes, editors, packers, the
    debugger). Leave alone, and say why: anything running right now (the terminal this runs in, git while shells use
    it, an editor or tool another session has open), a compiler a live session is building with (a new major version

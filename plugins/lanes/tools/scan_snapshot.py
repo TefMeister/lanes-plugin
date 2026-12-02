@@ -157,11 +157,24 @@ def who(subject):
 
 def diff(a_ref="before", b_ref="after"):
     a, b = load(a_ref), load(b_ref)
-    unexplained, rewritten, steps, github_moved = [], [], [], []
+    unexplained, rewritten, steps, github_moved, added = [], [], [], [], []
+    # 0.127.0 (issue #25): every step any copy of a repo reached by the end, whatever root it sits in; GitHub reaching
+    # one of them is this run's own push from another root, not "the other PC or the Keeper"
+    reached = {}
+    for key, rb in b["repos"].items():
+        reached.setdefault(key.split(" | ")[-1], set()).add(rb.get("head"))
+    try:
+        started = time.mktime(time.strptime(a["when"], "%Y-%m-%d %H:%M:%S"))
+    except (KeyError, ValueError):
+        started = 0
     for key in sorted(set(a["repos"]) | set(b["repos"])):
         ra, rb = a["repos"].get(key), b["repos"].get(key)
-        if not ra or not rb:
-            unexplained.append("%s: the copy %s" % (key, "appeared" if rb else "is gone"))
+        if rb and not ra:
+            # 0.127.0 (issue #25): a copy root-sync or Gold Digger added is news, not a change with no saved step
+            added.append("%s: a new copy (%s)" % (key, rb.get("head", "")[:8] or "no step yet"))
+            continue
+        if not rb:
+            unexplained.append("%s: the copy is gone" % key)
             continue
         repo = b["paths"].get(key) or a["paths"].get(key)
         if ra["branch"] != rb["branch"]:
@@ -172,7 +185,7 @@ def diff(a_ref="before", b_ref="after"):
             if rc != 0:
                 rewritten.append("%s: history rewritten (the earlier step %s is no longer behind the new one)"
                                  % (key, ra["head"][:8]))
-            _, log = git(repo, "log", "--format=%h%x09%s", "%s..%s" % (ra["head"], rb["head"]))
+            _, log = git(repo, "log", "--format=%h%x09%ct%x09%s", "%s..%s" % (ra["head"], rb["head"]))
             # 0.113.6: -z and a NUL split; a plain split() broke names with spaces (Fallout's run folders), and
             # every file pulled into them was called "changed with no saved step" (7,664 on the 2026-11-14 scan)
             # --no-renames: a file moved in a saved step names both its old and new place (it named only the new one)
@@ -180,8 +193,11 @@ def diff(a_ref="before", b_ref="after"):
             committed = set(n for n in names.split("\0") if n)
             groups = {}
             for ln in log.splitlines():
-                h, _, s = ln.partition("\t")
-                groups.setdefault(who(s), []).append("%s %s" % (h, s))
+                h, _, rest = ln.partition("\t")
+                ct, _, s = rest.partition("\t")
+                # 0.127.0 (issue #25): a step made before this run started came in with a pull, it was not made here
+                made_before = started and ct.isdigit() and int(ct) < started
+                groups.setdefault("pulled in" if made_before else who(s), []).append("%s %s" % (h, s))
             steps.append((key, groups, sorted(committed)))
         # files whose saved content changed without a step that touched them, and work left unsaved
         for path in sorted(set(ra["files"]) | set(rb["files"])):
@@ -193,7 +209,8 @@ def diff(a_ref="before", b_ref="after"):
                 unexplained.append("%s: %s changed and not saved" % (key, path))
         for path in sorted(set(rb["untracked"]) - set(ra["untracked"])):
             unexplained.append("%s: new file %s, not saved" % (key, path))
-        if rb["github"] and ra["github"] and rb["github"] != ra["github"] and rb["github"] != rb["head"]:
+        if rb["github"] and ra["github"] and rb["github"] != ra["github"] and rb["github"] != rb["head"] \
+                and rb["github"] not in reached.get(key.split(" | ")[-1], set()):
             github_moved.append("%s: GitHub moved on by itself (%s -> %s): the other PC or the Keeper"
                                 % (key, ra["github"][:8], rb["github"][:8]))
     board = []
@@ -209,6 +226,10 @@ def diff(a_ref="before", b_ref="after"):
     print("\n1. Changed with no saved step behind it (%d)%s" % (len(unexplained), "" if unexplained else ": none"))
     for ln in more(unexplained):
         print("   ! " + ln)
+    if added:
+        print("   New copies, made by root-sync or Gold Digger (not a fault) (%d):" % len(added))
+        for ln in more(added):
+            print("     " + ln)
     print("\n2. Branch switched or history rewritten (%d)%s" % (len(rewritten), "" if rewritten else ": none"))
     for ln in rewritten:
         print("   ! " + ln)

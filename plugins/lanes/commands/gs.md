@@ -68,7 +68,8 @@ nothing to do. Name anything it `SKIPPED` or `FAILED` in the write-up.
 ### 1. Sync
 
 ```bash
-for d in */; do git -C "$d" pull --quiet; done
+# eight at a time (0.127.0: one after another took 77 s on the Workshop PC)
+ls -d */ | xargs -P 8 -I{} git -C {} pull --quiet
 ```
 
 This is the slow part — wall-clock, not thinking. If a pull fails, note it and move on; a stale

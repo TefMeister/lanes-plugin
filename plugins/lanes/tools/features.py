@@ -90,6 +90,12 @@ FEATURES = {
     "talk_rule": {"label": "Check before agreeing", "set": "everyday",
                   "what": "Claude never says \"you are right\" before checking what you said",
                   "link": GH + "hooks/talk-rule"},
+    # 0.127.0 (issue #25): it acts on your GitHub account (stars and follows), so it is asked, never switched on
+    # by the recommended set; thanks.py reads the same `thanks` line
+    "thanks": {"label": "Thank the people your work uses", "set": "everyday", "recommended": False,
+               "what": "when a session finds a useful tool, mod or fact on someone's GitHub, it stars that project "
+                       "and follows its maker on your account",
+               "link": GH + "tools/thanks.py"},
     "straight_talk": {"label": "Straight talk", "set": "everyday", "recommended": False,
                       "what": "Claude talks like a friend: warm but honest and direct, and when you miss something "
                               "obvious it says so with a light ribbing instead of \"easy to miss\"",
@@ -165,6 +171,11 @@ FEATURES = {
                       "what": "an update that could break what you build (a compiler, Visual Studio, Python, "
                               "Blender) is tried on a test build first and undone if your work stops building",
                       "link": PROTO_LINK + "31-test-build-before-keeping-an-update-0830-2026-10-23"},
+    "livecheck": {"label": "Live checker beside game runs", "set": "checkup",
+                  "what": "while Claude runs a game for you, a quiet watcher says at once when an error box is on screen, "
+                          "the game stops answering, the game's own log never starts, or its logs are not being "
+                          "kept, and how the run ended",
+                  "link": GH + "tools/livecheck.py"},
     "gold_digger": {"label": "Keep every run's logs", "set": "checkup",
                     "what": "after every game run its logs and fault reports are kept on labelled shelves (camera, "
                             "guns, jitter, menus and so on) in your transfer folder, never deleted, and read once a "

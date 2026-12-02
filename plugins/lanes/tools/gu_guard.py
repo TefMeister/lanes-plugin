@@ -28,6 +28,9 @@ The command runs in the folder (Git's bash for a command starting `bash `). Buil
   @pip      `pip check`: no installed package pins another out of range
 Choose checks that only build and test: never one that installs into a game folder.
 Extra build-critical names (may repeat):  critical = <part of a winget Id or pip name> | <what it could break>
+Updates known to break, never offered (may repeat):  gu_hold = pip:<name>[>=|>|==<version>] | <why>  (0.127.0)
+Every Python MCP server in ~/.claude.json is import-tested as a check of its own ("imports: <name>"), unless
+`gu_imports = off` (0.127.0).
 State: <state dir>/gu_guard.json. Tests set LANES_CONFIG, LANES_STATE_DIR and LANES_GUARD_FAKE_VERSIONS (JSON
 {"winget:Id": "1.0"}), so no real installer is ever asked.
 """
@@ -90,13 +93,35 @@ def save_state(state):
 # ---- sorting updates ------------------------------------------------------------------------------------------
 
 def parse_item(item):
-    """'winget:Id' or 'pip:name:have:new' -> (kind, name, have, new)."""
+    """'winget:Id[:have:new]' or 'pip:name[:have:new]' -> (kind, name, have, new). 0.127.0: winget items may carry
+    their versions too (gu_updates.py writes them), so a program's major jump is judged like a package's."""
     kind, _, rest = item.partition(":")
-    if kind == "pip":
-        name, _, vers = rest.partition(":")
-        have, _, new = vers.partition(":")
-        return "pip", name, have or None, new or None
-    return kind, rest, None, None
+    name, _, vers = rest.partition(":")
+    have, _, new = vers.partition(":")
+    return kind, name, have or None, new or None
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
+
+
+def held(item):
+    """(True, why) when lanes.conf holds this update back: `gu_hold = pip:pycparser>=3.12 | breaks angr 9.3.3`
+    (0.127.0, issue #25: an update known to break was offered on every run). The part before `|` is kind:name and
+    an optional >=, > or == version; with no version every update of that package is held."""
+    kind, name, _, new = parse_item(item)
+    for value in conf_values("gu_hold"):
+        spec, why = pair(value)
+        m = re.match(r"^(\w+):([^<>=!\s]+)\s*(>=|>|==)?\s*([\w.]+)?$", (spec or "").strip())
+        if not m or m.group(1).lower() != kind.lower() or m.group(2).lower() != name.lower():
+            continue
+        op, ver = m.group(3), m.group(4)
+        if not op or not new:
+            return True, why or "held in lanes.conf (gu_hold)"
+        a, b = version_tuple(new), version_tuple(ver)
+        if (op == ">=" and a >= b) or (op == ">" and a > b) or (op == "==" and a == b):
+            return True, why or "held in lanes.conf (gu_hold)"
+    return False, ""
 
 
 def major(version):
@@ -118,6 +143,10 @@ def risk(item):
                 return True, why
     if kind == "pip" and major(have) is not None and major(new) is not None and major(new) > major(have):
         return True, f"a major version ({have} -> {new}): it may remove what our tools and MCP servers use"
+    if kind == "winget" and major(have) is not None and major(new) is not None and major(new) > major(have) \
+            and major(have) < 1000:   # a date-like version (Teams 24295 -> 26304) is not a major jump
+        # 0.127.0 (issue #25): OBS 32 -> 33 was rated "no known risk" while an OBS guard script was in use
+        return True, f"a major version ({have} -> {new}): add-ons and scripts made for the old one may stop working"
     return False, LOW_RISK
 
 
@@ -175,12 +204,60 @@ def git_bash():
     return "bash"
 
 
+def python_servers():
+    """(name, python, script) for every Python MCP server in Claude Code's settings (~/.claude.json, top level and
+    per project). 0.127.0 (issue #25): an import test of these caught two silent breaks `pip check` missed."""
+    path = os.environ.get("LANES_CLAUDE_JSON") or os.path.join(os.path.expanduser("~"), ".claude.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    blocks = [data.get("mcpServers") or {}] + [(v or {}).get("mcpServers") or {}
+                                                for v in (data.get("projects") or {}).values()]
+    out, seen = [], set()
+    for block in blocks:
+        for name, srv in block.items():
+            cmd, args = str((srv or {}).get("command", "")), [str(a) for a in (srv or {}).get("args", [])]
+            script = next((a for a in args if a.lower().endswith(".py") and os.path.isfile(a)), "")
+            exe = os.path.basename(cmd).lower()
+            if not script or not (exe.startswith("python") or exe.startswith("py")):
+                continue
+            if (name, script) not in seen:
+                seen.add((name, script))
+                out.append((name, cmd, script))
+    return out
+
+
+def script_imports(script):
+    """the top-level modules a script imports (absolute imports only; its own folder's modules left out)"""
+    import ast
+    try:
+        tree = ast.parse(open(script, encoding="utf-8", errors="replace").read())
+    except (OSError, SyntaxError, ValueError):
+        return []
+    here = os.path.dirname(script)
+    mods = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            mods.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            mods.add(node.module.split(".")[0])
+    return sorted(m for m in mods if not os.path.exists(os.path.join(here, m + ".py"))
+                  and not os.path.isdir(os.path.join(here, m)))
+
+
 def checks():
     out = []
     for value in conf_values("build_check"):
         parts = [p.strip() for p in value.split("|", 2)]
         if len(parts) == 3 and parts[0] and parts[2]:
             out.append({"name": parts[0], "folder": None if parts[1] in ("", "-") else parts[1], "command": parts[2]})
+    # 0.127.0 (issue #25): every Python MCP server is import-tested before and after, unless `gu_imports = off`
+    if (conf_values("gu_imports") or ["on"])[-1].lower() not in ("off", "no", "false", "0"):
+        for name, python, script in python_servers():
+            out.append({"name": "imports: " + name, "folder": None, "command": "@imports",
+                        "python": python, "script": script})
     return out
 
 
@@ -230,6 +307,15 @@ def run_check(c):
             code, text = probe_msvc(tmp)
         elif cmd == "@blender":
             code, text = probe_blender(tmp)
+        elif cmd == "@imports":
+            mods = script_imports(c["script"])
+            bad = []
+            for m in mods:
+                r = hidden.run([c["python"], "-c", "import " + m], capture_output=True, text=True,
+                               timeout=CHECK_TIMEOUT_S, encoding="utf-8", errors="replace")
+                if r.returncode != 0:
+                    bad.append("%s: %s" % (m, ((r.stderr or "").strip().splitlines() or ["failed"])[-1]))
+            code, text = (1 if bad else 0), ("\n".join(bad) if bad else "imports %d module(s)" % len(mods))
         elif cmd == "@pip":
             r = hidden.run([sys.executable, "-m", "pip", "check"], capture_output=True, text=True,
                                timeout=CHECK_TIMEOUT_S)
@@ -280,6 +366,10 @@ def cmd_checks():
 
 def cmd_risk(items):
     for item in items:
+        hold, hold_why = held(item)
+        if hold:
+            print(f"HELD\t{item}\t{hold_why} (gu_hold in lanes.conf: not offered)")
+            continue
         crit, why = risk(item)
         print(f"{'BUILD-CRITICAL' if crit else 'low'}\t{item}\t{why}")
     return 0

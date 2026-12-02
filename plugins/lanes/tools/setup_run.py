@@ -348,8 +348,9 @@ def github_step(_):
     if not conf_value("board"):
         root = conf_value("root") or DEFAULT_ROOT
         ok &= sh("github", [PY, tool("estate.py"), "make", "--root", root])[0]
-    ok &= sh("github", [PY, tool("thanks.py"), "on"])[0]
-    ok &= sh("github", [PY, tool("thanks.py"), "credits"])[0]
+    # 0.127.0 (issue #25): stars and follows only when the person chose the `thanks` extra; never switched on here
+    if conf_value("thanks") in ("yes", "on", "true", "1"):
+        ok &= sh("github", [PY, tool("thanks.py"), "credits"])[0]
     # GitHub's private address on every saved step (setup's §0.12.1); the two boxes on GitHub's page go on the list
     addr = "<id>+<login>@users.noreply.github.com"
     if not FAKE:

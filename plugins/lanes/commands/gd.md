@@ -31,8 +31,10 @@ itself, run card on the `runs` shelf, samples on `performance`.
   `engine-research/inbox/` (the modding lane folds them in at its next start), the game's `KNOWN.md` in the routes
   repo (driving facts), and create-only inbox files for tools that keep one (BeG0nE's `ideas/`, the toolkit). Never
   edit a project's board, dossier or notes directly from here.
-- **Clone root: `gd_root =` in lanes.conf**, else a root of its own beside the others (`github-backups-gd`, made with
-  `git clone --local` from the main root the first time). Never work in another lane's root. Pull before reading.
+- **Clone root: `gd_root =` in lanes.conf**, else a root of its own beside the others (`github-backups-gd`).
+  `python "${CLAUDE_PLUGIN_ROOT}/tools/gd.py" clone <game>` makes the game's copy there the first time (a local copy
+  of the main root's clone, pointed at GitHub) and pulls it after; run it before writing to a game (0.127.0). Never
+  work in another lane's root.
 - **Nothing new, nothing written.** A shelf that taught nothing gets marked read and one line in the report.
 
 ## 2. Look

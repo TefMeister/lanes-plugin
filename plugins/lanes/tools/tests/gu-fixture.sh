@@ -59,6 +59,14 @@ printf 'lib\n' > "$T/a3/lib.c"
 check "a watched tool's new release is shown with its title" 'printf "%s" "$out" | grep -q "Some Tool: v2 (2026-10-10) Faster - not noted yet, last noted v1"'
 check "our clone one commit behind GitHub" 'printf "%s" "$out" | grep -q "ours: 1 new on GitHub"'
 check "only lessons since the last run" 'printf "%s" "$out" | grep -q "hold a key" && ! printf "%s" "$out" | grep -q "old idea"'
+# 0.127.0 (issue #25): an idea line that does not start with its date is shown once, then not again
+printf -- '- Screen cut-outs at any size (undated)\n' >> "$T/routes/game/KNOWN.md"
+o1="$(LANES_GU_FAKE_RELEASES="$T/rel.json" "$PY" "$TOOL" scan)"
+check "an undated idea is shown the first time" 'printf "%s" "$o1" | grep -q "Screen cut-outs at any size"'
+LANES_GU_TODAY=2026-10-20 "$PY" "$TOOL" done >/dev/null
+o2="$(LANES_GU_FAKE_RELEASES="$T/rel.json" "$PY" "$TOOL" scan)"
+check "and not again after the next run is stamped" '! printf "%s" "$o2" | grep -q "Screen cut-outs at any size"'
+LANES_GU_TODAY=2026-10-05 "$PY" "$TOOL" done >/dev/null   # the later checks count from the first stamp
 check "json report parses" 'printf "%s" "$js" | "$PY" -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"twins\"][1][\"newer\"]==\"a\" else 1)"'
 check "asks before installing by default" 'printf "%s" "$out" | grep -q "Ask before installing: yes"'
 printf 'gu_ask = no   # my own PCs\n' >> "$T/lanes.conf"

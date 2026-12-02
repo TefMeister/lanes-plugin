@@ -23,6 +23,9 @@ USAGE
   root (one fnmatch pattern per line, # for comments). Files that say they are generated in their
   first lines are skipped - fix the generator, not its output.
 
+  In a fork with a fetched remote named `upstream`, the files that project already has are skipped: they are its
+  own, not ours to split (0.127.0).
+
   Every copy of the builds store (`builds =` in lanes.conf, matched by its GitHub address, so a copy
   in any lane folder counts) is skipped: it keeps old builds, not source to tidy. 2026-11-11: with it
   copied into the /gs folder, 471 of 490 "near the Lua limit" and 731 of 783 "over the hard limit"
@@ -114,6 +117,26 @@ def tracked_files(repo):
     return [line for line in out.splitlines() if line]
 
 
+def upstream_files(repo):
+    """0.127.0 (issue #25): in a fork, the files the project it was forked from already has are that project's own,
+    not ours to split (I26-VR's Main.cs, 3,536 lines, is Interstate '76's). Read from a remote named `upstream`, when
+    one is set and fetched; an empty set otherwise (nothing is fetched here)."""
+    try:
+        refs = hidden.run(["git", "-C", repo, "for-each-ref", "--format=%(refname)", "refs/remotes/upstream"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
+    except OSError:
+        return set()
+    ref = next((r for r in refs if r.endswith(("/HEAD", "/main", "/master"))), refs[0] if refs else "")
+    if not ref:
+        return set()
+    try:
+        out = hidden.run(["git", "-C", repo, "ls-tree", "-r", "--name-only", ref], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace").stdout
+    except OSError:
+        return set()
+    return {line for line in out.splitlines() if line}
+
+
 def ignore_patterns(repo):
     path = os.path.join(repo, ".code-shape-ignore")
     if not os.path.isfile(path):
@@ -185,6 +208,7 @@ def main():
     args = ap.parse_args()
     store = "" if args.include_builds else builds_store_url()
     skipped_store = 0
+    skipped_upstream = 0
 
     rows = []
     for root in args.roots:
@@ -196,9 +220,13 @@ def main():
                 skipped_store += 1
                 continue
             patterns = ignore_patterns(repo)
+            theirs = upstream_files(repo)
             for rel in tracked_files(repo):
                 ext = os.path.splitext(rel)[1].lower()
                 if ext not in SOURCE_EXT or skipped(rel, patterns):
+                    continue
+                if rel in theirs:
+                    skipped_upstream += 1
                     continue
                 res = scan_file(os.path.join(repo, rel), ext)
                 if not res:
@@ -222,6 +250,9 @@ def main():
           f">= {args.nums} loose numbers")
     if skipped_store:
         print(f"  ({skipped_store} copy/copies of the builds store skipped: saved builds, not source; --include-builds scans them)")
+    if skipped_upstream:
+        print(f"  ({skipped_upstream} file(s) skipped in forks: the project they were forked from (remote `upstream`) "
+              f"already has them)")
     shown_nums = 0
     for kind, value, name, notes in rows:
         if kind == "LOOSE-NUMS":

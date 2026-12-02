@@ -24,6 +24,7 @@ prints (`max_helpers` in lanes.conf, default 3); the next waits until one report
 ## 0. Rules
 
 - **Never launch, drive or close an app**, in any part.
+- **One role line, this run's** (0.127.0): each part's own "Role: ..." line is not printed inside the full scan.
 - **The full scan goes first on this PC** (0.110.0, extra `scan_priority`; the maintainer: the other sessions "save
   safely ... then stop and let the fullscan run until it's finished before starting work again"). Nothing to do
   here: while this run holds its lock, every other session on this PC is told to finish its step, save and wait
@@ -73,7 +74,7 @@ the other PC last reported.
 
 `python "${CLAUDE_PLUGIN_ROOT}/tools/scan_snapshot.py" take before`: every copy on this PC (its step, every tracked
 file's hash, what is changed or new) and GitHub's step for each, plus the board's OPEN / PAUSED / LIVE lines and
-WATCHING.md. Taken after the save check, so "before" is what GitHub holds. About two minutes. Asked for by the person
+WATCHING.md. Taken after the save check, so "before" is what GitHub holds. Under a minute (19 s measured on 2026-12-02). Asked for by the person
 on 2026-11-07, so every full scan can prove what it changed and what it did not.
 
 ## 2. Shelve
@@ -89,6 +90,13 @@ research parts read the notes.
 ## 4. Research for each project (`/gr`), then the shared library (`/sr`)
 
 Whole estate (or the named project), with each command's own tiers, so quiet projects get a short check-in.
+
+**The brief for a research helper** (0.127.0; use it as it is, filling in the projects): *"Research check-in for
+<projects>, Lanes /gr rules (`commands/gr.md`). Each project is a clone at <its folder>; its research notes are
+`external-research/` and `engine-research/` at the repo's ROOT. Start each with `python "<plugin>/tools/gr_checkin.py"
+<folder>` and read only the sources it says moved; one web search per project at most, only for what its open board
+rows need. Write only to that project's `external-research/` (and create-only `inbox/` files), stamp the INDEX.md
+with today's pass, commit and push. Report per project in two lines: what moved, what it means."*
 
 ## 4b. Out of Date (`/od`)
 

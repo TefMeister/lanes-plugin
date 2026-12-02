@@ -1000,7 +1000,19 @@ def close_box(conf, session):
     has_board = bool(board) and os.path.isdir(board)
     fetched = fetch_board(board)[0] if has_board else False
     held = claims_held(board, me) if has_board else []
-    lines.append("| 🔒 Claim | %s |" % (", ".join(h + " still held" for h in held) + " ⚠️" if held else "none held"))
+    claim_cell = ", ".join(h + " still held" for h in held) + " ⚠️" if held else "none held"
+    if not held:
+        # 0.127.0 (issue #25): "none held" read as a contradiction while the full scan's run lock (a different kind:
+        # a job that must not run twice) was held; name such locks on this PC beside it
+        try:
+            import clash
+            jobs = sorted({"%s (since %s)" % (r.get("job", "?"), str(r.get("since", ""))[11:16] or "?")
+                           for r in clash.local_locks()})
+        except Exception:  # noqa: BLE001 - the box is printed whatever the locks say
+            jobs = []
+        if jobs:
+            claim_cell = "no game claimed; run lock held on this PC: %s" % ", ".join(jobs)
+    lines.append("| 🔒 Claim | %s |" % claim_cell)
     if has_board:
         fetched, pcs = others(board, me, fetched)
         for pc in pcs:

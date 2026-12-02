@@ -32,6 +32,7 @@ Tests set LANES_CONFIG, LANES_STATE_DIR, LANES_GU_FAKE_RELEASES (a JSON file: {"
 LANES_GU_NO_NET=1.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -285,19 +286,35 @@ def outside_tools(state):
 
 # ---- 4. lessons -----------------------------------------------------------------------------------------------
 
-def tool_ideas(path, since):
-    """The '- YYYY-MM-DD: ...' lines under '## Tool ideas' in one KNOWN.md, from `since` on."""
+IDEA_DATE = re.compile(r"^[\s*(\[]*(\d{4}-\d\d-\d\d)")
+
+
+def idea_key(app, line):
+    return hashlib.sha1(("%s\t%s" % (app, line)).encode("utf-8")).hexdigest()[:16]
+
+
+def tool_ideas(path, since, seen=(), app=""):
+    """The lines under '## Tool ideas' in one KNOWN.md that are new since `since`. 0.127.0 (issue #25): a line that
+    does not START with its date (undated, or dated later in the text) used to pass every time, because a letter sorts
+    after a digit ("Screen cut-outs ..." >= "2026-11-29"), so weeks-old ideas came back on every run. Now a dated line
+    counts by its date, and an undated one is shown once and then remembered (`seen`, kept by `gu.py done`)."""
     out, section = [], ""
     with open(path, encoding="utf-8") as f:
         for line in f:
             if line.startswith("## "):
                 section = line[3:].strip()
-            elif section == "Tool ideas" and line.startswith("- ") and (not since or line[2:12] >= since):
-                out.append(line[2:].strip())
+            elif section == "Tool ideas" and line.startswith("- "):
+                text = line[2:].strip()
+                m = IDEA_DATE.match(text)
+                if m:
+                    if not since or m.group(1) >= since:
+                        out.append(text)
+                elif idea_key(app, text) not in seen:
+                    out.append(text)
     return out
 
 
-def lessons(since):
+def lessons(since, seen=()):
     """0.121.1 (lanes-plugin issue #7): on the first /gu of a PC (no last run) the whole history of the route catalogue
     came out, about 30 old lines that read as this PC's to-do. The first run now only sets the starting point."""
     if not since:
@@ -308,7 +325,7 @@ def lessons(since):
         for app in apps:
             p = os.path.join(root, app, "KNOWN.md")
             if os.path.isfile(p):
-                out += [{"app": app, "line": line} for line in tool_ideas(p, since)]
+                out += [{"app": app, "line": line} for line in tool_ideas(p, since, seen, app)]
     return out
 
 
@@ -456,7 +473,7 @@ def scan(as_json):
     apps, clones = our_apps()
     report = {"last_run": state.get("last_run"), "apps": apps, "clones": clones,
               "twins": [compare_twin(*twin_pair(v)) for v in conf_values("twin")],
-              "outside": outside_tools(state), "lessons": lessons(state.get("last_run"))}
+              "outside": outside_tools(state), "lessons": lessons(state.get("last_run"), set(state.get("lessons_seen", [])))}
     if as_json:
         print(json.dumps(report, indent=1))
         return 0
@@ -559,6 +576,9 @@ def main(argv):
         return 0
     if cmd == "done":
         state = load_state()
+        # 0.127.0 (issue #25): every tool idea there is now has been shown; undated ones are not shown again
+        state["lessons_seen"] = sorted(set(state.get("lessons_seen", [])) | {
+            idea_key(l["app"], l["line"]) for l in lessons("0000-00-00", set())})
         state["last_run"] = today().isoformat()
         save_state(state)
         print(f"/gu run stamped {state['last_run']}")

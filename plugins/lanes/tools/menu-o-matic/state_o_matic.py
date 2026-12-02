@@ -103,6 +103,23 @@ def window_matches(path, want):
     return bool(w and (w in want or want in w))
 
 
+def game_dialog(hwnd):
+    """(pid, title, text) of a Windows dialog box shown by the game's own process, or None (livecheck.dialogs_of)."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    import ctypes.wintypes as wt
+    pid = wt.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        import livecheck
+        boxes = livecheck.dialogs_of({pid.value})
+    except Exception:  # noqa: BLE001 - the box check is a help, never a new way to fail
+        return None
+    return boxes[0] if boxes else None
+
+
 def observe(hwnd, seconds, states=None, poke=None, _second=False):
     """Collect the signs and return (state, why, signs). Used by `watch` and by the replay engine."""
     import ctypes
@@ -110,6 +127,11 @@ def observe(hwnd, seconds, states=None, poke=None, _second=False):
     if os.name == "nt" and ctypes.windll.user32.IsIconic(hwnd):
         # Run 5 D2: a minimised window has no picture to look at, and watch stopped with an error
         return "minimised", "the window is minimised, so there is nothing on screen to judge (not in front)", {"minimised": True}
+    box = game_dialog(hwnd)
+    if box:   # 0.127.0 (issue #23): a Windows box answers messages, so the game never looked frozen, only "still"
+        pid, title, text = box
+        return ("dialog", "the game shows a Windows box %r%s; it waits for an answer, nothing behind it moves"
+                % (title, (": " + text) if text else ""), {"dialog": {"title": title, "text": text}})
     if W.hung(hwnd):   # before any capture: capturing a window that does not answer can wait forever (RE3 2026-11-02)
         # 2026-11-23: a known signature beside the game says WHY and what to do (mom_state.frozen_cause)
         known = S.frozen_cause(os.path.dirname(W.program_path(hwnd)))

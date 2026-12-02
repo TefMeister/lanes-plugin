@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""livecheck.py - a quiet watcher beside every /lm run: says at once when the game, the Collector or the logs are not
+working (0.127.0, lanes-plugin issue #23; plan claude-memory plans/2026-12-02-live-checker-plan.md).
+
+Why: on the Workshop PC (2026-12-01) an Interstate '76 run crashed after 99 s with a ".NET assemblies not found" box
+on screen and its own log never written. The Collector recorded all of it, but nothing said so while the run was up.
+
+    python livecheck.py watch <project> [--pid N] [--exe NAME] [--wait 60] [--every 3]
+
+/lm starts it the moment it launches the game, under Claude Code's Monitor tool (each printed line is one event). It
+finds the game's process the way the Collector does (a program under the project's game folder, or --exe / --pid; a
+console wrapper's child too), then prints ONE line only when something changes, so a healthy run stays quiet:
+
+    LIVE 14:12:34 ARMED ok: game pid 22708 (+1 more), watching the rider, the Collector and 2 log place(s)
+    LIVE 14:12:52 DIALOG FAIL pid 22708 "Error": .NET assemblies not found          (a Windows box on the game)
+    LIVE 14:13:10 HUNG FAIL: the game's window has not answered for 10 s
+    LIVE 14:12:40 RIDER FAIL: the BeG0nE rider is not running, so this run's logs and reports are not being kept
+    LIVE 14:13:04 COLLECTOR FAIL: the Collector has not started a card for this run after 30 s
+    LIVE 14:13:04 LOG FAIL: the game's own log has not been written since launch (<place>)
+    LIVE 14:12:58 ENGAGED ok: rider, Collector and the game's log all working
+    LIVE 14:14:13 DONE: crashed 0xC0000005 after 99 s, 0 log(s) kept, shelved
+
+It never presses keys, takes focus, attaches to the game or writes anything but its own lines. On or off: `livecheck`
+(features.py, on by default). Tests drive `step()` with made-up observations.
+"""
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "begone"))
+
+CHECK_EVERY_S = 3          # one look at everything
+FIRST_WAIT_S = 60          # how long to wait for the game's process after arming
+GRACE_S = 30               # the rider, the Collector and the log each get this long after the start
+HUNG_S = 10                # the Collector's own hang threshold (HUNG_MIN_S)
+RIDER_FRESH_S = 30         # the rider writes its state every 5 s; older than this = not running
+END_WAIT_S = 25            # after the game ends, how long to wait for the Collector's last word on the card
+DIALOG_CLASS = "#32770"    # a Windows dialog box (MessageBox, error box)
+
+
+# ---- the decision step (pure: tested with made-up observations) ------------------------------------------------
+
+def new_state():
+    return {"said": {}, "hung_since": None, "engaged": False, "done": False}
+
+
+def step(state, obs, now):
+    """One look. `obs`: started (epoch), alive (bool), rider_ok, collector_ok, log_ok (True / False / None = no log
+    places known), dialogs [(pid, title, text)], hung (bool), ended (dict or None, when the game is gone and the
+    Collector's card is read). Returns the lines to print (only changes)."""
+    out = []
+    said = state["said"]
+    age = now - obs["started"]
+
+    def say(key, value, line):
+        if said.get(key) != value:
+            said[key] = value
+            out.append(line)
+
+    for pid, title, text in obs.get("dialogs", []):
+        say("dialog:%s:%s" % (pid, title), "FAIL", 'DIALOG FAIL pid %s "%s"%s' % (pid, title, (": " + text) if text else ""))
+    if obs.get("hung"):
+        state["hung_since"] = state["hung_since"] or now
+        if now - state["hung_since"] >= HUNG_S:
+            say("hung", "FAIL", "HUNG FAIL: the game's window has not answered for %d s" % HUNG_S)
+    else:
+        state["hung_since"] = None
+        if said.get("hung") == "FAIL":
+            say("hung", "ok", "HUNG ok: the game's window answers again")
+    for key, ok, fail_line in (
+            ("rider", obs.get("rider_ok"), "RIDER FAIL: the BeG0nE rider is not running, so this run's logs and "
+                                           "reports are not being kept (start it: begone/rider.py start)"),
+            ("collector", obs.get("collector_ok"), "COLLECTOR FAIL: the Collector has not started a card for this run "
+                                                   "after %d s" % GRACE_S),
+            ("log", obs.get("log_ok"), "LOG FAIL: the game's own log has not been written since launch")):
+        if ok is None:
+            continue
+        if ok:
+            if said.get(key) == "FAIL":
+                say(key, "ok", "%s ok: working now" % key.upper())
+        elif age >= GRACE_S or (key == "rider" and age >= 0):
+            say(key, "FAIL", fail_line)
+    if not state["engaged"] and obs.get("rider_ok") and obs.get("collector_ok") and obs.get("log_ok") is not False:
+        state["engaged"] = True
+        out.append("ENGAGED ok: rider, Collector%s all working" % (" and the game's log" if obs.get("log_ok") else ""))
+    end = obs.get("ended")
+    if end and not state["done"]:
+        state["done"] = True
+        how = end.get("ended") or "ended"
+        code = end.get("exit_code")
+        out.append("DONE: %s%s after %s s, %s log(s) kept%s" % (
+            how, (" " + str(code)) if code not in ("", None, 0, "0") and how != "closed" else "",
+            end.get("seconds", "?"), len(end.get("logs") or []), ", shelved" if end.get("shelved") else ""))
+    return out
+
+
+# ---- the real PC ------------------------------------------------------------------------------------------------
+
+def game_folders(project):
+    try:
+        import collector
+        g = collector.games(force=True)
+    except Exception:  # noqa: BLE001 - no Collector: only --exe / --pid can find the game
+        return []
+    return [v["where"] for k, v in g.items() if k == project or v.get("alias_of") == project]
+
+
+def find_game(project, exe, armed_at):
+    import psutil
+    folders = game_folders(project)
+    pids = []
+    for p in psutil.process_iter(["pid", "name", "exe", "create_time"]):
+        info = p.info
+        if (info.get("create_time") or 0) < armed_at - 5:
+            continue
+        name, path = (info.get("name") or "").lower(), info.get("exe") or ""
+        if (exe and name == exe.lower()) or any(path and os.path.normcase(path).startswith(os.path.normcase(f))
+                                                for f in folders):
+            pids.append(info["pid"])
+            try:
+                pids += [c.pid for c in p.children(recursive=True)]
+            except Exception:  # noqa: BLE001
+                pass
+    return sorted(set(pids))
+
+
+def alive(pids):
+    import psutil
+    return [p for p in pids if psutil.pid_exists(p)]
+
+
+def rider_ok():
+    import begone_common as bc
+    try:
+        with open(os.path.join(bc.LOCAL, "ride-state.json"), encoding="utf-8") as f:
+            at = json.load(f).get("at", "")
+        return time.time() - time.mktime(time.strptime(at, "%Y-%m-%d %H:%M:%S")) <= RIDER_FRESH_S
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def collector_card(pids):
+    try:
+        import collector
+        for folder, r in collector.pending():
+            if r.get("pid") in pids:
+                return r
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def log_places(project):
+    try:
+        import gd
+        return [g for g, _ in gd.sources(project, gd.pc_name())]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def log_written(places, since):
+    import gd
+    for g in places:
+        for f in gd.expand(g):
+            try:
+                if os.path.getmtime(f) >= since - 2:
+                    return True
+            except OSError:
+                pass
+    return False
+
+
+def dialogs_of(pids):
+    """visible Windows dialog boxes (#32770) of the game's processes: [(pid, title, text)]"""
+    if os.name != "nt":
+        return []
+    import ctypes
+    import ctypes.wintypes as W
+    u = ctypes.windll.user32
+    found = []
+
+    def text_of(h):
+        buf = ctypes.create_unicode_buffer(512)
+        u.GetWindowTextW(h, buf, 512)
+        return buf.value
+
+    def cls_of(h):
+        buf = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(h, buf, 64)
+        return buf.value
+
+    @ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+    def top(h, _):
+        if u.IsWindowVisible(h) and cls_of(h) == DIALOG_CLASS:
+            p = W.DWORD()
+            u.GetWindowThreadProcessId(h, ctypes.byref(p))
+            if p.value in pids:
+                parts = []
+
+                @ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+                def child(c, _):
+                    if cls_of(c) == "Static" and text_of(c).strip():
+                        parts.append(text_of(c).strip())
+                    return True
+                u.EnumChildWindows(h, child, 0)
+                found.append((p.value, text_of(h), " ".join(parts)[:300]))
+        return True
+    u.EnumWindows(top, 0)
+    return found
+
+
+def crash_reporter(pids):
+    import psutil
+    out = []
+    for p in psutil.process_iter(["name", "cmdline"]):
+        if (p.info.get("name") or "").lower() == "werfault.exe":
+            cmd = " ".join(p.info.get("cmdline") or [])
+            for pid in pids:
+                if "-p %d" % pid in cmd:
+                    out.append((pid, "Windows crash reporter", "the game crashed and Windows is reporting it"))
+    return out
+
+
+def hung_now(pids):
+    try:
+        import collector
+        for pid in pids:
+            _, answering, _ = collector.window_state(pid)
+            if answering == "0":
+                return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+def stamp():
+    return time.strftime("%H:%M:%S")
+
+
+def emit(line):
+    print("LIVE %s %s" % (stamp(), line), flush=True)
+
+
+def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S):
+    try:
+        import features
+        if not features.is_on("livecheck"):
+            print("livecheck is switched off (features.py on livecheck)")
+            return 0
+    except Exception:  # noqa: BLE001
+        pass
+    armed = time.time()
+    pids = [pid] if pid else []
+    while not pids and time.time() - armed < wait_s:
+        pids = find_game(project, exe, armed)
+        if not pids:
+            time.sleep(1)
+    if not pids:
+        emit("ARMED FAIL: no new process of %s within %d s (did it start, or does it start through a launcher?)"
+             % (project, wait_s))
+        return 1
+    places = log_places(project)
+    started = armed
+    emit("ARMED ok: game pid %d%s, watching the rider, the Collector and %s" % (
+        pids[0], " (+%d more)" % (len(pids) - 1) if len(pids) > 1 else "",
+        ("%d log place(s)" % len(places)) if places else "no log places (Gold Digger has no SOURCES for %s here)"
+        % project))
+    state = new_state()
+    gone_at = None
+    while True:
+        now = time.time()
+        live = alive(pids)
+        pids = sorted(set(pids) | set(find_game(project, exe, armed))) if live else pids
+        card = collector_card(pids)
+        obs = {"started": started, "alive": bool(live), "rider_ok": rider_ok(), "collector_ok": card is not None,
+               "log_ok": log_written(places, started) if places else None,
+               "dialogs": (dialogs_of(set(live)) + crash_reporter(live)) if live else [],
+               "hung": hung_now(live) if live else False, "ended": None}
+        if not live:
+            gone_at = gone_at or now
+            if (card and card.get("end")) or now - gone_at >= END_WAIT_S:
+                obs["ended"] = card or {"ended": "ended (no Collector card)", "seconds": round(now - started)}
+        for line in step(state, obs, now):
+            emit(line)
+        if state["done"]:
+            return 0
+        time.sleep(every_s)
+
+
+def main(argv):
+    if len(argv) < 2 or argv[0] != "watch":
+        print(__doc__)
+        return 0 if not argv or argv[0] in ("-h", "--help") else 2
+
+    def opt(name, default=None):
+        return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else default
+    try:
+        sys.stdout.reconfigure(line_buffering=True, errors="replace")
+    except (AttributeError, ValueError):
+        pass
+    return watch(argv[1], pid=int(opt("--pid")) if opt("--pid") else None, exe=opt("--exe", ""),
+                 wait_s=float(opt("--wait", FIRST_WAIT_S)), every_s=float(opt("--every", CHECK_EVERY_S)))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

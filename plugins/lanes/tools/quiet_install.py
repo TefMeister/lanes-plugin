@@ -200,6 +200,32 @@ def parse_item(text, action, force):
     return item
 
 
+IN_USE_EXES = {   # programs whose running processes hold their install folder (0.127.0); the id's last part is tried too
+    "astral-sh.uv": ("uv.exe", "uvx.exe"), "git.git": ("git.exe", "bash.exe", "sh.exe"),
+    "obsproject.obsstudio": ("obs64.exe",), "python.python": ("python.exe", "pythonw.exe"),
+    "blenderfoundation.blender": ("blender.exe",),
+}
+
+
+def in_use(package):
+    """the program's own processes now running, or [] (tests: LANES_QI_FAKE_RUNNING, comma-separated exe names)"""
+    key = package.lower()
+    names = next((v for k, v in IN_USE_EXES.items() if key == k or key.startswith(k + ".")),
+                 (key.split(".")[-1] + ".exe",))
+    fake_running = os.environ.get("LANES_QI_FAKE_RUNNING")
+    if fake_running is not None:
+        running = {n.strip().lower() for n in fake_running.split(",") if n.strip()}
+    elif fake():
+        return []
+    else:
+        try:
+            out = hidden.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=60).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        running = {line.split(",")[0].strip('"').lower() for line in out.splitlines() if line.startswith('"')}
+    return [n for n in names if n.lower() in running]
+
+
 def start_task():
     if fake():
         args = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(root(), "runner.ps1"),
@@ -315,6 +341,14 @@ def run(argv):
         (items if it else bad).append(it or n)
     for n in bad:
         print("QUIET INSTALLS: %s is not a catalogue id (winget:<Id> or winget:<Id>@<version>); left out." % n)
+    # 0.127.0 (issue #25): a program whose own processes are running cannot be replaced ("Access is denied" after the
+    # try: uv while other sessions' MCP servers ran under uvx; Git while every session uses Git Bash): left out, saying so
+    for it in list(items):
+        running = in_use(it["package"])
+        if running:
+            print("QUIET INSTALLS: %s left out: %s is running (other sessions use it); try again when they are closed."
+                  % (it["package"], ", ".join(running)))
+            items.remove(it)
     if not items or len(items) > MAX_ITEMS:
         print("QUIET INSTALLS: nothing to install." if not items else "QUIET INSTALLS: at most %d at a time." % MAX_ITEMS)
         return 1 if bad or items else 0

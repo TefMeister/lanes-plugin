@@ -306,6 +306,12 @@ or registry key before changing it.
 
 - **Launch it yourself**, and relaunch whenever a build swap or a startup-only setting requires it
   (unless the user typed `i launch` — then ask first).
+- **Arm the live checker the moment the game is launched** (0.127.0, extra `livecheck`, on by default): start
+  `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" watch <project>` under the Monitor tool (add `--exe <name>` when
+  the game runs from outside its game folder). It prints a line only when something changes. **Every FAIL line is
+  dealt with before anything else:** a DIALOG is read and answered, or the run closed with the game's own quit; a
+  RIDER or COLLECTOR fail is fixed before the next launch, because that run's logs are not being kept; a LOG fail
+  means the game's own log never started (often the game failed early). The DONE line says how the run ended.
 - **Build several input routes and measure which one the app obeys, against a no-input control.**
   One API is never enough, and a single failed route is not evidence the app ignores input.
 - **✅ A held test ends with a tick, not a guess.** When the person is holding something for a capture

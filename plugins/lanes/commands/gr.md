@@ -92,6 +92,9 @@ You will not reach every project at full depth, so choose deliberately.
 
 - **FULL pass** — a project that is actively blocked, or has not been swept in a long time.
 - **CHECK-IN pass** — a project that was swept recently: re-check known sources for updates, stop.
+  Start it with `python "${CLAUDE_PLUGIN_ROOT}/tools/gr_checkin.py" <project folder>` (0.127.0): it asks GitHub
+  about every source linked in the project's research notes since the last pass and prints only what moved, in
+  seconds. Read what moved; search the web only for what the project's open rows still need.
 
 **Stamp every project you touch** with the date of this pass. That stamp is the rotation bookmark;
 without it the next sweep cannot tell what it already covered, and the busiest projects quietly

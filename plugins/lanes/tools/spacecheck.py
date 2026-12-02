@@ -55,6 +55,7 @@ DUP_HASH_BUDGET_GB = 60       # at most this much is read to confirm copies; the
 QUICK_HASH_MB = 4             # first and last part read before a full read
 OLD_FOLDER_DEPTH = 3          # folders this deep below a drive (or a root given) are judged as a whole
 TOP_SHOWN = 5                 # items named per group in the summary
+SMALL_GROUP_SHOWN = 20        # a group of only small items still names this many (0.127.0)
 INSTALLER_EXT = {".exe", ".msi", ".msix", ".zip", ".7z", ".rar", ".iso", ".img", ".tar", ".gz", ".xz"}
 VIDEO_EXT = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv"}
 DUMP_EXT = {".dmp", ".hdmp", ".mdmp"}
@@ -416,11 +417,19 @@ def write_report(w, drives, totals, per_kind, minutes_used):
             if kg != g or kind not in per_kind:
                 continue
             lines.append("### %s: %s" % (kname, gb(per_kind[kind])))
-            for it in sorted((i for i in w.items if i[0] == kind), key=lambda i: -i[2]):
-                if it[2] < SIZES_MB["show_min"] * MB and kind not in ("recycle", "temp", "cache", "winupdate"):
-                    continue
+            kind_items = sorted((i for i in w.items if i[0] == kind), key=lambda i: -i[2])
+            # 0.127.0 (issue #25): a group made only of small items (crash dumps, each under the show limit) listed
+            # nothing, so a session asked to delete them had to search again; such a group names its biggest ones
+            if kind_items and all(i[2] < SIZES_MB["show_min"] * MB for i in kind_items):
+                shown = kind_items[:SMALL_GROUP_SHOWN]
+            else:
+                shown = [i for i in kind_items if i[2] >= SIZES_MB["show_min"] * MB
+                         or kind in ("recycle", "temp", "cache", "winupdate")]
+            for it in shown:
                 twin = " (the same as %s)" % it[4] if len(it) > 4 else ""
                 lines.append("- %s, %s, untouched %d days: `%s`%s" % (gb(it[2]), kind, it[3], it[1], twin))
+            if len(shown) < len(kind_items):
+                lines.append("- and %d smaller item(s)" % (len(kind_items) - len(shown)))
             lines.append("")
     with open(md, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")

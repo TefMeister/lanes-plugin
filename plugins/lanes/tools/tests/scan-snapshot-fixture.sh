@@ -87,5 +87,20 @@ out=$("$PY" "$TOOL" diff)
 check "a saved file in a folder with a space is not unexplained" '! printf "%s" "$out" | grep -q "b run/log.txt.*no saved step"'
 check "a file moved in a saved step is not unexplained, old or new place" '! printf "%s" "$out" | grep -q "move-me.txt.*no saved step" && ! printf "%s" "$out" | grep -q "moved.txt.*no saved step"'
 
+# 0.127.0 (issue #25): a copy added during the run is news, not a fault; a step made before the run is "pulled in"
+"$PY" "$TOOL" take before >/dev/null
+git clone -q "$T/hub/proj.git" "$T/root/proj-copy" 2>/dev/null
+"$PY" "$TOOL" take after >/dev/null
+out=$("$PY" "$TOOL" diff); rc=$?
+check "a new copy is listed apart, and is not a fault" 'printf "%s" "$out" | grep -q "a new copy" && ! printf "%s" "$out" | grep -q "! .*proj-copy"'
+check "a run whose only news is a new copy ends well (exit 0)" '[ $rc -eq 0 ]'
+"$PY" "$TOOL" take before >/dev/null; sleep 2
+git clone -q "$T/hub/proj.git" "$T/elsewhere2" 2>/dev/null
+( cd "$T/elsewhere2" && printf 'y\n' > y.txt && git add y.txt && GIT_COMMITTER_DATE="2001-01-01T00:00:00" git commit -q -m "gs: old step" && git push -q 2>/dev/null )
+git -C "$T/root/proj-copy" pull -q 2>/dev/null
+"$PY" "$TOOL" take after >/dev/null
+out=$("$PY" "$TOOL" diff)
+check "a step made before the run started is counted as pulled in" 'printf "%s" "$out" | grep -q "pulled in: [0-9a-f]* gs: old step"'
+
 echo "scan-snapshot-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

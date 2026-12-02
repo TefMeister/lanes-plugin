@@ -1031,6 +1031,15 @@ else
   printf '%s\n' "$out" | grep FAIL
   fail "gu-fixture.sh failed"
 fi
+# 0.127.0: tests added with 0.126.0 and 0.127.0 (the Workshop's pull requests #20 and #26, and issue #25)
+for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py; do
+  if out=$("$PY" "$HERE/$t" 2>&1); then ok "$(printf '%s\n' "$out" | tail -n 1)"
+  else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
+done
+for t in gs-scan-since-fixture.sh; do
+  if out=$(bash "$HERE/$t" 2>&1); then ok "$(printf '%s\n' "$out" | tail -n 1)"
+  else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
+done
 
 echo "gs-scan.sh - invented tags (3b) and which lane wrote each file (8, made fast in 0.111.0)"
 for fx in gs-scan-3b-fixture.sh gs-scan-8-fixture.sh; do

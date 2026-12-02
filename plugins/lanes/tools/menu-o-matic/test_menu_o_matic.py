@@ -160,6 +160,9 @@ check("judge: still, no disk, cores burning, no poke = still (idle or frozen)",
 check("judge: still, no disk, cores burning, a poke changes nothing = frozen",
       S.judge(dict(still, cpu_cores=2.0, in_front=True, hung=False, poke_answer=0.0))[0] == "frozen")
 check("judge: Windows says not answering = frozen", S.judge(dict(still, hung=True))[0] == "frozen")
+check("judge: the game's own Windows box = dialog, with its text (0.127.0)",
+      S.judge(dict(still, dialog={"title": "Error", "text": ".NET assemblies not found"})) ==
+      ("dialog", "the game shows a Windows box 'Error': .NET assemblies not found"))
 check("judge: still and not in front = paused", S.judge(dict(still, cpu_cores=0.1, in_front=False, hung=False))[0] == "paused")
 check("judge: still, in front, quiet = still", S.judge(dict(still, cpu_cores=0.4, in_front=True, hung=False))[0] == "still")
 check("judge: a spinner keeps it from frozen", S.judge(dict(still, motion=0.004, motion_anywhere=0.02, cpu_cores=2.0, in_front=True))[0] != "frozen")

@@ -27,6 +27,8 @@ need to save all the collected data in the MEGA transfer folder so both pc's can
                                                 a crash dump shows its crash record (code, module+offset, Steam
                                                 already unloaded?), and a rotated log counts as the same log
     python gd.py also <game> <older name>       read the shelves of an older name of this game as part of it
+    python gd.py clone <game>                   Gold Digger's own copy of that game's repo (gd_root, else <root>-gd):
+                                                made from the main root the first time, pulled after (0.127.0)
     python gd.py nudge                          one session-start line when the full scan is a week old
     python gd.py fullscan-done                  stamp a /lanes:fullscan run on this PC
 
@@ -57,6 +59,10 @@ import sys
 import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
+from gd_read import (  # noqa: E402,F401  moved out unchanged (0.127.0)
+    CLOCK_FORMATS, INNER_STAMP, MAX_FOLD_LINE, NUMBERS, ROTATED, STAMP, TABLE_MIN_ABS, TABLE_OFF,
+    TABLE_STEP_S, TIME_COLUMNS, clock_seconds, fold_lines, item_kind, new_lines, read_lines, read_table,
+    shape, shelved_order, table_summary)
 
 HOME = os.path.expanduser("~")
 STATE_DIR = os.environ.get("LANES_STATE_DIR") or os.path.join(HOME, ".claude", "lanes")
@@ -66,7 +72,6 @@ NUDGE_DAYS = 7                     # the old habit; since 0.125.2 the interval i
 SETTLE_S = 120                     # a file changed more recently than this may still be written by the game
 SCAN_BYTES = 8 * 1024 * 1024       # contents are looked at (for "also" shelves) only in text files up to this size
 ALSO_HITS = 5                      # a shelf's words must turn up this many times in a file to be named as "also"
-MAX_FOLD_LINE = 400                # longer lines are cut in the folded view
 INDEX_COLS = ["id", "when", "pc", "shelf", "also", "sha1", "bytes", "item", "from"]
 
 # Shelf words, checked in this order: the first shelf whose words appear in the item's name wins.
@@ -102,10 +107,6 @@ EMPTY_VALUE = re.compile(rf"\"?\b(?:{WARN_WORDS})\b\"?\s*[:=]\s*(?:\[\s*\]|\{{\s
 def looks_like_warning(text):
     return bool(WARN.search(EMPTY_VALUE.sub("", ZERO_COUNT.sub("", text))))
 
-# Bare hex addresses too ("Game Module Addr: 7ff6160b0000"): 6+ hex digits with at least one digit among them, so a
-# plain word such as "facade" stays. Without this, --against called 925 lines of a Village log "new" that were only
-# addresses moved by the next launch (2026-11-05, dev PC).
-NUMBERS = re.compile(r"0x[0-9a-fA-F]+|\b(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{6,}\b|\d+(?:\.\d+)?")
 
 
 # ---- settings -----------------------------------------------------------------------------------------------------
@@ -142,6 +143,36 @@ def root():
         return own
     t = conf("transfer")
     return os.path.join(t, "Gold Digger") if t else os.path.join(HOME, "Lanes Gold Digger")
+
+
+def clone_for(game):
+    """0.127.0 (issue #25): Gold Digger's own copy of a game's repo, made the first time it is needed. Its clone root is
+    `gd_root =` in lanes.conf, else `<root>-gd`; root-sync never fills it ("they hold only what those jobs use"), so a
+    finding for a game with no copy there had nowhere to go. A quick local copy from the main root, pointed at GitHub,
+    then pulled. Returns (path or None, what happened)."""
+    main = conf("root")
+    if not main:
+        return None, "no `root =` in lanes.conf: Lanes does not know where the clones are"
+    own = conf("gd_root") or main.rstrip("/\\") + "-gd"
+    names = {n.lower(): n for n in os.listdir(main) if os.path.isdir(os.path.join(main, n, ".git"))} \
+        if os.path.isdir(main) else {}
+    name = names.get(game.lower())
+    if not name:
+        return None, "no clone named %s in %s: give the repo's own name, or clone it there first" % (game, main)
+    dest = os.path.join(own, name)
+    if os.path.isdir(os.path.join(dest, ".git")):
+        r = hidden.run(["git", "-C", dest, "pull", "-q", "--ff-only"], capture_output=True, text=True)
+        return dest, "there already" + ("" if r.returncode == 0 else " (could not pull: offline, or local changes)")
+    os.makedirs(own, exist_ok=True)
+    src = os.path.join(main, name)
+    url = hidden.run(["git", "-C", src, "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()
+    r = hidden.run(["git", "clone", "-q", "--local", src, dest], capture_output=True, text=True)
+    if r.returncode != 0:
+        return None, "could not copy %s: %s" % (name, (r.stderr or "").strip()[:200])
+    if url:
+        hidden.run(["git", "-C", dest, "remote", "set-url", "origin", url], capture_output=True, text=True)
+        hidden.run(["git", "-C", dest, "pull", "-q", "--ff-only"], capture_output=True, text=True)
+    return dest, "made (a local copy of %s, pointed at its GitHub repo)" % src
 
 
 def pc_name():
@@ -455,31 +486,6 @@ def begone_games():
 
 # ---- reading: fold ------------------------------------------------------------------------------------------------
 
-def shape(line):
-    """A line with its numbers blanked, so "frame 1201 took 16.6 ms" and "frame 1202 took 16.9 ms" fold together."""
-    return NUMBERS.sub("#", line.strip())
-
-
-def fold_lines(lines):
-    groups, order = {}, []
-    for n, line in enumerate(lines, 1):
-        s = shape(line)
-        if not s:
-            continue
-        g = groups.get(s)
-        if g is None:
-            groups[s] = g = {"first": n, "last": n, "count": 0, "text": line.rstrip()[:MAX_FOLD_LINE]}
-            order.append(s)
-        g["count"] += 1
-        g["last"] = n
-    return groups, order
-
-
-def read_lines(path):
-    with open(path, "rb") as f:
-        return f.read().decode("utf-8", "replace").splitlines()
-
-
 def item_file(ref):
     """a file path as given; a shelf item's id, or a shelved folder, becomes the file to read (a BeG0nE folder's
     report.md). `fold <id>` used to fail on the id that `unsifted` prints (2026-10-27)."""
@@ -504,110 +510,6 @@ def item_file(ref):
 # second) folded into ONE line and showed nothing; the worst Village stutter of 11-04 sat on the performance shelf
 # unseen until it was summed by hand. A table is now read by minute: the run's usual value per column, then only the
 # minutes where some column left it, and by how much.
-TIME_COLUMNS = ("uptime_s", "t", "seconds", "time_s", "elapsed_s")
-TABLE_STEP_S = 60
-TABLE_OFF = 0.4          # a minute is worth showing when a column's minute value is 40% off the run's usual
-TABLE_MIN_ABS = 1.0      # ... and off by at least this much (so 0 -> 0.4 stutters is not news)
-
-
-# 2026-12-02 (Workshop): a hardware monitor's log (LibreHardwareMonitor, the collector's temperature.csv) is a table too, in its own
-# shape: a first row of sensor paths with an empty first cell, the names in the second row, and a `Time` column of
-# wall-clock stamps (12/01/2026 14:25:52). Read as text, every row was "new" (its stamp differs), and those rows were
-# most of the 2026-12-02 full scan's digest.
-CLOCK_FORMATS = ("%m/%d/%Y %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S")
-
-
-def clock_seconds(values):
-    """wall-clock stamps as seconds since the first one (None where a value is no stamp), or None when the column
-    holds no stamps. Month/day order is decided once per file: a slash date whose second number is over 12 is m/d,
-    whose first is over 12 is d/m; m/d otherwise (LibreHardwareMonitor's own order)."""
-    import datetime
-    vals = [v.strip().strip('"') for v in values]
-    fmts = list(CLOCK_FORMATS)
-    if not any(re.match(r"\d\d?/(1[3-9]|2\d|3[01])/", v) for v in vals) and \
-            any(re.match(r"(1[3-9]|2\d|3[01])/\d\d?/", v) for v in vals):
-        fmts.remove("%d/%m/%Y %H:%M:%S")
-        fmts.insert(0, "%d/%m/%Y %H:%M:%S")
-    for fmt in fmts:
-        out = []
-        for v in vals:
-            try:
-                out.append(datetime.datetime.strptime(v, fmt))
-            except ValueError:
-                out.append(None)
-        first = next((s for s in out if s is not None), None)
-        if first is not None and sum(s is not None for s in out) >= len(out) // 2:
-            return [(s - first).total_seconds() if s is not None else None for s in out]
-    return None
-
-
-def read_table(lines):
-    """(header, rows) when the text is a table of numbers with a time column; else None."""
-    body = [ln for ln in lines if ln.strip()]
-    if len(body) < 5:
-        return None
-    sep = "\t" if body[0].count("\t") >= 3 else ("," if body[0].count(",") >= 3 else None)
-    if not sep:
-        return None
-    head = [h.strip().strip('"').lstrip("#").strip() for h in body[0].split(sep)]
-    data = body[1:]
-    if head[0] == "" and data and data[0].split(sep)[0].strip().strip('"').lower() == "time":
-        head = [h.strip().strip('"') for h in data[0].split(sep)]      # a hardware monitor's log: names in row 2
-        data = data[1:]
-    tcol = next((i for i, h in enumerate(head) if h in TIME_COLUMNS), None)
-    clock = None
-    if tcol is None:
-        tcol = next((i for i, h in enumerate(head) if h.lower() == "time"), None)
-        if tcol is None:
-            return None
-        clock = clock_seconds([(ln.split(sep) + [""] * (tcol + 1))[tcol] for ln in data])
-        if clock is None:
-            return None
-    rows = []
-    for n, ln in enumerate(data):
-        p = ln.split(sep)
-        vals = []
-        for v in p[:len(head)]:
-            try:
-                vals.append(float(v))
-            except ValueError:
-                vals.append(None)
-        if clock is not None and len(vals) > tcol:
-            vals[tcol] = clock[n]
-        if len(vals) > tcol and vals[tcol] is not None:
-            rows.append(vals)
-    return (head, tcol, rows) if len(rows) >= 5 else None
-
-
-def table_summary(head, tcol, rows):
-    def med(v):
-        v = sorted(v)
-        return v[len(v) // 2] if v else None
-    minutes = {}
-    for r in rows:
-        minutes.setdefault(int(r[tcol] // TABLE_STEP_S), []).append(r)
-    cols = [i for i in range(len(head)) if i != tcol and sum(1 for r in rows if i < len(r) and r[i] is not None) >= len(rows) // 2]
-    per = {m: {i: med([r[i] for r in rs if i < len(r) and r[i] is not None]) for i in cols} for m, rs in minutes.items()}
-    usual = {i: med([per[m][i] for m in per if per[m][i] is not None]) for i in cols}
-    print(f"# a table: {len(rows)} rows, {len(minutes)} minute(s), {len(cols)} number column(s); usual = the median minute")
-    print("# usual: " + "  ".join(f"{head[i]}={usual[i]:g}" for i in cols if usual[i] is not None))
-    shown = 0
-    for m in sorted(per):
-        off = []
-        for i in cols:
-            v, u = per[m][i], usual[i]
-            if v is None or u is None or abs(v - u) < TABLE_MIN_ABS:
-                continue
-            if abs(v - u) > TABLE_OFF * max(abs(u), TABLE_MIN_ABS):
-                off.append(f"{head[i]} {v:g} (usual {u:g})")
-        if off:
-            shown += 1
-            print(f"! minute {m:3d}: " + "; ".join(off[:8]) + (f"; +{len(off) - 8} more" if len(off) > 8 else ""))
-    if not shown:
-        print("# every minute stayed near the usual values")
-    return 0
-
-
 def fold(path, against=None):
     path = item_file(path)
     against = item_file(against) if against else against
@@ -646,59 +548,6 @@ def fold(path, against=None):
 # two files; the digest compares each unread copy against EVERY earlier copy of the same kind, and says plainly which
 # copies are only repeats, so a reading session sees just the lines nothing before had.
 DIGEST_CAP = 25                      # lines shown per copy; warnings first
-STAMP = re.compile(r"^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_[^_]+_(?:\d+_)?")   # (n_ = two copies in one second)
-INNER_STAMP = re.compile(r"\d{4}-\d\d-\d\d(?:[-_]\d\d-?\d\d(?:-?\d\d)?)?|\d{8}[-_]\d{6}")
-
-
-def shelved_order(row):
-    """oldest first: the shelving second, then the copy's number within that second (2_, 3_ ...). The id cannot break
-    a tie: its tail is the contents' hash, so three copies in one second came back in a random order (2026-11-05)."""
-    m = re.match(r"^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_[^_]+_(\d+)_", os.path.basename(row["item"]))
-    return row["when"], int(m.group(1)) if m else 1
-
-
-ROTATED = re.compile(r"[_.]\d+(?:\.\d+)*(?=\.(?:log|txt|dmp|mdmp)$)|(?<=\.log)\.\d+$", re.I)
-
-
-def item_kind(item):
-    """what kind of file a shelf item is: its name without the shelving stamp and dates, so copies group together.
-    0.112.0: numbers that only count (a log's rotation and build number, `darknessrecomp_024.9.log`; a dump's process
-    number, `game.exe.15088.dmp`; `x.log.3`) go too: 221 rotated Darkness logs were 221 kinds, never compared."""
-    return ROTATED.sub("#", INNER_STAMP.sub("#", STAMP.sub("", os.path.basename(item))))
-
-
-def new_lines(path, seen):
-    """(lines of this copy no earlier copy had, is it a table); `seen` grows. A table's news is its bad minutes."""
-    import contextlib
-    import io
-    import gd_dump
-    if gd_dump.is_dump(path):     # 0.112.0: its crash record, never its raw memory; a dump read like a table: in full
-        new = []
-        for ln in gd_dump.summary(path):
-            s = shape(ln)
-            if s not in seen:
-                seen.add(s)
-                new.append(ln.strip())
-        return (new if any(ln.startswith("crash") or ln.startswith("not a") for ln in new) else []), True
-    try:
-        lines = read_lines(path)
-    except OSError:
-        return [], False
-    table = read_table(lines)
-    if table:
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            table_summary(*table)
-        return [ln for ln in buf.getvalue().splitlines() if ln.startswith("!")], True
-    new = []
-    for ln in lines:
-        s = shape(ln)
-        if s and s not in seen:
-            seen.add(s)
-            new.append(ln.strip()[:MAX_FOLD_LINE])
-    return new, False
-
-
 def digest(game, shelf=None, cap=DIGEST_CAP):
     done = sifted_ids(game)
     kinds = {}
@@ -879,6 +728,10 @@ def main(argv):
     if cmd == "where":
         print(root())
         return 0
+    if cmd == "clone" and rest:
+        path, what = clone_for(rest[0])
+        print(("%s: %s" % (path, what)) if path else what)
+        return 0 if path else 1
     if cmd == "shelve":
         if rest and rest[0] == "--all":
             games = sorted(set(games_with_places(pc_name())) | begone_games())

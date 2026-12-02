@@ -207,5 +207,15 @@ printf '{"last_fullscan": "2026-01-01"}' > "$T/state/gd.json"
 out=$("$PY" "$TOOL" nudge)
 check "the nudge speaks a week later" 'printf "%s" "$out" | grep -q "days ago"'
 
+# 0.127.0 (issue #25): Gold Digger makes its own copy of a game's repo
+mkdir -p "$T/clones" && git init -q "$T/clones/demo-game" && git -C "$T/clones/demo-game" -c user.name=t -c user.email=t@example.org commit -q --allow-empty -m one
+git -C "$T/clones/demo-game" remote add origin https://github.com/someone/demo-game.git
+printf 'root = %s/clones\n' "$T" >> "$T/lanes.conf"
+out=$("$PY" "$TOOL" clone Demo-Game 2>&1)
+check "clone makes Gold Digger's own copy beside the main root" '[ -d "$T/clones-gd/demo-game/.git" ] && printf "%s" "$out" | grep -q "made"'
+check "the copy points at GitHub, not at the local clone" '[ "$(git -C "$T/clones-gd/demo-game" remote get-url origin)" = "https://github.com/someone/demo-game.git" ]'
+out=$("$PY" "$TOOL" clone no-such-game 2>&1); rc=$?
+check "a game with no clone at all is said plainly (exit 1)" '[ $rc -eq 1 ] && printf "%s" "$out" | grep -q "no clone named"'
+
 echo "gd-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

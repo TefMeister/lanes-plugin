@@ -159,12 +159,38 @@ def twins():
     return out
 
 
+CLAUDE_PROCESS_WORDS = ("claude", "node")   # Claude Code runs as claude.exe (or under node)
+
+
+def in_use_by(version_dir):
+    """0.127.0 (issue #25): the process numbers in a cached version's `.in_use` folder (Claude Code's own marker) whose
+    process is still a Claude window. A number alone misleads: Windows hands old numbers to other programs (a marker
+    named 8644, which ShareX had been given since), so the process's name is checked too."""
+    marker = os.path.join(version_dir, ".in_use")
+    try:
+        pids = [n for n in os.listdir(marker) if n.isdigit()]
+    except OSError:
+        return []
+    live = []
+    for pid in pids:
+        try:
+            out = hidden.run(["tasklist", "/FI", "PID eq %s" % pid, "/FO", "CSV", "/NH"], capture_output=True,
+                             text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        name = out.split(",")[0].strip('" \r\n').lower() if out.startswith('"') else ""
+        if any(w in name for w in CLAUDE_PROCESS_WORDS):
+            live.append(pid)
+    return live
+
+
 def plugin_leftovers():
     """Old cached Lanes versions beyond the newest few, with their size in MB."""
     base = os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache", "lanes-plugin", "lanes")
     vers = sorted((d for d in glob.glob(os.path.join(base, "*")) if os.path.isdir(d)),
                   key=lambda d: [int(x) if x.isdigit() else 0 for x in os.path.basename(d).split(".")])
     old = vers[:-KEEP_PLUGIN_VERSIONS] if len(vers) > KEEP_PLUGIN_VERSIONS else []
+    old = [d for d in old if not in_use_by(d)]   # 0.127.0: a version an open Claude window still runs is not offered
     size = 0
     for d in old:
         for root, _, files in os.walk(d):

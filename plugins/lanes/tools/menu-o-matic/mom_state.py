@@ -66,7 +66,10 @@ def motion(images):
 
 def judge(signs):
     """Best guess from the signs. Returns (state, why). States: taught name, 'loading', 'cutscene',
-    'gameplay', 'moving', 'menu or loading screen', 'still', 'frozen', 'paused'."""
+    'gameplay', 'moving', 'menu or loading screen', 'still', 'frozen', 'paused', 'dialog'."""
+    if signs.get("dialog"):   # 0.127.0 (issue #23): the game's own Windows box (state_o_matic.game_dialog)
+        d = signs["dialog"]
+        return "dialog", "the game shows a Windows box %r%s" % (d.get("title", ""), (": " + d["text"]) if d.get("text") else "")
     if signs.get("taught"):
         return signs["taught"], "matches a screen taught during setup"
     if signs.get("hung"):
