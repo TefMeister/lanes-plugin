@@ -94,8 +94,13 @@ WARN = re.compile(rf"\b({WARN_WORDS})\b", re.I)
 ZERO_COUNT = re.compile(rf"\b(?:{WARN_WORDS})\s*[=:]?\s*0(?![.\d])|(?<![.\d])\b0\s+(?:{WARN_WORDS})\b", re.I)
 
 
+# 2026-12-02 (Workshop): a warning word holding an EMPTY value is a clean report too: the collector's run card says `"missing": [],`
+# on every clean run, and each one was marked W (2026-12-02 full scan).
+EMPTY_VALUE = re.compile(rf"\"?\b(?:{WARN_WORDS})\b\"?\s*[:=]\s*(?:\[\s*\]|\{{\s*\}}|null\b|none\b|\"\"|false\b)", re.I)
+
+
 def looks_like_warning(text):
-    return bool(WARN.search(ZERO_COUNT.sub("", text)))
+    return bool(WARN.search(EMPTY_VALUE.sub("", ZERO_COUNT.sub("", text))))
 
 # Bare hex addresses too ("Game Module Addr: 7ff6160b0000"): 6+ hex digits with at least one digit among them, so a
 # plain word such as "facade" stays. Without this, --against called 925 lines of a Village log "new" that were only
@@ -502,6 +507,37 @@ TABLE_OFF = 0.4          # a minute is worth showing when a column's minute valu
 TABLE_MIN_ABS = 1.0      # ... and off by at least this much (so 0 -> 0.4 stutters is not news)
 
 
+# 2026-12-02 (Workshop): a hardware monitor's log (LibreHardwareMonitor, the collector's temperature.csv) is a table too, in its own
+# shape: a first row of sensor paths with an empty first cell, the names in the second row, and a `Time` column of
+# wall-clock stamps (12/01/2026 14:25:52). Read as text, every row was "new" (its stamp differs), and those rows were
+# most of the 2026-12-02 full scan's digest.
+CLOCK_FORMATS = ("%m/%d/%Y %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S")
+
+
+def clock_seconds(values):
+    """wall-clock stamps as seconds since the first one (None where a value is no stamp), or None when the column
+    holds no stamps. Month/day order is decided once per file: a slash date whose second number is over 12 is m/d,
+    whose first is over 12 is d/m; m/d otherwise (LibreHardwareMonitor's own order)."""
+    import datetime
+    vals = [v.strip().strip('"') for v in values]
+    fmts = list(CLOCK_FORMATS)
+    if not any(re.match(r"\d\d?/(1[3-9]|2\d|3[01])/", v) for v in vals) and \
+            any(re.match(r"(1[3-9]|2\d|3[01])/\d\d?/", v) for v in vals):
+        fmts.remove("%d/%m/%Y %H:%M:%S")
+        fmts.insert(0, "%d/%m/%Y %H:%M:%S")
+    for fmt in fmts:
+        out = []
+        for v in vals:
+            try:
+                out.append(datetime.datetime.strptime(v, fmt))
+            except ValueError:
+                out.append(None)
+        first = next((s for s in out if s is not None), None)
+        if first is not None and sum(s is not None for s in out) >= len(out) // 2:
+            return [(s - first).total_seconds() if s is not None else None for s in out]
+    return None
+
+
 def read_table(lines):
     """(header, rows) when the text is a table of numbers with a time column; else None."""
     body = [ln for ln in lines if ln.strip()]
@@ -510,12 +546,22 @@ def read_table(lines):
     sep = "\t" if body[0].count("\t") >= 3 else ("," if body[0].count(",") >= 3 else None)
     if not sep:
         return None
-    head = [h.strip().lstrip("#").strip() for h in body[0].split(sep)]
+    head = [h.strip().strip('"').lstrip("#").strip() for h in body[0].split(sep)]
+    data = body[1:]
+    if head[0] == "" and data and data[0].split(sep)[0].strip().strip('"').lower() == "time":
+        head = [h.strip().strip('"') for h in data[0].split(sep)]      # a hardware monitor's log: names in row 2
+        data = data[1:]
     tcol = next((i for i, h in enumerate(head) if h in TIME_COLUMNS), None)
+    clock = None
     if tcol is None:
-        return None
+        tcol = next((i for i, h in enumerate(head) if h.lower() == "time"), None)
+        if tcol is None:
+            return None
+        clock = clock_seconds([(ln.split(sep) + [""] * (tcol + 1))[tcol] for ln in data])
+        if clock is None:
+            return None
     rows = []
-    for ln in body[1:]:
+    for n, ln in enumerate(data):
         p = ln.split(sep)
         vals = []
         for v in p[:len(head)]:
@@ -523,6 +569,8 @@ def read_table(lines):
                 vals.append(float(v))
             except ValueError:
                 vals.append(None)
+        if clock is not None and len(vals) > tcol:
+            vals[tcol] = clock[n]
         if len(vals) > tcol and vals[tcol] is not None:
             rows.append(vals)
     return (head, tcol, rows) if len(rows) >= 5 else None
@@ -651,9 +699,12 @@ def new_lines(path, seen):
 def digest(game, shelf=None, cap=DIGEST_CAP):
     done = sifted_ids(game)
     kinds = {}
+    elsewhere = {}      # 2026-12-02 (Workshop): an item that also fits this shelf is read once, on its own shelf, and named here
     for r in index(game):
-        if not shelf or r["shelf"] == shelf or shelf in r["also"].split(","):
+        if not shelf or r["shelf"] == shelf:
             kinds.setdefault(item_kind(r["item"]), []).append(r)
+        elif shelf in r["also"].split(",") and r["id"] not in done:
+            elsewhere.setdefault(item_kind(r["item"]), r["shelf"])
     repeats = 0
     for kind, rows in sorted(kinds.items(), key=lambda kv: -len(kv[1])):
         rows.sort(key=shelved_order)
@@ -680,6 +731,9 @@ def digest(game, shelf=None, cap=DIGEST_CAP):
                 print(("  W " if looks_like_warning(x) else "    ") + x)
             if len(new) > cap:
                 print(f"    ... {len(new) - cap} more (gd.py fold {r['id']})")
+    if elsewhere:
+        print(f"\n## also fit this shelf, read on their own shelf (not repeated here): "
+              + ", ".join(f"{k} ({s})" for k, s in sorted(elsewhere.items())))
     print(f"\n# {safe_game(game)}{' / ' + shelf if shelf else ''}: {repeats} unread copies held nothing new; "
           f"mark the whole shelf read when done (gd.py sifted {safe_game(game)} --shelf <shelf>)")
     return 0

@@ -95,7 +95,9 @@ fi
 LOG="$BOARD_DIR/gs-sweep-log.md"
 if [ -n "${2:-}" ]; then SINCE="$2"
 elif [ -f "$LOG" ]; then
-  SINCE=$(grep -oE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' "$LOG" | head -1 | awk '{print $2}')
+  # the NEWEST dated entry, whichever way the log is ordered (2026-12-02, Workshop: `head -1` took the oldest, so on a log
+  # appended at the bottom the window never moved: 2026-12-02 swept from 11-21 although 11-29 was logged)
+  SINCE=$(grep -oE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' "$LOG" | awk '{print $2}' | sort | tail -1)
   SINCE="${SINCE:-7 days ago}"
 else SINCE="7 days ago"; fi
 
