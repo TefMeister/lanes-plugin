@@ -97,7 +97,7 @@ def main():
     prompt = (data.get("prompt") or "").strip()
     # A PC set up to run no apps (`runs_games = no`, e.g. a desk PC for tools and research) stops the lanes that
     # launch one. Before 0.103.0 only the session's own reading of the rules stopped them (Run 5 A7, 2026-11-06).
-    g = re.match(r"^/(?:lanes:)?(lm|ms|bench|menu)\b(.*)$", prompt, re.S)
+    g = re.match(r"^/(?:lanes:)?(lm|ms|bench|menu|fullauto)\b(.*)$", prompt, re.S)   # fullauto: 0.129.0
     runs = os.environ.get("LANES_RUNS_GAMES")   # tests set this, so the PC's own setting never leaks into them
     if runs is None:
         runs = read_conf("runs_games") or ""

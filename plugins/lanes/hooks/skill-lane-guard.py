@@ -20,7 +20,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../too
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LANE_SKILLS = ("pd", "lm", "ms", "bench", "menu")   # bench + menu: refused on a PC with runs_games = no (0.103.0)
+LANE_SKILLS = ("pd", "lm", "ms", "bench", "menu", "fullauto")   # bench + menu: refused on a PC with runs_games = no (0.103.0)
 GUARD_TIMEOUT_S = 15
 
 

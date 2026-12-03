@@ -123,7 +123,7 @@ JOBS = {
 # Commands whose hook-held lock is taken from what is typed: the command name -> its job.
 COMMAND_JOBS = {"fullscan": "fullscan", "gd": "gd", "gr": "gr", "sr": "sr", "od": "od", "gu": "gu", "ch": "ch",
                 "gs": "gs", "ideas": "ideas", "update": "update", "setup": "setup", "uninstall": "uninstall",
-                "theme": "theme", "sp": "save", "lm": "live", "ms": "live"}
+                "theme": "theme", "sp": "save", "lm": "live", "ms": "live", "fullauto": "live"}
 # Menu-o-matiC and VR Bench are not here: the tools hold their own job while they press keys or run, since a lock
 # taken when the command is typed would also stop the session's own tool.
 
@@ -153,6 +153,7 @@ ROWS = {
     "command:ideas": job("ideas"), "command:update": job("update"), "command:setup": job("setup"),
     "command:uninstall": job("uninstall"), "command:theme": job("theme"), "command:bench": job("bench"),
     "command:menu": job("menu"), "command:pd": job("lane"), "command:lm": job("lane"), "command:ms": job("lane"),
+    "command:fullauto": job("lane"),
     "command:gates": READ_ONLY, "command:gate-watch": READ_ONLY,
     # hooks
     "hook:begone-raw-guard.py": READ_ONLY, "hook:board-brief": READ_ONLY, "hook:builds-brief": READ_ONLY,
@@ -160,7 +161,7 @@ ROWS = {
     "hook:ideas-brief": READ_ONLY, "hook:owed-brief": READ_ONLY, "hook:setup-nudge": READ_ONLY,
     "hook:update-nudge": READ_ONLY, "hook:shortcut-offer": READ_ONLY, "hook:version-line": READ_ONLY,
     "hook:name-rule": RULE, "hook:repo-rule": RULE, "hook:talk-rule": RULE, "hook:straight-talk": RULE,
-    "hook:tools-rule": RULE, "hook:privacy-rule": RULE,
+    "hook:tools-rule": RULE, "hook:privacy-rule": RULE, "hook:featureid-rule": RULE,
     "tool:backstage": free("moves only the windows of the game it was started for and hands the focus back; the game itself is held by the live claim and the 'live' job of whatever started it"),
     "feature:backstage": free("switches Backstage on or off; the watcher holds nothing"),
     "hook:taskbar-flash": free("only blinks this window's taskbar button"),
@@ -189,6 +190,13 @@ ROWS = {
     "tool:switch_off.py": free("is itself a guard: switches off only when nothing else runs; one waiting request "
                                "file, a newer one replaces it"),
     "feature:shutdown_guard": free("is itself a guard"),
+    "tool:featureid.py": free("writes only the board's own files, one commit each, pulled and pushed like any board "
+                              "edit; a row already closed by another window is said, never closed twice"),
+    "tool:fullauto.py": free("keeps only its own list of the run's games; each game is held by its window's live "
+                             "claim and the live job, as /lm"),
+    "feature:fullauto": free("switches /fullauto on or off; nothing runs by itself"),
+    "hook:fullauto-brief": READ_ONLY,
+    "feature:feature_ids": free("switches the feature-ID tool on or off; nothing runs by itself"),
     "hook:scan-priority.py": free("is itself a guard (the full scan goes first)"),
     "hook:reader-guard.py": free("is itself a guard (the /lm helper reads, never writes)"),
     "hook:repo-guard.py": free("is itself a guard (new repos private)"),

@@ -58,6 +58,9 @@
 set -uo pipefail
 
 MODE=board
+# 0.128.0: feature IDs first on each row, when that extra is on (asked once per run).
+FID_ON=0
+python "$(dirname "$0")/features.py" is-on feature_ids >/dev/null 2>&1 && FID_ON=1
 ONLY_TAG=""
 while :; do
   case "${1:-}" in
@@ -322,6 +325,12 @@ while IFS= read -r f; do
       esac
       if [ -z "$item" ]; then
         printf '  %-28s a [%s] row has no text\n' "$proj" "$base" >> "$VIOL"
+      fi
+      # 0.128.0 (feature IDs, Tefa 2026-11-20: "each test line starts with its ID"): the row's open feature IDs go to
+      # the front, so a list read off the board maps back to its rows; ticked ones (`[ID X ✅]`) are dropped.
+      if [ "$FID_ON" = 1 ] && [[ "$item" == *"[ID "* ]]; then
+        fids=$(printf '%s' "$item" | grep -oE '\[ID [A-Z0-9]+-[0-9]+\]' | sed -E 's/\[ID ([^]]+)\]/\1/' | tr '\n' ' ')
+        item="${fids}$(printf '%s' "$item" | sed -E 's/`?\[ID [A-Z0-9]+-[0-9]+( ✅)?\]`?[[:space:]]*//g')"
       fi
       printf '%s\t%s\t%s\n' "$base" "$proj" "$item" >> "$ITEMS"
       # A row pinned to one machine inside its tag: [PD @home], [FLAT @dev] (carried over from the original board

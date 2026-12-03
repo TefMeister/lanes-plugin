@@ -2030,3 +2030,51 @@ back four times because each tool started programs its own way and each fix patc
 - **To catch a box on a PC:** `pythonw tools/boxwatch.py <log.jsonl>`, a hidden watcher that logs every console window
   shown, with the program that started it and its parents (how the 2026-11-26 boxes were caught).
 - On or off: nothing (it is how Lanes starts programs).
+
+## 53. Feature IDs on board rows (0.128.0, 2026-12-03)
+
+Tefa (2026-11-18): *"is there a way to attach some sort of a number or identity to a row on the board so that there is
+no doubt that if something in the newer build gets done, then however many builds ago an early version of this feature
+gets removed too?"*; (2026-11-29): *"the feature id-s as a feature for all modding work"*. Found that day: answers
+written into rows while their tag stayed open, so a headset list of 339 tests held many long done.
+- **The ID:** `[ID <PREFIX>-<NNN>]` right after a row's gate tag (`[VR USER] `[ID DRK-022]` WEAR PORT b068 ...`). The
+  same ID on every row that tests the same feature, whatever the build; two IDs on a row that tests two. Numbers are
+  never reused. The board's `feature-ids.md` holds one heading per game (`## The Darkness (DRK) <!-- the-darkness-vr -->`)
+  and one line per ID. `tools/featureid.py prefix | new | tag | show` give them out.
+- **Closing, on the person's words only:** `featureid.py close <project> <ID> --quote "<their words>"` takes the
+  feature's newest test row off the board and crosses off every older test row with that ID (older = a lower build
+  number, else lower on the board). Test rows are `[VR USER]`, `[VR CLAUDE]`, `[USER]`, `[FLAT]`; a `[PD]` row with
+  the ID is work and stays (named in the answer). A row with two IDs gets a tick (`[ID X ✅]`) and goes only when all
+  its IDs are ticked. Closed rows go whole, dated and with the words, to `status/closed/<project>.md`, outside what the
+  gate board reads. A close with no words is refused.
+- **Printed first:** the gate board (`gate-scan.sh`) puts a row's open IDs at its front; every test printed for the
+  person starts with its ID.
+- **The weekly tick list:** `featureid.py weekly` writes `test-queue/<date>-headset-list.txt`: every `[VR USER]` and
+  `[USER]` row of every game, its ID first and a key at the end. The person puts an x on what is done;
+  `featureid.py ticks <file>` closes those rows the same way, then `weekly done`. `featureid.py setup` makes it a
+  regular job (every 7 days), so it is reminded at session start until gone over.
+- **The session-start rule** (`hooks/featureid-rule`) tells every session the above.
+- On or off: the extra `feature_ids` (set "Everyday helpers").
+
+## 54. /fullauto: the named games, one after the other (0.129.0, 2026-12-03)
+
+Tefa (2026-11-19): *"we need a slash command for this /fullauto followed by the name or names of the games i need you to
+work on by yourself, opening and closing sessions as you see fit."* The job for each game, in Tefa's words that morning:
+run each game myself, tidy up the code, do what can be done in the pretend headset, use the tools each and every time
+so they get better, use the MCP bridge to see the game from within, go through the mod ideas list, tidy the board.
+- **The run list:** `tools/fullauto.py start <game>, <game>` matches the names and writes
+  `<state>/fullauto-queue.json`; `next`, `done`, `stop`, `status`, `summary`, `cancel` keep it. One game is "running"
+  at a time.
+- **Each game, one window, as /lm** (`commands/fullauto.md` step 2): the claim and pre-flight, the game run by Claude
+  with every tool, the board's no-person work, the ideas list, the board tidied, the game closed by its own quit, the
+  full save and the game's `next/<project>.md`.
+- **The next game in a fresh window:** `fullauto.py prompt <project>` writes the hand-on prompt (the run, the game's
+  saved next prompt, what the earlier games did); `handon.py start` opens it (section 46's hand-on); the new window
+  starts the `lanes:fullauto --continue` skill first, so the guards treat it as Claude driving.
+- **Leaving a game** (`stop`, with the reason): it needs the person in person, a Fable job, a full scan runs, another
+  window holds it, the usage limit is close (then `cancel` after the save), or one fault three times. A failed test
+  is a finding, never a reason.
+- **Cut off half way:** the next session start says it once (`hooks/fullauto-brief`); `--continue` carries on.
+- **The end:** `fullauto.py summary`, one line per game, at the top of the last reply.
+- Refused like /lm on a PC with `runs_games = no` (lane-claim-guard, skill-lane-guard).
+- On or off: the extra `fullauto` (set "Keeping your tools up to date"), off until switched on; it needs `hand_on`.

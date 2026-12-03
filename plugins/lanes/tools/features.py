@@ -159,6 +159,13 @@ FEATURES = {
                             "starting a fresh one, because every step of a long one costs more; never in the middle "
                             "of a job",
                     "link": GH + "tools/handon.py"},
+    # 0.129.0 (Tefa 2026-11-19, yes 2026-12-03): "/fullauto followed by the name or names of the games"
+    "fullauto": {"label": "/fullauto: games worked one after the other", "set": "tools", "ask_on_update": True,
+                 "recommended": False,
+                 "what": "type /fullauto with one or more games and Claude works them one after the other while you "
+                         "are away, each in its own fresh window, saved before the next starts, with one line per "
+                         "game at the end; it needs Session hand-on on too",
+                 "link": GH + "commands/fullauto.md"},
     "hand_on": {"label": "Session hand-on", "set": "tools", "ask_on_update": True, "recommended": False,
                 "what": "on your yes to a next job, Claude writes the job down for a new window, opens it, and closes "
                         "the old window once everything is saved",
@@ -171,6 +178,12 @@ FEATURES = {
                       "what": "an update that could break what you build (a compiler, Visual Studio, Python, "
                               "Blender) is tried on a test build first and undone if your work stops building",
                       "link": PROTO_LINK + "31-test-build-before-keeping-an-update-0830-2026-10-23"},
+    # 0.128.0 (Tefa 2026-11-18 / 11-29 / 12-03): "the feature id-s as a feature for all modding work"
+    "feature_ids": {"label": "Feature IDs on board rows", "set": "everyday",
+                    "what": "every test on the board carries a feature number (like RE8-104); when you say a feature "
+                            "works, its newest test comes off the board and every older test of the same feature is "
+                            "crossed off with it, and once a week you get one tick list of every test waiting for you",
+                    "link": GH + "tools/featureid.py"},
     "livecheck": {"label": "Live checker beside game runs", "set": "checkup",
                   "what": "while Claude runs a game for you, a quiet watcher says at once when an error box is on screen, "
                           "the game stops answering, the game's own log never starts, or its logs are not being "

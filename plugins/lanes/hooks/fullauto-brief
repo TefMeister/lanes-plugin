@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SessionStart hook: a /fullauto run that was cut off half way is said once, so the person can carry it on
+# (0.129.0, 2026-12-03). Optional: the extra `fullauto` (fullauto.py brief prints nothing when it is off).
+# Silent on every failure path.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+PY=""
+for cand in python3 python py; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  "$cand" -c "" >/dev/null 2>&1 || continue
+  PY="$cand"; break
+done
+[ -n "$PY" ] || exit 0
+out=$("$PY" "${PLUGIN_ROOT}/tools/fullauto.py" brief 2>/dev/null) || exit 0
+[ -n "$out" ] || exit 0
+printf '%s' "$out" | "$PY" "${SCRIPT_DIR}/emit_context.py"
+exit 0

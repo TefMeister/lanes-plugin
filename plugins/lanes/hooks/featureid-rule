@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SessionStart hook: feature IDs on board rows (0.128.0, 2026-12-03). Tells the session how a test row comes off the
+# board: on the person's words only, through tools/featureid.py, which also crosses off the older rows of the same
+# feature. Tefa (2026-11-18): "things seem to not come off the board once they are on there ... without a function to
+# cross it off once done." Optional: the extra `feature_ids`. Silent on every failure path.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+PY=""
+for cand in python3 python py; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  "$cand" -c "" >/dev/null 2>&1 || continue
+  PY="$cand"; break
+done
+[ -n "$PY" ] || exit 0
+"$PY" "${PLUGIN_ROOT}/tools/features.py" is-on feature_ids >/dev/null 2>&1 || exit 0
+
+T="${PLUGIN_ROOT}/tools/featureid.py"
+printf '%s' "FEATURE IDS (lanes plugin): every test row on a board carries its feature ID, \`[ID <PREFIX>-<NNN>]\` right after the gate tag, the same ID on every newer build's row of the same feature (a new feature: \`python \"${T}\" new <project> \"<what>\"\`; rows without one: \`tag <project>\`). Every test printed for the person starts with its ID. When the person says a test or feature works or is done (or names an ID: \"DRK-015 done\"), close it in the same reply with their words: \`python \"${T}\" close <project> <ID> --quote \"<their words>\"\` (or \`--row N\` from \`show <project>\`); its newest test row and every older test row with that ID come off the board, a [PD] row stays. Never close on silence and never just write the answer into the row. When they say \"the weekly headset list\": \`python \"${T}\" weekly\` and give them the file; \"headset list ticked\": \`ticks <that file>\`, then \`weekly done\`." \
+  | "$PY" "${SCRIPT_DIR}/emit_context.py"
+exit 0
