@@ -155,6 +155,22 @@ rc, out = fid(["close", "game-x", "GX-003", "--quote", "ran fine"])
 board = read("status", "game-x.md")
 check("[PD]" in board and "OPEN (2026-12-01): none" not in board, "a block with a row left keeps its date line")
 
+# 9b. 0.129.1: a plain-name heading holding another game's IDs, and a row naming its ID bare
+with open(os.path.join(B, "feature-ids.md"), "a", encoding="utf-8", newline="\n") as f:
+    f.write("\n## Another Game\n- AG-001 not this game's\n")
+with open(os.path.join(B, "status", "game-x.md"), encoding="utf-8") as f:
+    body = f.read()
+body = body.replace("OPEN (2026-12-01):\n", "OPEN (2026-12-01):\n  [VR USER] GX-002 (named bare) the wheel again, b013.\n", 1)
+with open(os.path.join(B, "status", "game-x.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(body)
+rc, out = fid(["tag", "game-x"])
+check("suggest GX-002" in out and "named in the row" in out, "a row that names its ID bare is given that ID")
+check("AG-001" not in out, "suggestions never come from another game's IDs")
+rc, out = fid(["new", "game-x", "after a foreign heading"])
+reg = read("feature-ids.md")
+check(out.strip().splitlines()[-1] == "GX-006" and reg.index("GX-006") < reg.index("## Another Game"),
+      "a new ID goes after the game's last ID, not under the last heading")
+
 # 10. prefix
 rc, out = fid(["prefix", "game-y", "GY", "Game Y"])
 check(rc == 0 and "## Game Y (GY) <!-- game-y -->" in read("feature-ids.md"), "prefix gives a new game its heading")

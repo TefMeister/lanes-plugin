@@ -202,12 +202,15 @@ def add_entry(b, project, prefix, what):
     reg = registry(b)
     new_id = next_number(b, prefix)
     entry = "- %s %s (%s)" % (new_id, what.strip(), date.today().isoformat())
+    last = [i for i, l in enumerate(reg) if re.match(r"^- %s-\d+\b" % re.escape(prefix), l)]
     head = None
     for i, l in enumerate(reg):
         m = HEAD_RE.match(l)
         if m and m.group(2) == prefix:
             head = i
-    if head is None:
+    if last:
+        reg.insert(last[-1] + 1, entry)
+    elif head is None:
         reg += ["", "## %s (%s) <!-- %s -->" % (project, prefix, project), entry]
     else:
         j = head + 1
@@ -221,15 +224,13 @@ def add_entry(b, project, prefix, what):
 
 
 def entries(b, prefix):
-    out, on = {}, False
+    """{ID: what} for every line of that prefix in feature-ids.md, under whatever heading (0.129.1: the real list's
+    headings are plain game names, so a heading's prefix cannot be relied on)"""
+    out = {}
     for l in registry(b):
-        m = HEAD_RE.match(l)
-        if m:
-            on = m.group(2) == prefix
-        elif on:
-            e = re.match(r"^- ([A-Z0-9]+-\d+) (.*)$", l)
-            if e:
-                out[e.group(1)] = e.group(2)
+        e = re.match(r"^- (%s-\d+) (.*)$" % re.escape(prefix), l)
+        if e:
+            out[e.group(1)] = e.group(2)
     return out
 
 
@@ -384,6 +385,10 @@ def cmd_tag(b, project, assigns, args):
             if r.ids(open_only=False):
                 continue
             n_none += 1
+            bare = re.search(r"\b(%s-\d{3,})\b" % re.escape(prefix), r.text) if prefix else None
+            if bare:
+                print("%3d  suggest %-9s [%s] %s   (named in the row)" % (n, bare.group(1), r.tag, r.plain(100)))
+                continue
             best, score = "new", 0.0
             w = words(r.text)
             for fid, what in known.items():
