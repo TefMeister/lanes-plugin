@@ -31,6 +31,8 @@ RIGHT = re.compile(r"\byou(?:'|’| a)re (?:right|correct)\b|\bgood catch\b", re
 KEEP_RUNNING = re.compile(r"\b(?:keep|leave) the game (?:running|open)\b", re.I)
 MAY_CLOSE = re.compile(r"\b(?:quit|close|restart|relaunch) the game\b|\bthe game needs? a restart\b"
                        r"|\byou can (?:quit|close) the game\b", re.I)
+# 0.129.2: in /ms Claude closes the game itself for a build swap; a reply saying so needs no "you can quit" tick
+CLOSED_BY_ME = re.compile(r"\bI(?:'ve| have)? (?:just )?closed (?:the game|it)\b", re.I)
 # the shell line says something still runs, or closing is not safe: no tick line then, it would read as "safe to close"
 SHELL_BUSY = re.compile("\U0001F41A[^\n]*(?:still running|still runs|not safe|keep (?:it|this window|the window) open"
                         "|do not close|don't close|leave (?:it|this window) open)", re.I)
@@ -104,7 +106,7 @@ def findings(text, state, drives=False):
             out.append("The \u2705 line is there while the \U0001F41A line says something still runs, so it reads as "
                        "safe to close when it is not: take the \u2705 line out.")
         return out
-    if state.get("game_in_hand") and not ticked and MAY_CLOSE.search(text):
+    if state.get("game_in_hand") and not ticked and MAY_CLOSE.search(text) and not CLOSED_BY_ME.search(text):
         out.append("The person is running the game for this session and this reply means they may close or restart "
                    "it: add the line ✅ **You can quit the game now.** (or say plainly it must stay open).")
     if state.get("holding") and not drives and not ticked and not HOLD.search(text) and not HOLD_GOES_ON.search(text):

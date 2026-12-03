@@ -1,5 +1,5 @@
 ---
-description: "(Manual Session) Hands-on work on ONE game with you at the keyboard or headset; Claude gives steps and never drives the game."
+description: "(Manual Session) Hands-on work on ONE game with you at the keyboard or headset; Claude gives steps, never drives the game, and closes it only for a build swap."
 ---
 
 `/ms` — **Manual Session.** The person does the hands-on work; you give the steps and write the code.
@@ -20,7 +20,7 @@ In this lane you do **not**:
 - launch the app, or ask a launcher to;
 - send any key, click or controller input to it;
 - take screenshots or captures of it — **they** show you what they see;
-- close it, kill it, or restart it after a build swap — you **ask them** to;
+- kill it, or start it again after a build swap — starting stays **theirs**;
 - start a background helper, watcher or monitor on it;
 - run any `[FLAT]`, `[VR CLAUDE]` or `[VR USER]` test yourself. You describe it; they run it.
 
@@ -31,7 +31,13 @@ You **do**, freely, between their turns:
   "is it closed?" if the log does not tell you);
 - all static work: reading, decompiling, measuring, planning.
 
-If a file cannot be swapped while the app runs, say so and let them close it. Never work around them.
+If a file cannot be swapped while the app runs, **close it yourself** (below). Never work around them in any other way.
+
+**The one exception: closing the app for a build swap is yours** (0.129.2; the maintainer, 2026-11-26: *"from now on
+please close the game yourself when you need it closed, i'll still start it"*). Being asked to quit and type "closed"
+every few minutes was wasted time for them. Close it by its own quit: the quit route in its `KNOWN.md` when there is
+one, else its own window close; wait until its process has gone. Never a force-kill: if it does not go, say so and
+ask them. Say in the reply that you closed it. Everything else stays theirs: starting it, every input, every look.
 
 ---
 
@@ -79,12 +85,13 @@ TELL ME: <the one or two things you need back: a number, yes/no, a screenshot, h
   anything is read or explained (0.50.0). They cannot tell when "enough" has arrived; the tick is the
   only signal. If the capture failed and they must keep holding, say that in one line instead.
 - **✅ The same for the app:** while you still need it open (to read its log), say "keep it running"; the moment
-  you do not, or a change needs a restart, the reply opens with `✅ **You can quit the game now.**` (0.56.0; since 0.105.0 the reply check hands a reply back when the tick is missing).
+  you do not, the reply opens with `✅ **You can quit the game now.**` (a change that needs a restart: you close it
+  yourself, §1, and say so instead) (0.56.0; since 0.105.0 the reply check hands a reply back when the tick is missing).
 - **After "done":** read the log, say in one or two plain lines what it means, do the code or data
   work that follows without narrating it, then print the next `NEXT` block.
-- **When a build must be swapped:** step 1 is "close the app", the swap happens in your turn, and the
-  next block starts with "start it again". Never assume it was closed.
-- **Each time the person has closed the app**, shelve the run's logs before the next start writes over them
+- **When a build must be swapped:** you close the app yourself (§1, its own quit, never a kill), check its process
+  has gone, swap in the same turn, and the next block starts with "start it again". Never assume it was closed.
+- **Each time the app has closed** (by them or by you), shelve the run's logs before the next start writes over them
   (0.88.0): `python "${CLAUDE_PLUGIN_ROOT}/tools/gd.py" shelve <project>`. `docs/PROTOCOL.md` §36.
 - **When the session's last run is closed, read that game's new logs with Gold Digger** (0.125.2), the same as
   `/lm`: follow `/lanes:gd <project>` (digest, the new facts into the notes, `gd.py sifted`); the full scan reads only
