@@ -831,8 +831,23 @@ def discover(now, vr_names):
         except Exception:  # noqa: BLE001
             parent = None
         if parent and parent.get("project") == _runs[pid].get("project"):
-            parent["_starter_of"] = os.path.basename(_runs[pid]["folder"])
-            _runs[pid]["notes"].append(f"started through {parent['exe']} (its own card folded into this one)")
+            link_starter(parent, _runs[pid])
+        # ... and the other way round: the game was found first in this look, its starter now (the PC lists
+        # programs by number, not by age; the release suite caught the starter test failing on a busy PC)
+        for other in list(_runs.values()):
+            try:
+                is_child = other is not _runs[pid] and other["_proc"].ppid() == pid
+            except Exception:  # noqa: BLE001
+                is_child = False
+            if is_child and other.get("project") == _runs[pid].get("project"):
+                link_starter(_runs[pid], other)
+
+
+def link_starter(starter, game):
+    if starter.get("_starter_of"):
+        return
+    starter["_starter_of"] = os.path.basename(game["folder"])
+    game["notes"].append(f"started through {starter['exe']} (its own card folded into this one)")
 
 
 _wc_at, _wc = 0, set()
