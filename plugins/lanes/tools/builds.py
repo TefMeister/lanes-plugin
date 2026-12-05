@@ -11,6 +11,7 @@
     builds.py which   <project>                            which build the app folder holds right now
     builds.py restore <project> <N> [--yes] [--why "..."]  put build N back into the app folder
     builds.py back    <project> <N> "<why>"                the app folder went back to build N ON PURPOSE
+    builds.py pause   <project> "<why>" | --off            a project on hold: not checked at session start (0.130.0)
     builds.py check                                        session start: silent unless a folder drifted
     builds.py push                                         send up builds kept on this PC (--no-push, cut off)
     builds.py vanilla <project> PATH [PATH ...] [--fill]   save the app's ORIGINAL file(s) before changing them
@@ -146,8 +147,54 @@ def read_project(root, project):
                 conf[key].append(val)
             elif key in conf:
                 conf[key] = val
-    conf["app"] = os.path.expanduser(conf_get(f"builds_app.{project}") or conf["app"])   # 0.86.0: ~ is the home folder
+    conf["app"] = newest_folder(os.path.expanduser(conf_get(f"builds_app.{project}") or conf["app"]))   # 0.86.0: ~
     return conf
+
+
+def newest_folder(app):
+    """0.130.0: `app = <folder>-b*` means the newest numbered folder (The Darkness puts every port in its own
+    build-home-xr-bNNN folder and its Desktop icon starts the newest; the check read the old fixed folder and said
+    "holds b044, b056 is newer" every session)"""
+    if "*" not in app:
+        return app
+    import glob
+
+    def num(path):
+        m = re.search(r"(\d+)\D*$", os.path.basename(path.rstrip("/\\")))
+        return int(m.group(1)) if m else -1
+    found = [d for d in glob.glob(app) if os.path.isdir(d)]
+    return max(found, key=num) if found else app.replace("*", "")
+
+
+PAUSED_FILE = "PAUSED.txt"
+
+
+def paused(root, project):
+    """0.130.0: a project put on hold (`builds.py pause`) is not checked at session start (RE2 and RE3 were warned
+    about every session while both wait to restart from zero after Village, Tefa 2026-11-25)"""
+    return os.path.isfile(os.path.join(root, project, PAUSED_FILE))
+
+
+def cmd_pause(a):
+    root = builds_root()
+    pull(root)
+    path = os.path.join(root, a.project, PAUSED_FILE)
+    if a.off:
+        if os.path.isfile(path):
+            os.remove(path)
+            git(root, "add", "-A", "--", a.project)
+        print(f"{a.project}: checked again at session start")
+        print(f"github: {commit_and_push(root, a.project, f'{a.project}: back from hold')}")
+        return
+    why = " ".join((a.why or "").split())
+    if not why:
+        sys.exit("builds.py: say why, in a few plain words")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"# {a.project} is on hold ({time.strftime('%Y-%m-%d')}): {why}\n"
+                "# While this file is here, `builds.py check` says nothing about it. `builds.py pause <project> --off`\n")
+    print(f"{a.project}: on hold, not checked at session start")
+    print(f"github: {commit_and_push(root, a.project, f'{a.project}: on hold')}")
 
 
 # ---- git ----------------------------------------------------------------------------------------
@@ -758,6 +805,8 @@ def cmd_check(_a):
     for project in sorted(os.listdir(root)):
         if not os.path.isfile(os.path.join(root, project, "PROJECT.conf")):
             continue
+        if paused(root, project):
+            continue
         conf = read_project(root, project)
         if not conf["app"] or not conf["ours"]:
             continue
@@ -988,6 +1037,11 @@ def main():
     p.add_argument("--force-missing", action="store_true")
     p.add_argument("--why", default="", help="going back on purpose: note it, so `check` stops asking")
     p.set_defaults(fn=cmd_restore)
+    p = sub.add_parser("pause")
+    p.add_argument("project")
+    p.add_argument("why", nargs="?", default="")
+    p.add_argument("--off", action="store_true")
+    p.set_defaults(fn=cmd_pause)
     p = sub.add_parser("back")
     p.add_argument("project")
     p.add_argument("number", type=int)

@@ -126,6 +126,9 @@ def cmd_windowcheck(a):
     elif ok and v["verdict"] == "windowed" and ok.get("window") == v["window"]:
         v.pop("ask_the_person")
         v["confirmed"] = f"the person confirmed this window on {ok['date']}; no need to ask"
+    hint = W.scaling_hint(hwnd)
+    if hint:
+        v["windows_scaling"] = hint
     say(event="windowcheck", **v)
 
 
@@ -410,13 +413,22 @@ def cmd_known(a):
     import mom_known as K
     try:
         a.folder = K.resolve(a.folder)
+        before = K.ensure(a.folder) if a.add else ""
         if a.add:
-            K.add(a.folder, a.add[0], a.add[1])
+            after = K.add(a.folder, a.add[0], a.add[1])
     except ValueError as e:
         say(event="error", error=str(e))
         sys.exit(1)
+    if a.add:
+        # 0.130.0: say what was added, and only that (the whole file and the route list read as "nothing added",
+        # so a second try doubled the lines, Prototype 2026-12-05)
+        new_lines = [l for l in after.split("\n") if l not in before.split("\n")]
+        print(("ADDED under %s: %s" % (K.match_section(a.add[0]), new_lines[-1])) if new_lines
+              else "ALREADY THERE: the same line is in that section; nothing added", flush=True)
+        say(event="known", folder=a.folder, file=K.path_of(a.folder), added=bool(new_lines))
+        return
     print(K.ensure(a.folder), flush=True)
-    say(event="known", folder=a.folder, file=K.path_of(a.folder), added=bool(a.add))
+    say(event="known", folder=a.folder, file=K.path_of(a.folder), added=False)
     cmd_routes(a)
 
 

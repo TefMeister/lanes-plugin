@@ -290,10 +290,25 @@ def newer():
     return out
 
 
+def by_hand_state(name):
+    """0.130.0: `list` judges an app installed from its own page the way `newer` does (the Workshop, 2026-12-03:
+    `list` said "version unknown" for four apps `newer` had judged), so the two never disagree"""
+    t = TOOLS[name]
+    try:
+        import release_date
+        rel = latest(t["repo"])
+        tag = release_date.judge(where(name), os.path.join(where(name), t["exe"]), rel)
+    except Exception:  # noqa: BLE001 - no network: say what is known
+        return "installed (version unknown)"
+    if tag:
+        return tag
+    return ("installed, not %s (older, or your own build)" % rel["tag_name"]) if rel and rel.get("tag_name")         else "installed (version unknown)"
+
+
 def rows():
     return [{"name": n, "label": t["label"], "maker": "TefMeister", "link": GH + t["repo"], "what": t["what"],
              "kind": t["kind"], "on": is_on(n),
-             "got": got(n) or ("installed (version unknown)" if installed_by_hand(n) else None)}
+             "got": got(n) or (by_hand_state(n) if installed_by_hand(n) else None)}
             for n, t in TOOLS.items()]
 
 

@@ -340,7 +340,7 @@ class Ran:
     returncode, stdout, stderr = 0, "", ""
 
 
-D.subprocess.run = lambda args, **kw: (typed.append(args[-3:]), Ran())[1]
+D.hidden.run = lambda args, **kw: (typed.append(args[-3:]), Ran())[1]   # 0.130.0: doorman starts programs through hidden.py
 r = D.wake_keeper()
 check(r.get("asked") and opened == ["/lanes:keeper"] and not typed, "no link window: one is opened that starts with the round")
 r = D.wake_keeper()

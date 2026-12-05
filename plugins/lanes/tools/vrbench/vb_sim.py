@@ -6,7 +6,6 @@ retries. The head is the simulator's job: VR Bench never moves the head through 
 import json
 import math
 import os
-import subprocess
 import threading
 import time
 import uuid

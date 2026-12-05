@@ -20,7 +20,6 @@ slow screen. Output: one JSON line per event.
 """
 import json
 import os
-import subprocess
 import sys
 import ctypes
 import time
@@ -143,6 +142,16 @@ INPUTS = ("key", "click", "wheel", "hold", "turn", "play", "pad")
 
 
 def run_route(route, start, timeout, lost_dir, check_mode="auto"):
+    """runs the route; a game parked off the screen for its keys comes back however the run ends (an exit too)"""
+    import mom_window as W
+    parked = [None]
+    try:
+        _run_route(route, start, timeout, lost_dir, check_mode, parked)
+    finally:
+        unpark(W, parked)
+
+
+def _run_route(route, start, timeout, lost_dir, check_mode, parked):
     import mom_window as W
     import mom_expect as E
     W.KEY_MODE = route.get("key_input", "sendinput")     # how this game takes keys (mom_window.KEY_MODE)
@@ -261,6 +270,17 @@ def run_route(route, start, timeout, lost_dir, check_mode="auto"):
                 if not ok:
                     unexpected(route, i, step, img, lost_dir, readings)
                 say(event="expected", step=i, read=[r["read"] for r in readings])
+        if W.BACKSTAGE and hwnd and not parked[0] and any(k in step for k in ("key", "hold", "play"))                 and route.get("park_while_driving", True) is not False:
+            # 0.130.0: with the game BEHIND your windows, your own pointer passing over it hovered its menus and moved
+            # the selection, so a key landed on the wrong row (Hard Reset, 2026-11-28). While a route presses keys the
+            # game is parked off the screen; it comes back where it was when the route ends.
+            try:
+                bs = W._bs()
+                if bs.place() == bs.BEHIND and bs.move_away(hwnd):
+                    parked[0] = hwnd
+                    say(event="backstage", note="the game is parked off the screen while the route presses keys")
+            except Exception:  # noqa: BLE001 - parking is a help, never a new way to fail
+                pass
         if "key" in step:
             W.tap(step["key"], hwnd)
             say(event="key", step=i, key=step["key"])
@@ -288,6 +308,15 @@ def run_route(route, start, timeout, lost_dir, check_mode="auto"):
     if expecting:
         E.run_finished(route)
     say(event="done", route=route["route"])
+
+
+def unpark(W, parked):
+    if parked[0]:
+        try:
+            W._bs().bring_back(parked[0])
+        except Exception:  # noqa: BLE001
+            pass
+        parked[0] = None
 
 
 def cmd_run(a):

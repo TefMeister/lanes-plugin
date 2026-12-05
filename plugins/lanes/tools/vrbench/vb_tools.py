@@ -10,7 +10,6 @@ import glob
 import json
 import socket
 import os
-import subprocess
 import sys
 import time
 

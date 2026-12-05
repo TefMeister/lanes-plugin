@@ -19,7 +19,6 @@ save moves it to decided.md. The Inspector writes only this folder. It never edi
 import json
 import os
 import re
-import subprocess
 import time
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file

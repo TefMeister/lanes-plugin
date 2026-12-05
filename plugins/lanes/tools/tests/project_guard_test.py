@@ -87,6 +87,14 @@ hold = os.path.join(T, "state", "projects-held", "the-darkness-vr.json")
 with open(hold, "w", encoding="utf-8") as f:
     json.dump({"session": "GONE", "since": 0, "last": time.time() - 4 * 3600, "since_iso": "old"}, f)
 check("a hold untouched for over 3 hours does not block", edit("D", DARK)[0] == 0)
+# 0.130.0: a fresh hold whose Claude window has closed does not block either
+with open(hold, "w", encoding="utf-8") as f:
+    json.dump({"session": "CLOSED", "since": time.time(), "last": time.time(), "since_iso": "now", "pid": 4}, f)
+if os.name == "nt":
+    check("a fresh hold whose window is gone does not block", edit("E", DARK)[0] == 0)
+with open(hold, "w", encoding="utf-8") as f:
+    json.dump({"session": "LIVE", "since": time.time(), "last": time.time(), "since_iso": "now"}, f)
+check("a fresh hold that names no window still blocks", edit("F", DARK)[0] == 2)
 check("bad input passes (never fails closed)",
       subprocess.run([sys.executable, HOOK], input=b"not json", capture_output=True, env=ENV).returncode == 0)
 sys.exit(1 if fails else 0)

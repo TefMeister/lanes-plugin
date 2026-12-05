@@ -143,6 +143,28 @@ def main():
                                      for c in late),
               f"a card watched only part of its program's life says so: "
               f"{[(c.get('seconds'), c.get('watched_s'), c.get('notes')) for c in late]}")
+        # 0.130.0: a game's own starter (Silent Hill 2's SHProto.exe) and the game it starts give ONE card
+        starter = ("import subprocess,sys,time\nc=subprocess.Popen([sys.executable,'-c','import time; time.sleep(8)'],"
+                   "creationflags=0x08000000)\nc.wait()\n")
+        sp = subprocess.Popen([exe, "-c", starter], cwd=game_dir, creationflags=0x08000000, env=env)
+        seen_kid = 0
+        for _ in range(60):                       # a busy PC (the release's whole suite) needs more looks
+            time.sleep(0.25)
+            C.tick(time.time())
+            seen_kid = max(seen_kid, sum(any("started through" in n for n in r.get("notes", []))
+                                         for r in C._runs.values()))
+            if seen_kid:
+                break
+        check(seen_kid == 1, "the starter's child is marked as started through it")
+        sp.wait(timeout=30)
+        for _ in range(30):
+            time.sleep(0.3)
+            C.tick(time.time())
+            if not C._runs:
+                break
+        led = C.read_ledger("pretend-game-vr", n=10)
+        check(sum(r.get("ended") == "starter" for r in led) == 1, "the starter's card is folded into the game's, "
+                                                                  "one 'starter' line in the ledger")
         # the skip list and the not-a-game list
         check("skipped-game" in C.skip_list(), "collect_skip is read from lanes.conf")
         check("vrserver.exe" in C.NOT_GAMES and "python.exe" in C.NOT_GAMES, "the VR runtime and python are never games")

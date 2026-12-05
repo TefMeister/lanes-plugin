@@ -114,10 +114,16 @@ for proj, who in (("visceral-re8-vr", "old-session"), ("hand-poser-vr", "old-ses
         json.dump({"session": who, "since": time.time(), "last": time.time(), "since_iso": "x"}, f)
 hid = os.path.basename(good)[:-3]
 handon.save(handon.from_file(hid), {"session": "old-session"})
+with open(good, "a", encoding="utf-8") as f:       # 0.130.0: only the games the prompt names go with it
+    f.write("\nThe job is on visceral-re8-vr only.\n")
 handon.mark_started("x " + first, "new-session-2")
 held = {p[:-5]: handon.load(os.path.join(handon.HOLD_DIR, p), {}).get("session") for p in os.listdir(handon.HOLD_DIR)}
-check("the old window's games are handed to the new window", held["visceral-re8-vr"] == "new-session-2" and
-      held["hand-poser-vr"] == "new-session-2" and sorted(handon.LAST_HANDED) == ["hand-poser-vr", "visceral-re8-vr"])
+check("the game the prompt names is handed to the new window", held["visceral-re8-vr"] == "new-session-2" and
+      handon.LAST_HANDED == ["visceral-re8-vr"])
+check("a game the prompt does not name stays with the old window", held["hand-poser-vr"] == "old-session")
+check("a short name counts ('the darkness' for the-darkness-vr), a longer cousin does not",
+      handon.named_in("the-darkness-vr", "work on the-darkness today") and handon.named_in("prey-vr", "prey: guns")
+      and not handon.named_in("prey-vr", "prey-2017 guns"))
 check("another window's game is not touched", held["the-darkness-vr"] == "someone-else")
 handon.mark_started("x " + first, "new-session-2")
 check("starting again hands nothing more", handon.LAST_HANDED == [])

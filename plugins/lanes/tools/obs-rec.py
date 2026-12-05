@@ -54,7 +54,7 @@ open. After an unclean close OBS asks "Crash Detected" on its next start and nev
 Needs: OBS 28+ with its WebSocket server on (Tools -> WebSocket Server Settings; the password is read from OBS's own
 config file, never copied anywhere), and `pip install obsws-python`.
 """
-import ctypes, ctypes.wintypes as W, json, os, subprocess, sys, time
+import ctypes, ctypes.wintypes as W, json, os, sys, time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 

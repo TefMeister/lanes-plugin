@@ -18,6 +18,7 @@ folder here is refused.
 Only game facts belong here: route folders are often shared publicly.
 """
 import datetime
+import re
 import os
 
 SECTIONS = ["Menus", "Controls", "Save spot", "Hazards", "What failed", "Tool ideas"]
@@ -94,7 +95,11 @@ def add(folder, section, text, today=None):
     section = match_section(section)
     body = ensure(folder)
     stamp = (today or datetime.date.today()).isoformat()
-    entry = f"- {stamp}: {text.strip()}"
+    # 0.130.0: a text that already starts with a date ("2026-12-05: ...") is not dated twice (Prototype, 2026-12-05)
+    text = re.sub(r"^\s*-?\s*\d{4}-\d{2}-\d{2}\s*:\s*", "", text.strip())
+    entry = f"- {stamp}: {text}"
+    if entry in body.split("\n"):
+        return body                     # the same line twice (a retry) is not added again
     lines = body.split("\n")
     head = f"## {section}"
     if head not in lines:

@@ -54,5 +54,25 @@ check("a 3-second stall (loading) is not a hang", not any(l.startswith("HUNG") f
 nolog = run([(3, {"log_ok": None})])
 check("no log places known: no LOG line, ENGAGED without the log",
       nolog == ["ENGAGED ok: rider, Collector all working"])
+
+# 0.130.0: a card that left the waiting list was filed, and a launcher's child is found by project and time
+import types  # noqa: E402
+fake = types.ModuleType("collector")
+fake.pending = lambda: [("C:/x/sh2/2026-12-03_16-51-42", {"pid": 999, "project": "sh2", "projects": ["sh2"],
+                                                          "start": "2026-12-03_16-51-42", "end": ""})]
+fake.read_ledger = lambda n=200, game=None: [{"stamp": "2026-12-03_16-51-42", "ended": "crashed", "seconds": "561",
+                                              "shelved": "yes"}]
+sys.modules["collector"] = fake
+import time as _t  # noqa: E402
+since = _t.mktime(_t.strptime("2026-12-03_16-51-40", "%Y-%m-%d_%H-%M-%S"))
+c = L.collector_card([123], "sh2", since)
+check("a launcher's game is found by project and start time when its pid was never seen",
+      c is not None and c["_folder"] == "2026-12-03_16-51-42")
+check("an older card of the project is not taken", L.collector_card([123], "sh2", since + 3600) is None)
+f = L.filed_card("2026-12-03_16-51-42")
+check("a filed card is read back from the ledger", f and f["ended"] == "crashed" and f["shelved"] and f["filed"])
+done = run([(3, {}), (40, {"alive": False, "ended": dict(f, logs=[])})])
+check("a filed run ends with DONE, never 'no Collector card'",
+      any(l.startswith("DONE: crashed after 561 s") for l in done) and not any("no Collector" in l for l in done))
 print("livecheck_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

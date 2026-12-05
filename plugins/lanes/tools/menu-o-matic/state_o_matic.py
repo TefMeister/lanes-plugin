@@ -148,13 +148,16 @@ def observe(hwnd, seconds, states=None, poke=None, _second=False):
             time.sleep(gap)
     read1, cpu1, t1 = W.bytes_read(hwnd), W.cpu_seconds(hwnd), time.time()
     avg, ever = S.motion(images)
-    signs = {"letterbox": S.letterbox(images[-1]), "motion": round(avg, 3), "motion_anywhere": round(ever, 3)}
+    signs = {"letterbox": S.letterbox(images[-1]), "motion": round(avg, 3), "motion_anywhere": round(ever, 3),
+             "side_by_side": S.side_by_side(images[-1])}
     if read0 is not None and read1 is not None and t1 > t0:
         signs["disk_mb_s"] = round((read1 - read0) / (t1 - t0) / 1e6, 1)
     if cpu0 is not None and cpu1 is not None and t1 > t0:
         signs["cpu_cores"] = round((cpu1 - cpu0) / (t1 - t0), 2)
     signs["hung"] = W.hung(hwnd)
     signs["in_front"] = W.in_front(hwnd)
+    if states and states.get("bars_are_not_cutscenes"):
+        signs["bars_are_not_cutscenes"] = True   # a VR mod's mirror with bars: this game's states.json says so (0.130.0)
     if states and states.get("disk_loading_mb_s"):
         signs["disk_loading_mb_s"] = float(states["disk_loading_mb_s"])   # this game's own loading line (0.119.0)
     if states:

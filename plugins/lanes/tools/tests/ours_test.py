@@ -75,6 +75,19 @@ def main():
         check(not features.lint(), "the extras list stays complete: " + "; ".join(features.lint()))
     finally:
         shutil.rmtree(t, ignore_errors=True)
+    # 0.130.0: `list` judges a by-hand install the way `newer` does
+    import ours as _o
+    import release_date as _rd
+    _name = next(n for n, t in _o.TOOLS.items() if t["kind"] == "app" and t.get("exe"))
+    _keep = (_o.latest, _rd.judge)
+    try:
+        _o.latest = lambda repo: {"tag_name": "v9.9"}
+        _rd.judge = lambda folder, prog, rel, marker="": "v9.9"
+        check(_o.by_hand_state(_name) == "v9.9", "list: a by-hand app judged to be the newest release shows its tag")
+        _rd.judge = lambda folder, prog, rel, marker="": ""
+        check("not v9.9" in _o.by_hand_state(_name), "list: a by-hand app that is not the newest release says so")
+    finally:
+        _o.latest, _rd.judge = _keep
     print(f"ours: {'FAIL' if fails else 'all passed'}")
     return 1 if fails else 0
 

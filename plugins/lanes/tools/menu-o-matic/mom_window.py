@@ -101,6 +101,34 @@ def make_dpi_aware():
     return None
 
 
+def scaling_hint(hwnd):
+    """0.130.0: a game Windows is scaling (not DPI aware, the screen above 100 %) shows doubled sizes and a picture a
+    quarter wrong (Prototype at 200 %, 2026-12-03). The fix is the game's own HIGHDPIAWARE flag; '' when fine."""
+    try:
+        u = ctypes.windll.user32
+        u.GetWindowDpiAwarenessContext.restype = ctypes.c_void_p
+        ctx = u.GetWindowDpiAwarenessContext(ctypes.c_void_p(hwnd))
+        aware = u.GetAwarenessFromDpiAwarenessContext(ctypes.c_void_p(ctx))
+        u.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+        old = u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+        try:
+            mon = u.MonitorFromWindow(ctypes.c_void_p(hwnd), 2)
+            x, y = ctypes.c_uint(), ctypes.c_uint()
+            ctypes.windll.shcore.GetDpiForMonitor(ctypes.c_void_p(mon), 0, ctypes.byref(x), ctypes.byref(y))
+        finally:
+            if old:
+                u.SetThreadDpiAwarenessContext(ctypes.c_void_p(old))
+        pct = round(x.value * 100 / 96)
+    except Exception:  # noqa: BLE001
+        return ""
+    if aware == 0 and pct > 100:
+        return ("Windows is scaling this game (it is not DPI aware and the screen is at %d %%): its window reads %d "
+                "times too big and pictures come out wrong. Give the game's program the HIGHDPIAWARE flag (Properties, "
+                "Compatibility, high-DPI settings, 'Application'; or the registry's AppCompatFlags\\Layers value "
+                "'~ HIGHDPIAWARE'), then check again." % (pct, max(1, round(pct / 100))))
+    return ""
+
+
 def dpi_aware_now():
     """True when this program already sees real pixels (whatever set it, also a setting made before us)"""
     try:
@@ -140,6 +168,7 @@ KEYS = {
     "numpad3": (0x51, False), "numpad4": (0x4B, False), "numpad5": (0x4C, False),
     "numpad6": (0x4D, False), "numpad7": (0x47, False), "numpad8": (0x48, False), "numpad9": (0x49, False),
     "numpadplus": (0x4E, False), "numpadminus": (0x4A, False), "numpadstar": (0x37, False),
+    "numpaddot": (0x53, False), "numpaddecimal": (0x53, False),   # 0.130.0: Prototype's marker switch is numpad .
     "f1": (0x3B, False), "f2": (0x3C, False), "f3": (0x3D, False), "f4": (0x3E, False),
     "f5": (0x3F, False), "f6": (0x40, False), "f7": (0x41, False), "f8": (0x42, False),
     "f9": (0x43, False), "f10": (0x44, False), "f11": (0x57, False), "f12": (0x58, False),
@@ -217,7 +246,6 @@ def program_path(hwnd):
 
 def running(exe):
     """Process ids of every running program with this file name ("FalloutNV.exe"); tasklist, no extra packages."""
-    import subprocess
     name = exe.replace("/", "\\").rsplit("\\", 1)[-1]
     r = hidden.run(["tasklist", "/fi", f"IMAGENAME eq {name}", "/fo", "csv", "/nh"], capture_output=True, text=True)
     pids = []

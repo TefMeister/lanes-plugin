@@ -147,9 +147,21 @@ def tracking_ref(clone):
     return None
 
 
+RUNNING = {"version": None}   # 0.130.0: the version this window runs, when a newer copy is installed beside it
+
+
 def resolve_root():
     """(root, version, ran_from_repo). Prefer the real installed copy over this file's location."""
-    if in_cache(PLUGIN_ROOT) or os.environ.get("LANES_PLUGIN_ROOT"):
+    if in_cache(PLUGIN_ROOT) and not os.environ.get("LANES_PLUGIN_ROOT"):
+        # 0.130.0: right after /lanes:update this file is still the OLD copy, so the after-check named the old version
+        # (the Workshop, 0.125.2 -> 0.127.0, 2026-12-02). A newer installed copy beside it is what counts.
+        own = version_at(PLUGIN_ROOT)
+        root, version = newest_installed()
+        if root and version and own and vtuple(version) > vtuple(own):
+            RUNNING["version"] = own
+            return root, version, False
+        return PLUGIN_ROOT, own, False
+    if os.environ.get("LANES_PLUGIN_ROOT"):
         return PLUGIN_ROOT, version_at(PLUGIN_ROOT), False
     if directory_market(PLUGIN_ROOT)[0]:
         return PLUGIN_ROOT, version_at(PLUGIN_ROOT), False   # this folder IS the copy that runs
@@ -311,8 +323,13 @@ def main():
                           "snoozed": snoozed, "held": bool(hold), "hold": hold, "marketplace": name, "changes": missed,
                           "update_commands": update_cmds,
                           "installed_root": root, "ran_from_repo": ran_from_repo,
-                          "marketplace_source": source, "marketplace_behind": behind}, indent=2))
+                          "marketplace_source": source, "marketplace_behind": behind,
+                          "running": RUNNING["version"] or installed,
+                          "restart_needed": bool(RUNNING["version"])}, indent=2))
         return 0
+    if RUNNING["version"]:
+        print(f"{PLUGIN_NAME} {installed} is installed; this window still runs {RUNNING['version']}. It takes effect "
+              f"after Claude Code is restarted.")
     if newer and hold:
         print(f"A newer {PLUGIN_NAME} ({latest}, this machine has {installed}) is WAITING: Lanes updates are held on "
               f"this PC ({hold.get('why', 'no reason given')}, until {hold.get('until_iso', '?')}). Say so in one "

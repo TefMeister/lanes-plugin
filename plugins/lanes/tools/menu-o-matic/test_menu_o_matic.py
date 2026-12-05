@@ -290,5 +290,38 @@ with tempfile.TemporaryDirectory() as _d:
         _f.write("[info] [Thread.cpp:42] Suspending 1\n" * 76 + "[info] [Thread.cpp:60] Resuming 1\n" * 76 + "textures have been setup\n")
     check("frozen cause: a good start (as many let go as paused, textures set up) = no known cause", S.frozen_cause(_d, now=_old) is None)
 
+# 0.130.0: a VR mod's two eyes side by side with bars is not a cutscene; a real cinema frame still is
+import random as _rnd  # noqa: E402
+_rnd.seed(1)
+_eye = Image.new("RGB", (400, 300), "black")
+_dr = ImageDraw.Draw(_eye)
+for _i in range(60):
+    _x, _y = _rnd.randint(0, 380), _rnd.randint(0, 280)
+    _dr.rectangle((_x, _y, _x + 20, _y + 20), fill=(_rnd.randint(40, 255),) * 3)
+_sbs = Image.new("RGB", (800, 400), "black")
+_sbs.paste(_eye, (0, 50))
+_sbs.paste(_eye, (400, 50))
+_cine = Image.new("RGB", (800, 400), "black")
+_cine.paste(_eye.resize((800, 300)), (0, 50))
+check("side by side: two eyes with bars are seen as a VR mirror", S.side_by_side(_sbs) and S.letterbox(_sbs))
+check("side by side: a cinema frame is not", not S.side_by_side(_cine))
+check("side by side: bars over two eyes are not called a cutscene",
+      S.judge({"letterbox": True, "side_by_side": True, "motion": 0.3, "motion_anywhere": 0.5})[0] != "cutscene")
+check("side by side: bars over a cinema frame still are",
+      S.judge({"letterbox": True, "side_by_side": False, "motion": 0.3, "motion_anywhere": 0.5})[0] == "cutscene")
+
+# 0.130.0: a dated text is dated once, a retry adds nothing, the number-pad dot key exists
+import mom_known as _K  # noqa: E402
+import mom_window as _W  # noqa: E402
+with tempfile.TemporaryDirectory() as _kd:
+    _K.ensure(_kd)
+    _K.add(_kd, "Hazards", "2026-12-05: the marker key is numpad dot")
+    _b = _K.add(_kd, "Hazards", "2026-12-05: the marker key is numpad dot")
+    _hits = [l for l in _b.split("\n") if "numpad dot" in l]
+    check("known --add: a text that starts with a date is dated once", len(_hits) == 1 and _hits[0].count("2026-12-05") == 1)
+    check("known --add: the same line again is not added twice", len(_hits) == 1)
+check("the number-pad dot key is in the key table",
+      any(isinstance(v, dict) and "numpaddot" in v for v in vars(_W).values()))
+
 print(f"\n{len(FAILS)} failed" if FAILS else "\nall passed")
 sys.exit(1 if FAILS else 0)

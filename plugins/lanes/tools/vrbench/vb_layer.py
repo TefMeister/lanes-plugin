@@ -10,7 +10,6 @@ LANES_VRBENCH_FAKEREG=<json file> stands in for the registry in tests.
 """
 import json
 import os
-import subprocess
 import time
 
 import vb_settings as S

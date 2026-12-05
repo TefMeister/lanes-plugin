@@ -27,7 +27,6 @@ person or a test). Tests: tests/handon_test.py. Never fails a hook: errors -> si
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
@@ -322,16 +321,31 @@ def from_file(hid):
     return os.path.join(HANDON_DIR, hid + ".from.json")
 
 
+def named_in(project, text):
+    """the hand-on prompt names this project (its repo name, or its name without the -vr ending as a word)"""
+    t = (text or "").lower()
+    short = re.sub(r"-vr$", "", project.lower())
+    return project.lower() in t or bool(re.search(r"(?<![a-z0-9-])%s(?![a-z0-9]|-[a-z0-9])" % re.escape(short), t))
+
+
 def pass_holds(hid, session):
-    """the project guard's holds of the session that wrote hand-on <hid> go to <session>; returns the projects moved"""
+    """the project guard's holds of the session that wrote hand-on <hid> go to <session>, but only for the games the
+    prompt names (0.130.0: a Prototype window that handed on to a Hard Reset job lost Prototype too, 2026-12-03; a Village
+    window that handed on to a Lanes job lost Village, 2026-11-26). Returns the projects moved."""
     old = load(from_file(hid), {}).get("session", "")
     if not old or not session or old == session:
         return []
+    try:
+        with open(os.path.join(HANDON_DIR, hid + ".md"), encoding="utf-8", errors="replace") as f:
+            body = f.read()
+    except OSError:
+        body = None                       # no prompt to read: every hold moves, as before 0.130.0
     moved = []
     try:
         names = sorted(os.listdir(HOLD_DIR))
     except OSError:
         return []
+    pid = own_session_pid()
     for n in names:
         if not n.endswith(".json"):
             continue
@@ -339,9 +353,11 @@ def pass_holds(hid, session):
         h = load(path, {})
         if h.get("session") != old:
             continue
+        if body is not None and not named_in(n[:-5], body):
+            continue
         now = time.time()
         save(path, {"session": session, "since": now, "last": now, "since_iso": time.strftime("%Y-%m-%d %H:%M"),
-                    "handed_on_from": old})
+                    "handed_on_from": old, "pid": pid})
         moved.append(n[:-5])
     return moved
 
@@ -363,12 +379,16 @@ def own_session_pid():
         live, procs = set(doorman.session_pids()), doorman.processes()
     except Exception:  # noqa: BLE001
         return 0
-    pid, seen = os.getpid(), 0
+    pid, seen, first_claude = os.getpid(), 0, 0
     while pid in procs and seen < 12:
         if pid in live:
             return pid
+        if not first_claude and procs[pid][1] == getattr(doorman, "SESSION_EXE", "claude.exe"):
+            first_claude = pid
         pid, seen = procs[pid][0], seen + 1
-    return 0
+    # 0.130.0: a window opened by the doorman in a terminal the list does not know "could not find itself", so no
+    # close request was left and a finished /fullauto window stayed open (2026-12-03): the nearest Claude will do
+    return first_claude
 
 
 def start(path, name=""):

@@ -28,7 +28,6 @@ Exit 0 = done, 1 = could not (the reason is printed).
 """
 import json
 import os
-import subprocess
 import sys
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)

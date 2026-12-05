@@ -68,6 +68,11 @@ CRITICAL_WINGET = [
     ("blender", "Blender: add-ons, the Blender MCP and our export scripts can break on a new version"),
     ("rustlang", "the Rust compiler"),
     ("dotnet.sdk", "the .NET SDK, which builds C# tools"),
+    ("obsproject", "OBS: the working-video recorder and its guard script are made for one version"),
+    ("git.git", "Git: every save, hand-over and claim goes through it"),
+    ("virtualdesktop", "Virtual Desktop: the headset stream every VR test runs through"),
+    ("valve.steamvr", "SteamVR: some games' VR runs through it"),
+    ("nvidia", "the graphics driver or its tools: frame rates and the frame-capture tools depend on it"),
 ]
 LOW_RISK = "no known risk"
 
@@ -145,8 +150,10 @@ def risk(item):
         return True, f"a major version ({have} -> {new}): it may remove what our tools and MCP servers use"
     if kind == "winget" and major(have) is not None and major(new) is not None and major(new) > major(have) \
             and major(have) < 1000:   # a date-like version (Teams 24295 -> 26304) is not a major jump
-        # 0.127.0 (issue #25): OBS 32 -> 33 was rated "no known risk" while an OBS guard script was in use
-        return True, f"a major version ({have} -> {new}): add-ons and scripts made for the old one may stop working"
+        # 0.127.0 (issue #25): OBS 32 -> 33 was rated "no known risk" while an OBS guard script was in use (OBS is
+        # on the list above now). 0.130.0: a program nothing of ours uses (Telegram, Epic Online Services) is not
+        # build-critical for a major jump; it says so and stays low.
+        return False, f"a major version ({have} -> {new}); nothing of ours is known to use it"
     return False, LOW_RISK
 
 

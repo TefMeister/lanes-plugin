@@ -48,7 +48,8 @@ description: "(Update) Checks GitHub for a newer Lanes, says in plain words what
    behind, the first is a `git pull` of that clone.
 
    ⚠️ **Then check the version, do not take the installer's word for it.** Re-run the check with
-   `--json --force` and confirm `installed` is the new number. `claude plugin update` installs from
+   `--json --force` and confirm `installed` is the new number (`restart_needed: true` with `running` the old one
+   is the normal state right after an update: this window still runs the old copy until Claude Code restarts). `claude plugin update` installs from
    the marketplace clone's WORKING TREE, so against a stale clone it prints
    *"already at the latest version"* and names the OLD one — success and failure look identical.
    That is what the `git pull` in the command list prevents; verifying is what catches it if

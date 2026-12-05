@@ -3,10 +3,8 @@
 item's kind, and the lines of a copy that no earlier copy had. Nothing here reads lanes.conf or the shelves themselves;
 gd.py imports these names, so every caller of gd.py is unchanged.
 """
-import datetime
 import os
 import re
-import time
 
 MAX_FOLD_LINE = 400                # longer lines are cut in the folded view
 # Bare hex addresses too ("Game Module Addr: 7ff6160b0000"): 6+ hex digits with at least one digit among them, so a

@@ -54,7 +54,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file

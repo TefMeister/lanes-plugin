@@ -17,6 +17,8 @@ hand-on), and closes itself once its save is on GitHub. A cut-off run is offered
     python fullauto.py done <project> "<what moved>" [--waits "<what waits for the person>"]
     python fullauto.py stop <project> "<why>"                   this game is left; the run goes on with the next one
     python fullauto.py prompt <project>                         write that game's hand-on prompt, print its path
+    python fullauto.py note <game> "<text>"                     the person's word for that game (0.130.0)
+    python fullauto.py notes <project>                          the working window: new notes for its game, once
     python fullauto.py status                                   the queue as it stands
     python fullauto.py summary                                  one line per game; ends the run
     python fullauto.py brief                                    session start: a run that stopped half way, once
@@ -104,12 +106,20 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+def initials(project):
+    """the first letter of each word, a number word whole: silent-hill-2-remake-vr -> sh2rv"""
+    return "".join(w if w.isdigit() else w[:1] for w in project.lower().split("-") if w)
+
+
 def resolve(name, names):
-    """exact, then every project whose name holds all the words; one hit or a list of the candidates"""
+    """exact, then every project whose name holds all the words, then by first letters ("sh2" -> silent-hill-2-...,
+    the way /lm takes it; 2026-12-03 `fullauto.py start sh2` said "no project by that name"); one hit or the candidates"""
     if name in names:
         return name, []
     words = [norm(w) for w in re.split(r"[\s_-]+", name) if norm(w)]
     hits = [p for p in names if words and all(w in norm(p) for w in words)]
+    if not hits and len(words) == 1 and len(words[0]) >= 2:
+        hits = [p for p in names if initials(p).startswith(words[0])]
     if len(hits) > 1:      # "darkness" -> the-darkness-vr over a longer cousin: prefer the shortest that starts the same
         exact = [p for p in hits if norm(p).replace("vr", "") == "".join(words) or norm(p) == "".join(words)]
         if len(exact) == 1:
@@ -150,9 +160,47 @@ def cmd_start(args):
     if not games:
         print("fullauto: name at least one game")
         return 2
+    if q:
+        keep_old_run(q)
     save({"started": now(), "finished": "", "games": games})
     print("fullauto: %d game(s), in this order: %s" % (len(games), ", ".join(g["project"] for g in games)))
+    for g in games:
+        who = held_by_other(g["project"])
+        if who:
+            print("fullauto: NOTE %s is held by another window (%s): that window must save and close, or the person "
+                  "types \"take over %s\" in the new one" % (g["project"], who, g["project"]))
     return 0
+
+
+def keep_old_run(q):
+    """0.130.0: the earlier run goes to fullauto-runs/<started>.json before a new one is written (2026-12-03: a new
+    start wiped the proof run's record, so its summary could no longer be printed)"""
+    d = os.path.join(STATE_DIR, "fullauto-runs")
+    os.makedirs(d, exist_ok=True)
+    name = re.sub(r"[^0-9]", "", q.get("started", "")) or datetime.now().strftime("%Y%m%d%H%M")
+    with open(os.path.join(d, name + ".json"), "w", encoding="utf-8") as f:
+        json.dump(q, f, indent=1)
+
+
+def held_by_other(project):
+    """the project guard's hold on this game by another live window: '<since>, window pid N', or ''"""
+    path = os.path.join(STATE_DIR, "projects-held", project + ".json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            h = json.load(f)
+    except (OSError, ValueError):
+        return ""
+    if h.get("session") == os.environ.get("CLAUDE_CODE_SESSION_ID", "") or time.time() - h.get("last", 0) > 3 * 3600:
+        return ""
+    pid = h.get("pid")
+    if pid and os.name == "nt":
+        try:
+            import doorman
+            if int(pid) not in doorman.session_pids():
+                return ""
+        except Exception:  # noqa: BLE001
+            pass
+    return "since %s%s" % (h.get("since_iso", "?"), ", window pid %s" % pid if pid else "")
 
 
 def find(q, project):
@@ -175,7 +223,9 @@ def cmd_next():
         if g["state"] == "waiting":
             g["state"], g["started"] = "running", now()
             save(q)
-            print("NEXT %s" % g["project"])
+            who = held_by_other(g["project"])
+            print("NEXT %s" % g["project"] + (" (NOTE: held by another window, %s: it must close first, or the "
+                                               "person types \"take over %s\")" % (who, g["project"]) if who else ""))
             return 0
     print("ALL DONE: `fullauto.py summary` for the last word")
     return 1
@@ -238,6 +288,12 @@ def cmd_prompt(project):
               "- `commands/fullauto.md` (this run's steps) and `commands/lm.md` (how a game is driven).",
               "- The board: `status/%s.md`, its OPEN block; the game's ideas list (`ideas.py list`); its KNOWN.md "
               "and the control-profile route." % project]
+    if not ran_here(project):
+        lines += ["- FIRST RUN ON THIS PC: the Collector has no run of %s here. The window, the high-DPI setting, the "
+                  "save, the music and the job order may all be unknown on this PC: check them first (/lm §4b, the "
+                  "game's KNOWN.md), and write down what you find." % project]
+    for n in find(q, project).get("notes", []):
+        lines.append("- The person, %s: \"%s\"" % (n["at"], n["text"]))
     if saved:
         lines += ["- The game's saved next-session prompt (`next/%s.md`), as it stood:" % project, "",
                   "\n".join("> " + l for l in saved.splitlines()), ""]
@@ -266,6 +322,42 @@ def cmd_prompt(project):
     return 0
 
 
+def ran_here(project):
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "begone"))
+        import collector
+        return bool(collector.read_ledger(project, n=1))
+    except Exception:  # noqa: BLE001 - no Collector: say nothing
+        return True
+
+
+def cmd_note(project, text):
+    """0.130.0: the person's word for a game of the run (2026-12-03: a change of priority could only be relayed by
+    another window); the window working that game reads it with `notes`, the next prompt carries it"""
+    q = load()
+    g = find(q, project) if active(q) else None
+    if not g:
+        print("fullauto: %s is not in the run" % project)
+        return 2
+    g.setdefault("notes", []).append({"at": now(), "text": text, "read": False})
+    save(q)
+    print("fullauto: noted for %s%s" % (project, " (its window reads it at its next step)" if g["state"] == "running"
+                                        else ""))
+    return 0
+
+
+def cmd_notes(project):
+    q = load()
+    g = find(q, project) if active(q) else None
+    new_ = [n for n in (g or {}).get("notes", []) if not n.get("read")]
+    for n in new_:
+        print("NOTE %s: %s" % (n["at"], n["text"]))
+        n["read"] = True
+    if new_:
+        save(q)
+    return 0
+
+
 def cmd_status():
     q = load()
     if not q:
@@ -275,6 +367,8 @@ def cmd_status():
     for g in q["games"]:
         extra = g["moved"] or g["why"]
         print("  %-8s %-30s %s" % (g["state"], g["project"], extra))
+        for n in g.get("notes", []):
+            print("           note %s: %s%s" % (n["at"], n["text"], "" if n.get("read") else " (not read yet)"))
     return 0
 
 
@@ -361,6 +455,10 @@ def main(argv):
         return cmd_end(rest[0], "stopped", rest[1])
     if cmd == "prompt" and rest:
         return cmd_prompt(rest[0])
+    if cmd == "note" and len(rest) >= 2:
+        return cmd_note(resolve(rest[0], projects())[0] or rest[0], " ".join(rest[1:]))
+    if cmd == "notes" and rest:
+        return cmd_notes(rest[0])
     if cmd == "status":
         return cmd_status()
     if cmd == "summary":

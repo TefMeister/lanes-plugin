@@ -27,7 +27,6 @@ characters, and never the computer's real name.
 import os
 import re
 import socket
-import subprocess
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)

@@ -93,7 +93,7 @@ START_WRITE_MIN_AGE_S = 3600                        # a start report at most onc
 GIT_TIMEOUT_S = 30
 FETCH_TIMEOUT_S = 90
 RECHECK_FETCH_S = 20   # 0.119.0: one look at GitHub before steps are called unsaved; short, it runs at a session start
-PUSH_TIMEOUT_S = 60
+# (0.130.0: PUSH_TIMEOUT_S removed: never read; the end report is pushed by fullscan_lock.push_change, its own limit)
 TIME_FMT = "%Y-%m-%d %H:%M %z"
 ENDS_MISSING_DAYS = 2                               # another PC starting sessions this long with no end reported
 PROFILE_TITLE_CHARS = 40                            # a front-page row's title, shortened in the box
@@ -502,7 +502,11 @@ def scan_roots(roots):
     for (root, repo), (u, c, p, note, head) in zip(jobs, states):
         rows.append({"root": root, "repo": repo, "name": os.path.basename(repo), "untracked": u,
                      "changed": c, "unpushed": p, "note": note, "head": head,
-                     "problem": bool(u or c or p or (note and note != OLD_HISTORY_NOTE % old_count(note))),
+                     # 0.130.0: a clone git could not read right now (another program held its lock) is not
+                     # unsaved work: on 2026-12-02 one clean clone made the morning light say NOT SAVED
+                     "problem": bool(u or c or p or (note and note != "could not read"
+                                                     and note != OLD_HISTORY_NOTE % old_count(note))),
+                     "unread": note == "could not read",
                      "old_history": bool(note and OLD_HISTORY_MARK in note)})
     return rows
 
@@ -536,11 +540,14 @@ def saved_report(roots, rows=None):
     count = len(rows)
     if not roots:
         return False, ["HANDOVER: could not run - no clone root found (is `board = ...` set in lanes.conf?)"], 0
+    unread = [r["name"] for r in rows if r.get("unread")]
+    tail = (["HANDOVER: %d clone(s) could not be read just now (busy, not counted as unsaved): %s; "
+             "`handover.py check` looks again" % (len(unread), ", ".join(sorted(set(unread))[:6]))] if unread else [])
     if not problems:
         return True, ["HANDOVER: SAVED - everything on this PC is on GitHub (%d repos in %d folder%s)."
-                      % (count, len(roots), "" if len(roots) == 1 else "s")], count
+                      % (count - len(unread), len(roots), "" if len(roots) == 1 else "s")] + tail, count
     head = "HANDOVER: NOT SAVED - %d repo(s) hold work that is not on GitHub:" % len(problems)
-    return False, [head] + problems, count
+    return False, [head] + problems + tail, count
 
 
 def snapshot_path(session):
@@ -1072,11 +1079,7 @@ def profile_cell(conf, pushed, snap):
     rows = profile_rows(os.path.join(folder, "README.md"))
     if not rows:
         return ""
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    try:
-        from gu_texts import NOT_WORK
-    except ImportError:
-        NOT_WORK = ()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # work_day reads gu_texts.NOT_WORK itself
     behind, fine, seen = [], 0, set()
     for r in pushed:
         for repo, sub, mmdd, title in rows:

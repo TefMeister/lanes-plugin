@@ -75,13 +75,42 @@ def read_hold(project):
         return None
 
 
-def write_hold(project, sid, since=None):
+def own_window_pid():
+    """the Claude window this hook runs under (0 when it cannot be told)"""
+    try:
+        import doorman
+        live, procs = set(doorman.session_pids()), doorman.processes()
+    except Exception:  # noqa: BLE001
+        return 0
+    pid, seen = os.getpid(), 0
+    while pid in procs and seen < 12:
+        if pid in live:
+            return pid
+        pid, seen = procs[pid][0], seen + 1
+    return 0
+
+
+def window_gone(h):
+    """0.130.0: a hold whose Claude window has closed is free at once (2026-12-02/03: finished windows kept their
+    games for hours, and a closed one for up to HOLD_H). Only when the hold names its window and the PC can be read."""
+    pid = (h or {}).get("pid")
+    if not pid or os.name != "nt":
+        return False
+    try:
+        import doorman
+        return int(pid) not in doorman.session_pids()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def write_hold(project, sid, since=None, pid=None):
     try:
         os.makedirs(HOLD_DIR, exist_ok=True)
         now = time.time()
         with open(hold_file(project), "w", encoding="utf-8") as f:
             json.dump({"session": sid, "since": since or now, "last": now,
-                       "since_iso": time.strftime("%Y-%m-%d %H:%M", time.localtime(since or now))}, f)
+                       "since_iso": time.strftime("%Y-%m-%d %H:%M", time.localtime(since or now)),
+                       "pid": pid if pid is not None else own_window_pid()}, f)
     except OSError:
         pass
 
@@ -118,7 +147,7 @@ def on_edit(data, sid):
         return 0
     now = time.time()
     h = read_hold(project)
-    if h and h.get("session") != sid and now - h.get("last", 0) < HOLD_H * 3600:
+    if h and h.get("session") != sid and now - h.get("last", 0) < HOLD_H * 3600 and not window_gone(h):
         mins = int((now - h.get("last", 0)) / SECONDS_PER_MINUTE)
         sys.stderr.write(
             "PROJECT GUARD: another session on this PC is working on %s (since %s, last edit %d min ago). Two "
@@ -128,7 +157,7 @@ def on_edit(data, sid):
         return 2
     if not h or h.get("session") != sid:
         write_hold(project, sid)
-    elif now - h.get("last", 0) > REFRESH_S:
+    elif now - h.get("last", 0) > REFRESH_S or not h.get("pid"):
         write_hold(project, sid, since=h.get("since"))
     return 0
 

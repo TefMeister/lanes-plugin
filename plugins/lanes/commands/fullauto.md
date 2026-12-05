@@ -34,12 +34,16 @@ skip this step. Then `fullauto.py next` names the first game: work it in THIS wi
    OpenXR Simulator) for what needs a headset, the BeG0nE reports after a VR run, the live checker. A tool that falls
    short gets its small fix or its KNOWN.md line the same session.
 3. **What the person asked of every game:** tidy up the code (the Inspector's notes answered), the work on the board
-   that needs no person (PD, FLAT, VR CLAUDE rows, cheapest first), the ideas list gone through (nothing settled or
+   that needs no person (PD, FLAT, VR CLAUDE rows, cheapest first), the ideas list gone through (the game's own ideas
+   only: reminders that apply to every project and wait for the person are skipped, not worked; nothing settled or
    killed on your own), the board tidied (stale rows re-dated, done rows closed only on the person's words, feature
    IDs on new test rows).
 4. **Close the game** with its own quit; then the game's full save: notes, the board's OPEN block, the game's
    `next/<project>.md` prompt, everything committed and handed over / pushed as the lane says.
 5. `fullauto.py done <project> "<what moved, one line>" --waits "<what now waits for the person, if anything>"`.
+
+**The person's word during the run (0.130.0):** between steps, `fullauto.py notes <project>` prints anything the person
+left for this game (`fullauto.py note <game> "<text>"`, from any window); a note changes the job from that point on.
 
 **Leave a game** (`fullauto.py stop <project> "<why>"`, save what there is, go to step 3) when: what is left needs the
 person in the headset or at the PC; its next job is a Fable job and this window is not; a full scan is running; another

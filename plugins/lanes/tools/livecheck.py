@@ -37,6 +37,7 @@ FIRST_WAIT_S = 60          # how long to wait for the game's process after armin
 GRACE_S = 30               # the rider, the Collector and the log each get this long after the start
 HUNG_S = 10                # the Collector's own hang threshold (HUNG_MIN_S)
 RIDER_FRESH_S = 30         # the rider writes its state every 5 s; older than this = not running
+ADOPT_AFTER_S = 5          # no NEW process after this long: take one already running (armed after the launch)
 END_WAIT_S = 25            # after the game ends, how long to wait for the Collector's last word on the card
 DIALOG_CLASS = "#32770"    # a Windows dialog box (MessageBox, error box)
 
@@ -108,13 +109,16 @@ def game_folders(project):
     return [v["where"] for k, v in g.items() if k == project or v.get("alias_of") == project]
 
 
-def find_game(project, exe, armed_at):
+def find_game(project, exe, armed_at, older_too=False):
+    """the game's processes started since arming (and their children); `older_too` takes ones already running
+    (2026-12-03, Silent Hill 2: its own launcher returns only once the game is up, so a checker armed after it found
+    nothing new and the whole run went unwatched)"""
     import psutil
     folders = game_folders(project)
     pids = []
     for p in psutil.process_iter(["pid", "name", "exe", "create_time"]):
         info = p.info
-        if (info.get("create_time") or 0) < armed_at - 5:
+        if not older_too and (info.get("create_time") or 0) < armed_at - 5:
             continue
         name, path = (info.get("name") or "").lower(), info.get("exe") or ""
         if (exe and name == exe.lower()) or any(path and os.path.normcase(path).startswith(os.path.normcase(f))
@@ -142,12 +146,38 @@ def rider_ok():
         return False
 
 
-def collector_card(pids):
+def collector_card(pids, project=None, since=None):
+    """the Collector's card for this run while it is still waiting to be shelved: by pid, else (a launcher's child
+    the checker never saw) the newest card of the project started since arming"""
     try:
         import collector
+        mine = None
         for folder, r in collector.pending():
             if r.get("pid") in pids:
-                return r
+                return dict(r, _folder=os.path.basename(folder))
+            if project and since and project in (r.get("projects") or [r.get("project")]) and not r.get("end"):
+                try:
+                    t = time.mktime(time.strptime(r.get("start", ""), "%Y-%m-%d_%H-%M-%S"))
+                except (ValueError, TypeError):
+                    continue
+                if t >= since - 10:
+                    mine = dict(r, _folder=os.path.basename(folder))
+        return mine
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def filed_card(stamp_):
+    """a card that left the waiting list was filed: its line in the Collector's ledger (2026-12-03: the checker
+    said "COLLECTOR FAIL" and "no Collector card" on 5 of 6 runs the Collector had recorded, because it only looked
+    at waiting cards and the Collector files the run the moment the game's window shuts)"""
+    try:
+        import collector
+        for row in reversed(collector.read_ledger(n=200)):
+            if row.get("stamp") == stamp_:
+                return {"ended": row.get("ended") or "ended", "seconds": row.get("seconds", "?"),
+                        "logs": [], "shelved": row.get("shelved") == "yes", "filed": True}
     except Exception:  # noqa: BLE001
         pass
     return None
@@ -254,34 +284,50 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         pass
     armed = time.time()
     pids = [pid] if pid else []
+    older = False
     while not pids and time.time() - armed < wait_s:
         pids = find_game(project, exe, armed)
+        if not pids and time.time() - armed >= ADOPT_AFTER_S:
+            pids = find_game(project, exe, armed, older_too=True)
+            older = bool(pids)
         if not pids:
             time.sleep(1)
     if not pids:
-        emit("ARMED FAIL: no new process of %s within %d s (did it start, or does it start through a launcher?)"
-             % (project, wait_s))
+        emit("ARMED FAIL: no process of %s within %d s (did it start? give --exe <program name> if it runs from "
+             "outside its game folder)" % (project, wait_s))
         return 1
     places = log_places(project)
     started = armed
-    emit("ARMED ok: game pid %d%s, watching the rider, the Collector and %s" % (
+    if older:
+        try:
+            import psutil
+            started = min(psutil.Process(p).create_time() for p in pids if psutil.pid_exists(p))
+        except Exception:  # noqa: BLE001
+            pass
+    emit("ARMED ok: game pid %d%s%s, watching the rider, the Collector and %s" % (
         pids[0], " (+%d more)" % (len(pids) - 1) if len(pids) > 1 else "",
+        " (already running since %s)" % time.strftime("%H:%M:%S", time.localtime(started)) if older else "",
         ("%d log place(s)" % len(places)) if places else "no log places (Gold Digger has no SOURCES for %s here)"
         % project))
     state = new_state()
     gone_at = None
+    seen = None          # the folder name of the last card seen: when it leaves the waiting list, it was filed
     while True:
         now = time.time()
         live = alive(pids)
         pids = sorted(set(pids) | set(find_game(project, exe, armed))) if live else pids
-        card = collector_card(pids)
+        card = collector_card(pids, project, started)
+        if card:
+            seen = card.get("_folder") or seen
+        elif seen:
+            card = filed_card(seen) or {"ended": "filed", "seconds": round(now - started), "logs": [], "filed": True}
         obs = {"started": started, "alive": bool(live), "rider_ok": rider_ok(), "collector_ok": card is not None,
                "log_ok": log_written(places, started) if places else None,
                "dialogs": (dialogs_of(set(live)) + crash_reporter(live)) if live else [],
                "hung": hung_now(live) if live else False, "ended": None}
         if not live:
             gone_at = gone_at or now
-            if (card and card.get("end")) or now - gone_at >= END_WAIT_S:
+            if (card and (card.get("end") or card.get("filed"))) or now - gone_at >= END_WAIT_S:
                 obs["ended"] = card or {"ended": "ended (no Collector card)", "seconds": round(now - started)}
         for line in step(state, obs, now):
             emit(line)

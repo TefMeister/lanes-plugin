@@ -28,10 +28,11 @@ EOF
 export LANES_CLAUDE_JSON="$T/no-claude.json"   # 0.127.0: no MCP servers to import-test in the fixture
 
 # 0.127.0 (issue #25): held updates, and a program's major jump
-out=$("$PY" "$TOOL" risk pip:pycparser:2.22:3.12 pip:pycparser:2.22:2.23 winget:OBSProject.OBSStudio:32.2.2:33.0.3 2>&1)
+out=$("$PY" "$TOOL" risk pip:pycparser:2.22:3.12 pip:pycparser:2.22:2.23 winget:OBSProject.OBSStudio:32.2.2:33.0.3 winget:Telegram.TelegramDesktop:5.9.0:6.3.1 2>&1)
 check "a held update is HELD with its reason" 'echo "$out" | grep -q "^HELD	pip:pycparser:2.22:3.12	breaks angr 9.3.3"'
 check "a version below the hold is offered" 'echo "$out" | grep -q "^low	pip:pycparser:2.22:2.23"'
-check "a program's major jump is build-critical" 'echo "$out" | grep -q "^BUILD-CRITICAL	winget:OBSProject.OBSStudio:32.2.2:33.0.3	a major version"'
+check "a program our tools use is build-critical (OBS)" 'echo "$out" | grep -q "^BUILD-CRITICAL	winget:OBSProject.OBSStudio:32.2.2:33.0.3	OBS"'
+check "0.130.0: a major jump of a program nothing of ours uses is low, with the reason" 'echo "$out" | grep -q "^low	winget:Telegram.TelegramDesktop:5.9.0:6.3.1	a major version"'
 
 out=$("$PY" "$TOOL" risk winget:MartinStorsjo.LLVM-MinGW.UCRT winget:RARLab.WinRAR winget:7zip.7zip pip:mcp:1.29.0:2.3.0 pip:pillow:12.1:12.2 winget:Microsoft.VisualStudio.2022.BuildTools winget:Microsoft.VisualStudioCode 2>&1)
 check "the compiler is build-critical" 'echo "$out" | grep -q "^BUILD-CRITICAL	winget:MartinStorsjo.LLVM-MinGW.UCRT"'

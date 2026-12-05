@@ -102,5 +102,20 @@ check("the-darkness-vr: left: held by another window" in out and
 rc, out = fa(["start", "re2"])
 check(rc == 0, "after the summary a new run can start")
 
+# 0.130.0: the earlier run is kept, short names by first letters, the person's notes
+runs = os.path.join(STATE, "fullauto-runs")
+check(os.path.isdir(runs) and len(os.listdir(runs)) >= 1, "a new start keeps the earlier run in fullauto-runs/")
+rc, out = fa(["start", "hr", "--replace"])
+check(rc == 0 and "hard-reset-vr" in out, "'hr' finds hard-reset-vr by its first letters")
+fa(["next"])
+rc, out = fa(["note", "hard reset", "please focus on the shotgun"])
+check(rc == 0 and "noted for hard-reset-vr" in out, "a note for the running game is kept")
+rc, out = fa(["notes", "hard-reset-vr"])
+check("please focus on the shotgun" in out, "the working window reads the note")
+rc, out = fa(["notes", "hard-reset-vr"])
+check(out == "", "a note is read once")
+rc, out = fa(["status"])
+check("note " in out and "shotgun" in out, "status shows the notes")
+
 print("%d failure(s)" % fails)
 sys.exit(1 if fails else 0)

@@ -12,7 +12,6 @@ GitHub's answer); then the files are copied instead of running PowerShell.
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import urllib.request

@@ -123,6 +123,41 @@ def frame_at(frames, t):
     return min(lo, len(frames) - 1)
 
 
+SET_DOWN_S = 3.0              # both controllers this still for this long: they are lying on something, not held
+SET_DOWN_M = 0.01             # ... moving less than this (a held controller shakes a few mm even when kept still)
+
+
+def held_frames(frames):
+    """0.130.0: the frames where the controllers are in someone's hands. A stretch where both lie still (on a table) or
+    neither is tracked (the headset lifted, the controllers asleep) is left out, so it cannot count as a hand that
+    wanders or lags (2026-12-02: reports may have counted that time; Village board row RE8-106).
+    Returns (frames kept, seconds left out)."""
+    if len(frames) < 2:
+        return frames, 0.0
+    out_idx = set()
+    i, n = 0, len(frames)
+    while i < n:
+        j = i
+        base = {sd: real_pos(frames[i], sd) for sd in ("L", "R")}
+        while j + 1 < n:
+            nxt = frames[j + 1]
+            asleep = all(not nxt["real"].get(sd) or nxt["real"][sd][0] == 0 for sd in ("L", "R"))
+            still = all(base[sd] and real_pos(nxt, sd) and dist(base[sd], real_pos(nxt, sd)) < SET_DOWN_M
+                        for sd in ("L", "R"))
+            if not (asleep or still):
+                break
+            j += 1
+        if frames[j]["t"] - frames[i]["t"] >= SET_DOWN_S:
+            out_idx.update(range(i, j + 1))
+        i = j + 1
+    kept = [f for k, f in enumerate(frames) if k not in out_idx]
+    gone = 0.0
+    for k in sorted(out_idx):
+        if k + 1 < n:
+            gone += frames[k + 1]["t"] - frames[k]["t"]
+    return kept, round(gone, 1)
+
+
 # ----- measuring -----
 def hand_gaps(frames, side):
     gaps = [dist(real_pos(f, side), f["game"][side]) for f in frames if real_pos(f, side) and side in f["game"]]
@@ -257,19 +292,23 @@ def judge(head, frames, events):
                                                     "the mod logged no controller positions (gh.real)."))
         return s
     dt = s["seconds"] / max(1, len(frames) - 1)
+    held, set_down = held_frames(frames)
+    if set_down:
+        s["set_down_s"] = set_down
     s["hands"] = {}
     for side in ("L", "R"):
-        g = hand_gaps(frames, side)
+        g = hand_gaps(held, side) if len(held) >= MIN_FRAMES else None
         if g:
-            lag = hand_lag(frames, side)
+            lag = hand_lag(held, side)
             if lag is not None:
                 g["lag_frames"], g["lag_ms"] = lag, round(lag * dt * 1000, 1)
             s["hands"][side] = g
-    j, t = jumps(frames), tracking(frames)
+    j, t = jumps(held), tracking(held)
     s["jumps"], s["tracking"] = j, t
     s["attempts"] = attempts(frames, events, j, t)
     s["quality"] = "good"
-    s["verdict"] = verdict(s)
+    s["verdict"] = verdict(s) + (f" ({set_down:.0f} s with the controllers set down or asleep left out.)"
+                                 if set_down else "")
     why = suspect(s["hands"])
     if why:
         s["quality"] = "suspect"
@@ -564,6 +603,18 @@ def selftest():
        and os.path.isfile(os.path.join(home, "data", "INDEX.csv")), {"verdict": line})
     ans = ask(run, ["attempts"])
     ok("ask: attempts answered within the cap", ans[0] == "6 attempts" and len(ans) <= MAX_LIST + 2, {"verdict": ans[0]})
+    # 0.130.0: 5 s with both controllers lying on a table are left out; held ones stay in
+    fr = []
+    for k in range(900):
+        t = k / 90.0
+        on_table = 2.0 <= t < 7.0
+        wob = 0.0 if on_table else 0.02 * math.sin(t * 7)
+        fr.append({"t": t, "real": {"L": (1, 0.3 + wob, 1.0, 0.2), "R": (1, -0.3 - wob, 1.0, 0.2)},
+                   "game": {"L": (0.3 + wob, 1.0, 0.2), "R": (-0.3 - wob, 1.0, 0.2)}, "parts": {}, "values": {},
+                   "buttons": {}})
+    kept, gone = held_frames(fr)
+    ok("set down: 5 s on a table are left out, the held time stays", 4.5 <= gone <= 5.5 and len(kept) > 400,
+       {"verdict": f"{gone} s left out, {len(kept)} kept"})
     print("selftest:", "ALL OK" if not failed else f"{failed} FAILED")
     return 1 if failed else 0
 

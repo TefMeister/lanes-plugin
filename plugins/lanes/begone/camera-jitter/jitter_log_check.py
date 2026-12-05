@@ -27,6 +27,8 @@ MOVING_DEG_S = 4.0            # the head counts as turning when yaw changes at l
 HELD_DEG = 0.02               # a camera that moved less than this between two pictures counts as HELD
 HANDS_CLOSE_M = 0.30          # controllers nearer than this are 'stacked': one can hide the other from the headset
 JITTER_HELD_SHARE = 0.20      # a turning second with 20%+ held pictures is JITTER
+OFF_HEAD_DEG_S = 300.0        # 0.130.0: a "turn" faster than any head makes in play: the headset carried or swung in hand
+OFF_HEAD_STALE = 0.90         # ... or the pose barely ever new: the headset lifted off and asleep
 LOW_CAMERA_RATE = 0.85        # camera writes per picture below this: the camera is renewed less often than pictures
 LOW_POSE_RATE = 0.85          # pose reads per picture below this: the pose is read less often than pictures
 STALE_POSE_SHARE = 0.15       # 15%+ pose reads identical to the previous while turning: the runtime gave a stale pose
@@ -55,7 +57,8 @@ def place_of(runtime):
     return "headset"
 
 
-KIND_COLOUR = {"smooth": (120, 200, 120), "JITTER": (60, 60, 230), "still": (200, 200, 200), "thin": (90, 90, 90)}
+KIND_COLOUR = {"smooth": (120, 200, 120), "JITTER": (60, 60, 230), "still": (200, 200, 200), "thin": (90, 90, 90),
+               "off-head": (40, 40, 40)}
 
 
 def read_log(path):
@@ -158,7 +161,10 @@ def analyse(rows):
                  stale_pose_share=round(stale / max(1, len(pw) - 1), 2),
                  lag_share=round(lag_hits / lag_total, 2) if lag_total else 0.0,
                  pose_age_ms=round(float(np.median(ages)), 1) if ages else None)
-        if not turning:
+        if w.get("head_deg_s", 0) >= OFF_HEAD_DEG_S or (len(pw) >= 4 and w["stale_pose_share"] >= OFF_HEAD_STALE
+                                                        and w["held_share"] >= JITTER_HELD_SHARE):
+            w["kind"] = "off-head"     # not counted either way (2026-12-02: headset lifted, Village row RE8-106)
+        elif not turning:
             w["kind"] = "still"
         elif w["held_share"] >= JITTER_HELD_SHARE:
             w["kind"] = "JITTER"

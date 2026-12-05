@@ -214,6 +214,18 @@ case "$CMD" in
     fi
     if ! git -C "$REPO" pull -q --rebase 2>/dev/null; then
       echo "lane-claim: git pull --rebase refused in $REPO (dirty tree or conflict). That is git protecting someone else's work - resolve or use a different clone." >&2
+      # 0.130.0: one window's unsaved board edit blocked every other window's claim (2026-12-03, f4decomp). Name what is
+      # unsaved and a clean copy of the board on this PC to claim through instead.
+      dirty=$(git -C "$REPO" status --porcelain 2>/dev/null | head -3 | sed 's/^...//' | tr '\n' ' ')
+      [ -n "$dirty" ] && echo "lane-claim: unsaved there (another window's work, leave it): $dirty" >&2
+      for alt in "$HOME"/github-backups*/"$(basename "$REPO")" "$HOME/$(basename "$REPO")"; do
+        [ -d "$alt/.git" ] || continue
+        [ "$(cd "$alt" && pwd -P)" = "$(cd "$REPO" && pwd -P)" ] && continue
+        if [ -z "$(git -C "$alt" status --porcelain 2>/dev/null)" ]; then
+          echo "lane-claim: a clean copy of the board: run the same command with --repo \"${alt/#$HOME/\~}\"" >&2
+          break
+        fi
+      done
       exit 1
     fi
 

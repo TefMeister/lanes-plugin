@@ -126,6 +126,12 @@ def collect():
         if hold:
             it.update(verdict="HELD", why=why)
             continue
+        kind_, _, have_, new_ = gu_guard.parse_item(it["item"])
+        if kind_ == "winget" and have_ and have_ == new_:
+            # 0.130.0: winget writes an installed version it cannot read as "< 175.2.0.13423"; with the "<" gone it
+            # looked like an update to the same version (Ubisoft Connect on the Workshop, 2026-12-02)
+            it.update(verdict="UNKNOWN", why="winget cannot read the installed version, so this is not a known update")
+            continue
         kind, name, _, new = gu_guard.parse_item(it["item"])
         pinned = pins(name, new) if kind == "pip" else []
         if pinned:
@@ -133,6 +139,16 @@ def collect():
             continue
         crit, why = gu_guard.risk(it["item"])
         it.update(verdict="BUILD-CRITICAL" if crit else "low", why=why)
+    # 0.130.0: a helper kept back only by packages that are offered themselves moves with them (angr 10 offered,
+    # archinfo / cle / pyvex listed as "kept back by angr", 2026-12-02): it is not held, it comes along
+    offered = {gu_guard.parse_item(i["item"])[1].lower() for i in items
+               if i.get("verdict") in ("BUILD-CRITICAL", "low") and i["item"].startswith("pip:")}
+    for it in items:
+        if it.get("verdict") != "PINNED":
+            continue
+        by = {re.sub(r"\s*\(.*$", "", x).strip().lower() for x in it["why"][len("kept back by "):].split(";")}
+        if by and by <= offered:
+            it.update(verdict="WITH", why="comes along with " + ", ".join(sorted(by)) + " (updated together)")
     return items
 
 
@@ -148,7 +164,9 @@ def main(argv):
     print("Updates to offer (%d):" % len(offer))
     for i in offer:
         print("   %s\t%s\t%s" % (i["verdict"], i["item"], i["why"]))
-    for word, title in (("HELD", "Held back by gu_hold (not offered)"), ("PINNED", "Kept back by a pin (not offered)")):
+    for word, title in (("HELD", "Held back by gu_hold (not offered)"), ("PINNED", "Kept back by a pin (not offered)"),
+                        ("WITH", "Updated together with an offered package (no tick of their own)"),
+                        ("UNKNOWN", "Installed version unknown to winget (not offered)")):
         rows = [i for i in items if i["verdict"] == word]
         if rows:
             print("%s (%d):" % (title, len(rows)))

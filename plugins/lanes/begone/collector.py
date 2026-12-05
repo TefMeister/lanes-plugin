@@ -651,6 +651,12 @@ def finish(run, now, ended=None):
         if note not in run["notes"]:
             run["notes"].append(note)
     run["cpu_mean_pct"] = round(run["_cpu_sum"] / run["samples"], 1) if run["samples"] else 0
+    if run.get("_starter_of") and not ended:
+        run["ended"] = "starter"
+        ledger(run, f"the game's starter program; the run is on card {run['_starter_of']}")
+        shutil.rmtree(run["folder"], ignore_errors=True)
+        say(f"{run['game']}: {run['exe']} was the game's starter; folded into {run['_starter_of']}")
+        return
     if run["seconds"] < MIN_RUN_S and not ended:
         run["ended"] = "brief"
         ledger(run, "a launcher bouncing, or the game did not get going; not shelved")
@@ -751,7 +757,8 @@ def pending():
     return out
 
 
-def shelve_pending(live_pids=()):
+def shelve_pending():
+    """every ended card not shelved yet; a live run has no end, so it is never taken (0.130.0: the unused live_pids went)"""
     done = 0
     for folder, r in pending():
         if r.get("end") and not r.get("shelved"):
@@ -815,6 +822,17 @@ def discover(now, vr_names):
             _runs[pid] = begin(proc, match[0], match[1], now, name.lower() in vr_names or (match[1].get("project") == "" ))
         except Exception as e:
             say(f"could not start collecting {name}: {e}")
+            continue
+        # A game's own small starter (Silent Hill 2's SHProto.exe starts SHProto-Win64-Shipping.exe and waits for it)
+        # gave every run two cards (2026-12-03 to 12-05, 15 doubles). The parent of a game program of the same project
+        # is a starter: its card is folded away when it ends, and the game's card says which starter it came through.
+        try:
+            parent = _runs.get(proc.ppid())
+        except Exception:  # noqa: BLE001
+            parent = None
+        if parent and parent.get("project") == _runs[pid].get("project"):
+            parent["_starter_of"] = os.path.basename(_runs[pid]["folder"])
+            _runs[pid]["notes"].append(f"started through {parent['exe']} (its own card folded into this one)")
 
 
 _wc_at, _wc = 0, set()
@@ -884,7 +902,10 @@ def tick(now=None, vr_exes=()):
             continue
         if gpu is None:
             gpu = gpu_sample()
-        alive = run["_proc"].is_running() and run["_proc"].status() != "zombie"
+        try:
+            alive = run["_proc"].is_running() and run["_proc"].status() != "zombie"
+        except Exception:  # noqa: BLE001 - the program ended between the two questions (psutil.NoSuchProcess):
+            alive = False  # 0.130.0, the flaky collector_test of 2026-11-22 was this race, and it stopped the tick
         if alive:
             alive = sample(run, now, sys_cpu, gpu, vr_names)
         if not alive:

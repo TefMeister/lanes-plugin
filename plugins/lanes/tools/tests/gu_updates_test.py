@@ -25,14 +25,19 @@ with open(winget, "w", encoding="utf-8") as f:
             "OBS Studio           OBSProject.OBSStudio   32.2.2         33.0.3    winget\n"
             "Zoom Workplace       Zoom.Zoom.EXE          7.2.1 (48556)  7.2.5     winget\n"
             "Ubisoft Connect      Ubisoft.Connect        < 175.2.0      175.2.1   winget\n"
-            "3 upgrades available.\n\n"
+            "Telegram Desktop     Telegram.TelegramDesk  5.9.0          6.3.1     winget\n"
+            "Ubisoft Game Launch  Ubisoft.Launch         < 175.3.0      175.3.0   winget\n"
+            "5 upgrades available.\n\n"
             "2 package(s) have version numbers that cannot be determined. Use --include-unknown to see all results.\n")
 pip = os.path.join(d, "pip.json")
 json.dump([{"name": "pycparser", "version": "2.22", "latest_version": "3.12"},
            {"name": "psutil", "version": "6.1.1", "latest_version": "7.2.2"},
-           {"name": "httpx", "version": "0.28.1", "latest_version": "0.29.0"}], open(pip, "w"))
+           {"name": "httpx", "version": "0.28.1", "latest_version": "0.29.0"},
+           {"name": "angr", "version": "9.3.3", "latest_version": "10.0.0"},
+           {"name": "pyvex", "version": "9.3.3", "latest_version": "10.0.0"}], open(pip, "w"))
 pins = os.path.join(d, "pins.json")
-json.dump({"psutil": ["x64dbg_automate (requires psutil<7.0.0,>=6.1.1)"]}, open(pins, "w"))
+json.dump({"psutil": ["x64dbg_automate (requires psutil<7.0.0,>=6.1.1)"], "pyvex": ["angr (requires pyvex==9.3.3)"]},
+          open(pins, "w"))
 conf = os.path.join(d, "lanes.conf")
 with open(conf, "w") as f:
     f.write("gu_hold = pip:pycparser>=3.12 | breaks angr 9.3.3\n")
@@ -40,7 +45,7 @@ env = dict(os.environ, LANES_GU_FAKE_WINGET=winget, LANES_GU_FAKE_PIP=pip, LANES
            LANES_CONFIG=conf, LANES_STATE_DIR=os.path.join(d, "state"))
 out = subprocess.run([sys.executable, TOOL, "list", "--json"], capture_output=True, text=True, env=env).stdout
 items = {i["item"]: i for i in json.loads(out or "[]")}
-check("three programs read from winget's table, the footer is not one", sum(k.startswith("winget:") for k in items) == 3)
+check("five programs read from winget's table, the footer is not one", sum(k.startswith("winget:") for k in items) == 5)
 check("a version with a build number in brackets is cleaned", "winget:Zoom.Zoom.EXE:7.2.1:7.2.5" in items)
 check("a version written '< 175.2.0' is cleaned", "winget:Ubisoft.Connect:175.2.0:175.2.1" in items)
 check("a program's major jump is build-critical",
@@ -53,7 +58,14 @@ check("a pinned package is PINNED, naming the pin",
       and "x64dbg_automate" in items["pip:psutil:6.1.1:7.2.2"]["why"])
 check("an ordinary bump is offered as low risk", items.get("pip:httpx:0.28.1:0.29.0", {}).get("verdict") == "low")
 text = subprocess.run([sys.executable, TOOL, "list"], capture_output=True, text=True, env=env).stdout
+check("0.130.0: a major jump of a program nothing of ours uses is low, and says so",
+      items.get("winget:Telegram.TelegramDesk:5.9.0:6.3.1", {}).get("verdict") == "low"
+      and "major" in items["winget:Telegram.TelegramDesk:5.9.0:6.3.1"]["why"])
+check("0.130.0: an unknown installed version that equals the new one is not offered",
+      items.get("winget:Ubisoft.Launch:175.3.0:175.3.0", {}).get("verdict") == "UNKNOWN")
+check("0.130.0: a helper pinned only by an offered package comes along with it",
+      items.get("pip:pyvex:9.3.3:10.0.0", {}).get("verdict") == "WITH")
 check("the plain list says what is offered and what is kept back",
-      "Updates to offer (4)" in text and "Held back by gu_hold" in text and "Kept back by a pin" in text)
+      "Updates to offer (6)" in text and "Held back by gu_hold" in text and "Kept back by a pin" in text)
 print("gu_updates_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

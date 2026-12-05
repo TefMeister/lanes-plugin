@@ -23,7 +23,6 @@ downloads /od leaves alone). Never commits, never publishes. Tests: the gu.py va
 """
 import json
 import os
-import subprocess
 import sys
 
 import gu

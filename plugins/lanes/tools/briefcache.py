@@ -21,7 +21,6 @@ Kept in the Lanes state folder as brief-<name>.txt. A result older than --max-ag
 Never raises; any failure prints nothing.
 """
 import os
-import subprocess
 import sys
 import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
@@ -88,6 +87,17 @@ def start_refresh(name, cmd, own=False):
 POLL_S = 0.5
 
 
+# 0.130.0: lines that were only true when the old result was made. On 2026-12-02 a 10-hour-old result said "the last
+# session ended without its end steps" the morning after a session that had saved and ended properly; Tefa read it as
+# "again things don't save properly". An old result keeps the rest, with its age above it.
+FRESH_ONLY = ("HANDOVER: the last session on this PC ended without its end steps",
+              "HANDOVER: the last session on this PC began its end report")
+
+
+def stale_text(text):
+    return "\n".join(l for l in text.splitlines() if not l.startswith(FRESH_ONLY))
+
+
 def show_waiting(name, cmd, max_age_h, wait_s, own):
     """the fresh result when it arrives within wait_s, else the last one with its age (see the module text)"""
     p = path_of(name)
@@ -121,7 +131,7 @@ def show_waiting(name, cmd, max_age_h, wait_s, own):
     elif text and age is not None and age <= max_age_h * 3600:
         print("(this check was still running after %d s, so this is its last result, from %s; the fresh one is kept "
               "for the next session)" % (wait_s, age_words(age)))
-        print(text)
+        print(stale_text(text))
     else:
         print("(this check was still running after %d s and no recent result is kept; it finishes in the background "
               "for the next session)" % wait_s)
@@ -138,7 +148,7 @@ def show(name, cmd, max_age_h):
         age, text = None, ""
     if text and age is not None and age <= max_age_h * 3600:
         print("(from the last check, %s; a fresh one is running in the background for the next session)" % age_words(age))
-        print(text)
+        print(stale_text(text))
     else:
         print("(no recent result kept yet: a fresh check is running in the background for the next session)")
     try:
