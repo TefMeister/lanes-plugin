@@ -75,6 +75,39 @@ def main():
     who, _ = L.read_lock(clones["pc2"])
     check(who == "PC2", "the claim now names PC2")
 
+    # 0.131.0: another window's save lands (and is fetched) between the tree read and the commit. The change must
+    # sit on the tree it was read from, so the push is refused or keeps the other save, never silently undoes it.
+    b = clones["pc2"]
+    git(b, "fetch", "-q")
+    other = clones["pc1"]
+    git(other, "pull", "-q")
+    with open(os.path.join(other, "result.md"), "w") as f:
+        f.write("a Workshop result\n")
+    git(other, "add", "result.md"); git(other, "commit", "-q", "-m", "other window"); git(other, "push", "-q")
+    real_git = L.git
+    moved = {"done": False}
+
+    def racing_git(repo, *args, **kw):
+        r = real_git(repo, *args, **kw)
+        if args and args[0] == "read-tree" and not moved["done"]:
+            moved["done"] = True
+            real_git(repo, "fetch", "-q", "origin")     # the other process's fetch moves origin/main right here
+        return r
+    L.git = racing_git
+    try:
+        L.push_change(b, "machine = PC2\n", "test: heartbeat", rel="handover/PC2.txt")
+    finally:
+        L.git = real_git
+    on_github = git(bare, "ls-tree", "-r", "--name-only", "main")
+    check("result.md" in on_github, "a save landing mid-write is never undone (2026-12-05 wipe)")
+    for _ in range(2):
+        git(b, "fetch", "-q")
+        if "handover/PC2.txt" in git(bare, "ls-tree", "-r", "--name-only", "main"):
+            break
+        L.push_change(b, "machine = PC2\n", "test: heartbeat", rel="handover/PC2.txt")
+    on_github = git(bare, "ls-tree", "-r", "--name-only", "main")
+    check("handover/PC2.txt" in on_github and "result.md" in on_github, "a retry then saves both")
+
     print("%d failed" % fails)
     return 1 if fails else 0
 

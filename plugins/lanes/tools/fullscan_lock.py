@@ -113,12 +113,17 @@ def push_change(b, content, message, rel=None):
     """commit one change to `rel` (LOCK_REL by default) on top of origin/main without touching the clone, and push.
     content None = remove. The clash guard (tools/clash.py) uses it for every lock both PCs must see."""
     rel = rel or LOCK_REL
-    ok, _ = git(b, "rev-parse", "-q", "--verify", "origin/main")
-    if not ok:
+    # One fixed commit for both the tree read and the parent (0.131.0). Reading "origin/main" twice let another
+    # process's fetch move it in between: the new commit then sat on the NEWER parent with the OLDER tree, and the push
+    # (a plain fast-forward) silently undid everything saved in between (Build PC, 2026-12-05 14:49: a Workshop result
+    # filed 14 seconds earlier vanished under "handover: PC1 (HOME) end, SAVED").
+    ok, base = git(b, "rev-parse", "-q", "--verify", "origin/main^{commit}")
+    base = (base or "").strip()
+    if not ok or not base:
         return False
     with tempfile.TemporaryDirectory() as t:
         env = dict(os.environ, GIT_INDEX_FILE=os.path.join(t, "index"))
-        if not git(b, "read-tree", "origin/main", env=env)[0]:
+        if not git(b, "read-tree", base, env=env)[0]:
             return False
         if content is None:
             git(b, "update-index", "--force-remove", rel, env=env)
@@ -132,7 +137,7 @@ def push_change(b, content, message, rel=None):
         ok, tree = git(b, "write-tree", env=env)
         if not ok:
             return False
-        ok, commit = git(b, "commit-tree", tree, "-p", "origin/main", "-m", message)
+        ok, commit = git(b, "commit-tree", tree, "-p", base, "-m", message)
         if not ok:
             return False
     ok, _ = git(b, "push", "-q", "origin", commit + ":refs/heads/main", timeout=60)

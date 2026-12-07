@@ -306,6 +306,9 @@ or registry key before changing it.
 
 - **Launch it yourself**, and relaunch whenever a build swap or a startup-only setting requires it
   (unless the user typed `i launch` — then ask first).
+- **A game folder you found yourself is written down before the first launch** (0.131.0): when no store knows the
+  game and lanes.conf has no `game_dir.<project>`, run `python "${CLAUDE_PLUGIN_ROOT}/tools/games.py" dir <project>
+  "<folder>"`, or the Collector files the run under the program's name (`hr.x64`) instead of the project.
 - **Arm the live checker the moment the game is launched** (0.127.0, extra `livecheck`, on by default): start
   `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" watch <project>` under the Monitor tool (add `--exe <name>` when
   the game runs from outside its game folder). It prints a line only when something changes. **Every FAIL line is

@@ -13,6 +13,9 @@ must be done in the beginning of a session."
     python games.py set <project> folder [title]            a game no store knows: each PC names its folder with
                                                             game_dir.<project> = <folder> in lanes.conf
     python games.py set <project> none                      a project with no game of its own (a tool, a library)
+    python games.py dir <project> <folder>   write game_dir.<project> = <folder> into this PC's lanes.conf (0.131.0):
+                                             /lm runs it when it found a game's folder itself, before the launch, so
+                                             the Collector files the run under the project, not the program's name
     python games.py scan [--json]      every game the stores on this PC know about (Steam, GOG, Epic), with no project
 Tests set LANES_CONFIG and LANES_STEAM_ROOTS (a fake Steam folder; GOG and Epic are then left out).
 
@@ -541,6 +544,40 @@ def cmd_set(argv):
     return 0
 
 
+def cmd_dir(argv):
+    """0.131.0 (the Workshop, 2026-12-05: Hard Reset was found by the session itself and run, but nothing wrote
+    game_dir.hard-reset, so the Collector filed the run as `hr.x64`)"""
+    if len(argv) < 2:
+        print("give the project and its folder: games.py dir <project> <folder>")
+        return 2
+    proj, folder = argv[0].strip().lower(), " ".join(argv[1:]).strip().strip('"')
+    full = os.path.expanduser(folder)
+    if not os.path.isdir(full):
+        print("games.py: no such folder: %s" % tilde(full))
+        return 2
+    key = "game_dir." + proj
+    p = os.environ.get("LANES_CONFIG") or os.path.join(os.path.expanduser("~"), ".claude", "lanes.conf")
+    try:
+        lines = open(p, encoding="utf-8").read().splitlines()
+    except OSError:
+        lines = []
+    have = [l for l in lines if l.partition("=")[0].strip() == key]
+    if have:
+        old = os.path.expanduser(have[0].partition("=")[2].split("#")[0].strip().strip('"'))
+        if same_place(old, full):
+            print("%s already names that folder" % key)
+            return 0
+        print("%s already names another folder (%s); left as it is: change it in lanes.conf by hand if the game moved"
+              % (key, tilde(old)))
+        return 1
+    lines.append("%s = %s   # found by a session (games.py dir)" % (key, tilde(full)))
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    print("%s = %s written; the Collector files this game's runs under %s from its next look" % (key, tilde(full), proj))
+    return 0
+
+
 def cmd_scan(as_json):
     stores = store_games()
     if as_json:
@@ -568,6 +605,8 @@ def main(argv):
         return cmd_set(argv[1:])
     if c == "scan":
         return cmd_scan("--json" in argv)
+    if c == "dir":
+        return cmd_dir(argv[1:])
     print(__doc__)
     return 2
 

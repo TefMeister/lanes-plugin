@@ -27,8 +27,9 @@ SETTINGS (~/.claude/lanes.conf; nothing secret, nothing goes to GitHub):
     doorman_allow    = <address>[, <address>]    server: the ONLY callers answered (the other PC's private-link address)
     doorman_shortcut = <path to the terminal .lnk>               server; default: Lanes.lnk on the Desktop
     doorman_name     = Keeper link               server: the name new windows get
-    doorman_minimized = on                       server: a window it opens is minimised once it appears (0.113.0;
-                                                 with Windows Terminal's tray switch on it sits by the clock)
+    doorman_minimized = off                      server: on = a window it opens is minimised once it appears (0.113.0).
+                                                 Off by default since 0.131.0 (Tefa, 2026-12-07: "session windows just
+                                                 need to open normally and minimize into the task bar")
     doorman_peer     = <address>                 client: where the other PC's doorman is
     parcel_watch     = 60                        server: look for parcels every so many seconds and take them
                                                  (tools/parcel.py receive: check, upload, receipt). 0 or absent = off.
@@ -243,7 +244,9 @@ def minimize_new(before):
     """0.113.0, asked for by the person 2026-11-11: a window Lanes opens by itself starts out of the way. Starting the
     terminal "minimized" does not work (it came up visible, tried 2026-11-11), so the NEW terminal window is minimised
     once it is there; with the terminal's tray switch on it then sits by the clock. Returns how many were minimised."""
-    if os.name != "nt" or conf().get("doorman_minimized", "on").strip().lower() in ("off", "no", "0", "false"):
+    # 0.131.0: off unless switched on (Tefa, 2026-12-07: new windows started out of sight, by the clock, and he had
+    # no overview of them)
+    if os.name != "nt" or conf().get("doorman_minimized", "off").strip().lower() not in ("on", "yes", "1", "true"):
         return 0
     u = ctypes.WinDLL("user32", use_last_error=True)
     deadline = time.time() + MINIMIZE_WAIT_S

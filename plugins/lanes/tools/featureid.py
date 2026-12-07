@@ -143,8 +143,11 @@ def open_block(lines):
         l = lines[i]
         if l.startswith("  ["):
             rows.append(Row(i, [l]))
-        elif l.startswith(" ") and l.strip() and rows:
-            rows[-1].lines.append(l)
+        elif l.startswith(" ") and l.strip():
+            if rows:
+                rows[-1].lines.append(l)
+            # else: a note or comment under the OPEN line, before the first row (Mad Max's and Prototype's boards,
+            # 2026-12-05: `show` listed nothing and `close` found no row); skipped, never the end of the block (0.131.0)
         else:
             break
         i += 1

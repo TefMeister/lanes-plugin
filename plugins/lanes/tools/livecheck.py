@@ -92,9 +92,13 @@ def step(state, obs, now):
         state["done"] = True
         how = end.get("ended") or "ended"
         code = end.get("exit_code")
-        out.append("DONE: %s%s after %s s, %s log(s) kept%s" % (
+        n = end.get("logs_n")
+        if n is None and end.get("logs") is not None:
+            n = len(end.get("logs") or [])
+        out.append("DONE: %s%s after %s s%s%s" % (
             how, (" " + str(code)) if code not in ("", None, 0, "0") and how != "closed" else "",
-            end.get("seconds", "?"), len(end.get("logs") or []), ", shelved" if end.get("shelved") else ""))
+            end.get("seconds", "?"), ", %s log(s) kept" % n if n is not None else "",
+            ", shelved" if end.get("shelved") else ""))
     return out
 
 
@@ -176,8 +180,12 @@ def filed_card(stamp_):
         import collector
         for row in reversed(collector.read_ledger(n=200)):
             if row.get("stamp") == stamp_:
-                return {"ended": row.get("ended") or "ended", "seconds": row.get("seconds", "?"),
-                        "logs": [], "shelved": row.get("shelved") == "yes", "filed": True}
+                # 0.131.0: the count from the ledger's "logs" column; a row from before it has none, and then no
+                # count is said (it was a made-up 0)
+                n = row.get("logs")
+                return {"ended": row.get("ended") or "ended", "seconds": row.get("seconds", "?"), "logs": None,
+                        "logs_n": int(n) if (n or "").strip().isdigit() else None,
+                        "shelved": row.get("shelved") == "yes", "filed": True}
     except Exception:  # noqa: BLE001
         pass
     return None
@@ -320,7 +328,7 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         if card:
             seen = card.get("_folder") or seen
         elif seen:
-            card = filed_card(seen) or {"ended": "filed", "seconds": round(now - started), "logs": [], "filed": True}
+            card = filed_card(seen) or {"ended": "filed", "seconds": round(now - started), "logs": None, "filed": True}
         obs = {"started": started, "alive": bool(live), "rider_ok": rider_ok(), "collector_ok": card is not None,
                "log_ok": log_written(places, started) if places else None,
                "dialogs": (dialogs_of(set(live)) + crash_reporter(live)) if live else [],

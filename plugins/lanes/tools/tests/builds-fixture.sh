@@ -243,6 +243,33 @@ hasnt "b099 - half" "$(git -C "$T/remote.git" log --format=%s -5)" "it never rea
 [ -f "$T/pc2/.half-builds/proj/v1.0.0-b099 - half/mod.dll" ] && ok "it is kept aside on this PC" || fail "it is kept aside on this PC"
 [ -z "$(git -C "$T/pc2" status --porcelain)" ] && ok "and the store is clean" || fail "and the store is clean"
 
+echo "a build saved from a half-empty --source folder keeps the previous build's other files (0.131.0)"
+# 2026-12-05, Build PC: prototype-vr b012 was snapped from a folder holding only d3d9.dll; the build counted
+# openxr_loader.dll and prototype_vr.ini as removed, and restoring it took them out of the game.
+git -C "$T/pc1" pull -q --rebase 2>/dev/null
+FULL="$T/full-src"; mkdir -p "$FULL/mods"; echo f1 > "$FULL/mod.dll"; echo loader > "$FULL/mods/loader.dll"; echo ini > "$FULL/mods/mod.ini"
+pc pc1 snap proj "full set" --note "three files" --source "$FULL" >/dev/null
+HALF="$T/half-src"; mkdir -p "$HALF"; echo f2 > "$HALF/mod.dll"
+out=$(pc pc1 snap proj "only the dll" --note "one file given" --source "$HALF")
+has "carried over from the previous build" "$out" "snap --source says it carried the missing files over"
+newest=$(ls "$T/pc1/proj" | grep '^v1.0.0-b' | sort | tail -1)
+[ -f "$T/pc1/proj/$newest/mods/loader.dll" ] && [ -f "$T/pc1/proj/$newest/mods/mod.ini" ] \
+  && ok "the new build still holds the files the folder lacked" || fail "the new build still holds the files the folder lacked"
+[ "$(cat "$T/pc1/proj/$newest/mod.dll")" = "f2" ] && ok "and the given file is the new one" || fail "and the given file is the new one"
+has "**Removed:** 0" "$(cat "$T/pc1/proj/$newest/CHANGES.md")" "CHANGES.md counts nothing removed"
+out=$(pc pc1 snap proj "dll alone" --note "really without them" --source "$HALF" --drop-missing)
+newest=$(ls "$T/pc1/proj" | grep '^v1.0.0-b' | sort | tail -1)
+[ ! -f "$T/pc1/proj/$newest/mods/loader.dll" ] && ok "--drop-missing leaves them out on purpose" || fail "--drop-missing leaves them out on purpose"
+has "dropped on purpose" "$(cat "$T/pc1/proj/$newest/CHANGES.md")" "and CHANGES.md says so"
+pc pc1 snap proj "full again" --note "three files" --source "$FULL" >/dev/null
+newest=$(ls "$T/pc1/proj" | grep '^v1.0.0-b' | sort | tail -1)
+git -C "$T/pc1" update-index --skip-worktree "proj/$newest/mods/loader.dll"   # as if only its record were on this PC
+rm -f "$T/pc1/proj/$newest/mods/loader.dll"
+out=$(pc pc1 snap proj "cannot carry" --note "a file not on this PC" --source "$HALF")
+has "cannot be carried over" "$out" "a missing file this PC does not hold either: snap refuses and names it"
+has "loader.dll" "$out" "naming the file"
+git -C "$T/pc1" update-index --no-skip-worktree "proj/$newest/mods/loader.dll"; git -C "$T/pc1" checkout -q -- "proj/$newest/mods/loader.dll" 2>/dev/null
+
 echo
 [ "$FAILED" -eq 0 ] && echo "builds-fixture: $N checks, 0 failed" || echo "builds-fixture: FAILURES above ($N checks)"
 exit "$FAILED"

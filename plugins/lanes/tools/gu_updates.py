@@ -141,14 +141,22 @@ def collect():
         it.update(verdict="BUILD-CRITICAL" if crit else "low", why=why)
     # 0.130.0: a helper kept back only by packages that are offered themselves moves with them (angr 10 offered,
     # archinfo / cle / pyvex listed as "kept back by angr", 2026-12-02): it is not held, it comes along
-    offered = {gu_guard.parse_item(i["item"])[1].lower() for i in items
-               if i.get("verdict") in ("BUILD-CRITICAL", "low") and i["item"].startswith("pip:")}
-    for it in items:
-        if it.get("verdict") != "PINNED":
-            continue
-        by = {re.sub(r"\s*\(.*$", "", x).strip().lower() for x in it["why"][len("kept back by "):].split(";")}
-        if by and by <= offered:
-            it.update(verdict="WITH", why="comes along with " + ", ".join(sorted(by)) + " (updated together)")
+    # 0.131.0: as many steps deep as it goes (the Workshop, 2026-12-05: cle came along with angr, but archinfo and
+    # pyvex, kept back by angr AND cle, and arpy, kept back by cle, stayed "kept back": cle was by then WITH, not
+    # offered). Repeat until nothing more moves.
+    moving = {gu_guard.parse_item(i["item"])[1].lower() for i in items
+              if i.get("verdict") in ("BUILD-CRITICAL", "low") and i["item"].startswith("pip:")}
+    changed = True
+    while changed:
+        changed = False
+        for it in items:
+            if it.get("verdict") != "PINNED":
+                continue
+            by = {re.sub(r"\s*\(.*$", "", x).strip().lower() for x in it["why"][len("kept back by "):].split(";")}
+            if by and by <= moving:
+                it.update(verdict="WITH", why="comes along with " + ", ".join(sorted(by)) + " (updated together)")
+                moving.add(gu_guard.parse_item(it["item"])[1].lower())
+                changed = True
     return items
 
 

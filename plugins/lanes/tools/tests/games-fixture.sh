@@ -94,5 +94,15 @@ check "the overview counts the games on this PC" 'printf "%s" "$out" | grep -q "
 home="$("$PY" -c 'import os; print(os.path.expanduser("~"))')"
 check "no home-folder path is written into the record" '! grep -qiF "$home" "$T/root/rec/PCT-games.tsv"'
 
+# 0.131.0: games.py dir writes a game folder a session found itself, once, as ~, and never overwrites another
+mkdir -p "$T/found game" "$T/other place"; cp "$T/lanes.conf" "$T/lanes.conf.before-dir"
+out="$(run dir found-proj "$T/found game")"
+check "dir writes game_dir.<project> into lanes.conf" 'grep -q "^game_dir.found-proj = " "$T/lanes.conf"'
+out="$(run dir found-proj "$T/other place")"
+check "dir never overwrites a folder already named" 'printf "%s" "$out" | grep -q "already names another folder" && [ "$(grep -c "^game_dir.found-proj" "$T/lanes.conf")" = 1 ]'
+out="$(run dir found-proj "$T/no such folder")"
+check "dir refuses a folder that is not there" 'printf "%s" "$out" | grep -q "no such folder"'
+cp "$T/lanes.conf.before-dir" "$T/lanes.conf"
+
 echo "games-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

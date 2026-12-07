@@ -263,7 +263,7 @@ role = DEV
 # doorman_allow = <the building PC's private-link address>       # on the Keeper PC
 # doorman_shortcut = <the Desktop's terminal icon, a .lnk>       # on the Keeper PC (one PC: on this PC)
 # doorman_name = Keeper link
-# doorman_minimized = on            # a window the doorman opens is minimised once it appears (0.113.0)
+# doorman_minimized = off           # on = a window the doorman opens is minimised once it appears (off since 0.131.0)
 # parcel_root = <the Keeper PC's normal clone root>
 # parcel_watch = 60
 # keeper_wake = on                  # on the Keeper PC: arriving work starts the Keeper's round by itself (0.109.0)

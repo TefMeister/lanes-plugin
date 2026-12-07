@@ -74,5 +74,15 @@ check("a filed card is read back from the ledger", f and f["ended"] == "crashed"
 done = run([(3, {}), (40, {"alive": False, "ended": dict(f, logs=[])})])
 check("a filed run ends with DONE, never 'no Collector card'",
       any(l.startswith("DONE: crashed after 561 s") for l in done) and not any("no Collector" in l for l in done))
+# 0.131.0: the filed run's real log count (the Workshop, 2026-12-05: "0 log(s) kept" while two mod logs were shelved)
+fake.read_ledger = lambda n=200, game=None: [{"stamp": "2026-12-03_16-51-42", "ended": "closed", "seconds": "91",
+                                              "shelved": "yes", "logs": "2"}]
+done = run([(3, {}), (40, {"alive": False, "ended": L.filed_card("2026-12-03_16-51-42")})])
+check("a filed run with two kept logs says 2", any(l == "DONE: closed after 91 s, 2 log(s) kept, shelved" for l in done))
+fake.read_ledger = lambda n=200, game=None: [{"stamp": "2026-12-03_16-51-42", "ended": "closed", "seconds": "91",
+                                              "shelved": "yes"}]
+done = run([(3, {}), (40, {"alive": False, "ended": L.filed_card("2026-12-03_16-51-42")})])
+check("a ledger row from before the count says no number, never a made-up 0",
+      any(l == "DONE: closed after 91 s, shelved" for l in done))
 print("livecheck_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

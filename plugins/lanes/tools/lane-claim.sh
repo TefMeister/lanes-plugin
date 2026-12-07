@@ -152,6 +152,34 @@ classify_line() {
 }
 
 # claim_of_blob <prefix> -> prints the LIVE line from origin/main (empty if none)
+# 0.131.0: a claim made on THIS PC that no open Claude window here holds any more (2026-12-02/03: finished sessions'
+# claims stayed LIVE for hours and stopped the next /lm and Lanes' own update). Said in one line with the command that
+# clears it; never released by itself, since a quiet window may still be working.
+orphan_note() {
+  local here pg py
+  here=$(machine_label_quiet)
+  [ -n "$here" ] && [ "$C_HOST" = "$here" ] || return 0
+  pg="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../hooks/project-guard.py"
+  [ -f "$pg" ] || return 0
+  for py in python3 python py; do
+    command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1 || continue
+    "$py" "$pg" held "$1" >/dev/null 2>&1
+    [ $? -eq 1 ] && printf '%-28s        no open window on this PC holds it now: if that session is over, free it with: lane-claim.sh release %s %s --force\n' "" "$C_LANE" "$1"
+    return 0
+  done
+}
+
+machine_label_quiet() {   # this PC's chosen name from lanes.conf only: never picks or pushes one
+  local conf confs v
+  if [ -n "${LANES_CONFIG:-}" ]; then confs=("$LANES_CONFIG"); else confs=("$HOME/.claude/lanes.conf" "$HOME/.config/lanes/lanes.conf"); fi
+  for conf in "${confs[@]}"; do
+    [ -f "$conf" ] || continue
+    v=$(sed -n 's/^[[:space:]]*machine_name[[:space:]]*=[[:space:]]*//p' "$conf" | head -1 |
+        sed 's/[[:space:]][[:space:]]*#.*$//; s/[[:space:]]*$//; s/^"//; s/"$//' | tr -cd 'A-Za-z0-9._-')
+    [ -n "$v" ] && { echo "$v"; return; }
+  done
+}
+
 claim_of_blob() {
   git -C "$REPO" show "$REF:status/$1.md" 2>/dev/null | grep -m1 -E '^LIVE:' || true
 }
@@ -164,7 +192,8 @@ report_one() {
   fi
   classify_line "$line"
   case "$C_STATE" in
-    FRESH) printf '%-28s FRESH  %s since %s on %s (%sh ago) - the same lane is on this job NOW\n' "$prefix" "$C_LANE" "$C_WHEN" "$C_HOST" "$C_AGE_H"; return 1 ;;
+    FRESH) printf '%-28s FRESH  %s since %s on %s (%sh ago) - the same lane is on this job NOW\n' "$prefix" "$C_LANE" "$C_WHEN" "$C_HOST" "$C_AGE_H"
+           orphan_note "$prefix"; return 1 ;;
     STALE) printf '%-28s STALE  %s since %s on %s (%sh ago, >%sh) - that session most likely died; the next take replaces it\n' "$prefix" "$C_LANE" "$C_WHEN" "$C_HOST" "$C_AGE_H" "$MAX_AGE_H"; return 0 ;;
     *)     printf '%-28s MALFORMED  "%s" - expected "LIVE: /lane YYYY-MM-DD HH:MM machine"; treated as live until fixed\n' "$prefix" "$line"; return 1 ;;
   esac
@@ -212,7 +241,12 @@ case "$CMD" in
       echo "lane-claim: $file has uncommitted changes in $REPO - another session is editing it in this root. Not touching it." >&2
       exit 1
     fi
-    if ! git -C "$REPO" pull -q --rebase 2>/dev/null; then
+    CLEAN_PATH=1
+    if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null)" ] \
+        && ! [ -e "$(git -C "$REPO" rev-parse --git-dir)/rebase-merge" ] && ! [ -e "$(git -C "$REPO" rev-parse --git-dir)/rebase-apply" ] \
+        && ! [ -e "$(git -C "$REPO" rev-parse --git-dir)/MERGE_HEAD" ]; then
+      CLEAN_PATH=0     # another window's unsaved files elsewhere in this clone: claim without the working tree (below)
+    elif ! git -C "$REPO" pull -q --rebase 2>/dev/null; then
       echo "lane-claim: git pull --rebase refused in $REPO (dirty tree or conflict). That is git protecting someone else's work - resolve or use a different clone." >&2
       # 0.130.0: one window's unsaved board edit blocked every other window's claim (2026-12-03, f4decomp). Name what is
       # unsaved and a clean copy of the board on this PC to claim through instead.
@@ -230,10 +264,24 @@ case "$CMD" in
     fi
 
     stamp="$(date '+%Y-%m-%d %H:%M')"
-    attempt=0
-    while :; do
-      attempt=$((attempt+1))
-      existing=$(grep -m1 -E "^$MARK:" "$REPO/$file" || true)
+    if [ "$CMD" = take ]; then
+      msg="claim: $lane live on $prefix ($HOST $stamp)"
+    else
+      msg="claim: $lane released $prefix ($HOST $stamp)"
+    fi
+    # CONVENTIONS.md -> "Every commit says which lane wrote it". These commits are
+    # GENERATED, so they can never adopt the rule by a session reading it - the
+    # trailer has to be emitted here. Without it /gs check 8's coverage carries a
+    # permanent ceiling below 100% that is not any lane's fault and reads as
+    # non-adoption on every sweep. $lane already holds the command name ("/pd"),
+    # $prefix the project, which is exactly the trailer's shape.
+    msg="$msg
+
+Lane: $lane $prefix"
+
+    # decide_claim <copy of the status file>: refuse (exit) when the claim may not be taken or released
+    decide_claim() {
+      existing=$(grep -m1 -E "^$MARK:" "$1" || true)
       if [ -n "$existing" ]; then
         classify_line "$existing"
         if [ "$CMD" = take ] && [ "$FORCE" -eq 0 ] && { [ "$C_STATE" = FRESH ] || [ "$C_STATE" = MALFORMED ]; }; then
@@ -248,43 +296,84 @@ case "$CMD" in
         echo "lane-claim: no LIVE claim on $prefix - nothing to release."
         exit 0
       fi
+    }
 
-      # Rewrite: drop any LIVE line; for take, insert the new one above the first OPEN line
-      # (or, failing that, after the first "## " heading, or at the top).
-      tmp=$(mktemp)
+    # rewrite_claim <status file in> <file out>: drop any LIVE line; for take, insert the new one above the first
+    # OPEN line (or, failing that, after the first "## " heading, or at the top).
+    rewrite_claim() {
+      local src="$1" tmp="$2"
       awk -v cmd="$CMD" -v mark="$MARK" -v newline="$MARK: $lane $stamp $HOST" '
         $0 ~ ("^" mark ":") { next }
         cmd=="take" && !done && /^OPEN[[:space:]]*\(/ { print newline; done=1 }
         { print }
         END {
           if (cmd=="take" && !done) { }
-        }' "$REPO/$file" > "$tmp"
+        }' "$src" > "$tmp"
       if [ "$CMD" = take ] && ! grep -q -E '^LIVE:' "$tmp"; then
         # no OPEN line: put it after the first heading, else at the top
         awk -v newline="LIVE: $lane $stamp $HOST" '
           !done && /^## / { print; print ""; print newline; done=1; next }
           { print }
-          END { if (!done) print newline }' "$REPO/$file" > "$tmp"
-        if ! grep -q -E '^LIVE:' "$tmp"; then { printf '%s\n' "LIVE: $lane $stamp $HOST"; cat "$REPO/$file"; } > "$tmp"; fi
+          END { if (!done) print newline }' "$src" > "$tmp"
+        if ! grep -q -E '^LIVE:' "$tmp"; then { printf '%s\n' "LIVE: $lane $stamp $HOST"; cat "$src"; } > "$tmp"; fi
       fi
+    }
+
+    claimed_said() {
+      if [ "$CMD" = take ]; then
+        echo "CLAIMED: LIVE: $lane $stamp $HOST -> $file (pushed). Release it in your write-up: lane-claim.sh release $lane $prefix"
+      else
+        echo "RELEASED: $lane no longer claims $prefix (pushed)."
+        # 0.119.1: the project guard's hold on this project ends with the claim (Developer PC, 2026-11-20)
+        PG="$(dirname "$0")/../hooks/project-guard.py"
+        if [ -f "$PG" ]; then
+          for py in python3 python py; do
+            command -v "$py" >/dev/null 2>&1 && { "$py" "$PG" release-project "$prefix" 2>/dev/null; break; }
+          done
+        fi
+      fi
+    }
+
+    if [ "$CLEAN_PATH" -eq 0 ]; then
+      # 0.131.0: another window's unsaved work elsewhere in this clone stopped the pull, and so every claim (2026-12-03,
+      # f4decomp). The claim touches one file only, so it is committed straight onto GitHub's copy of the board
+      # without the working tree: nothing of the other window's is read, moved or stashed.
+      for attempt in 1 2 3; do
+        git -C "$REPO" fetch -q origin 2>/dev/null || { echo "lane-claim: GitHub could not be reached." >&2; exit 1; }
+        base=$(git -C "$REPO" rev-parse -q --verify 'origin/main^{commit}') || { echo "lane-claim: no origin/main in $REPO" >&2; exit 1; }
+        src=$(mktemp); tmp=$(mktemp); idx=$(mktemp -u)
+        git -C "$REPO" show "$base:$file" > "$src" 2>/dev/null || { echo "lane-claim: $file is not on GitHub's copy" >&2; exit 2; }
+        decide_claim "$src"
+        rewrite_claim "$src" "$tmp"
+        if cmp -s "$src" "$tmp"; then echo "lane-claim: nothing changed on $file."; rm -f "$src" "$tmp"; exit 0; fi
+        blob=$(git -C "$REPO" hash-object -w --path "$file" "$tmp")
+        GIT_INDEX_FILE="$idx" git -C "$REPO" read-tree "$base"
+        GIT_INDEX_FILE="$idx" git -C "$REPO" update-index --cacheinfo "100644,$blob,$file"
+        tree=$(GIT_INDEX_FILE="$idx" git -C "$REPO" write-tree)
+        commit=$(git -C "$REPO" commit-tree "$tree" -p "$base" -m "$msg")
+        rm -f "$src" "$tmp" "$idx"
+        if [ -n "$commit" ] && git -C "$REPO" push -q origin "$commit:refs/heads/main" 2>/dev/null; then
+          git -C "$REPO" fetch -q origin 2>/dev/null
+          git -C "$REPO" merge -q --ff-only origin/main 2>/dev/null \
+            || echo "lane-claim: this clone holds another window's unsaved work, so it was left behind GitHub; its own next pull brings the claim in." >&2
+          claimed_said
+          exit 0
+        fi
+      done
+      echo "lane-claim: push rejected 3 times on $file - giving up; check origin/main by hand." >&2
+      exit 1
+    fi
+
+    attempt=0
+    while :; do
+      attempt=$((attempt+1))
+      decide_claim "$REPO/$file"
+      tmp=$(mktemp)
+      rewrite_claim "$REPO/$file" "$tmp"
       # Preserve the file's own line endings (this repo checks out CRLF on Windows).
       if head -c 4000 "$REPO/$file" | grep -q $'\r'; then sed -i 's/\r$//; s/$/\r/' "$tmp"; fi
       cp "$tmp" "$REPO/$file"; rm -f "$tmp"
 
-      if [ "$CMD" = take ]; then
-        msg="claim: $lane live on $prefix ($HOST $stamp)"
-      else
-        msg="claim: $lane released $prefix ($HOST $stamp)"
-      fi
-      # CONVENTIONS.md -> "Every commit says which lane wrote it". These commits are
-      # GENERATED, so they can never adopt the rule by a session reading it - the
-      # trailer has to be emitted here. Without it /gs check 8's coverage carries a
-      # permanent ceiling below 100% that is not any lane's fault and reads as
-      # non-adoption on every sweep. $lane already holds the command name ("/pd"),
-      # $prefix the project, which is exactly the trailer's shape.
-      msg="$msg
-
-Lane: $lane $prefix"
       git -C "$REPO" add -- "$file"
       if git -C "$REPO" diff --cached --quiet -- "$file"; then
         echo "lane-claim: nothing changed on $file."
@@ -293,18 +382,7 @@ Lane: $lane $prefix"
       git -C "$REPO" commit -q -m "$msg" -- "$file" || { echo "lane-claim: commit failed" >&2; exit 1; }
 
       if git -C "$REPO" push -q 2>/dev/null; then
-        if [ "$CMD" = take ]; then
-          echo "CLAIMED: LIVE: $lane $stamp $HOST -> $file (pushed). Release it in your write-up: lane-claim.sh release $lane $prefix"
-        else
-          echo "RELEASED: $lane no longer claims $prefix (pushed)."
-          # 0.119.1: the project guard's hold on this project ends with the claim (Developer PC, 2026-11-20)
-          PG="$(dirname "$0")/../hooks/project-guard.py"
-          if [ -f "$PG" ]; then
-            for py in python3 python py; do
-              command -v "$py" >/dev/null 2>&1 && { "$py" "$PG" release-project "$prefix" 2>/dev/null; break; }
-            done
-          fi
-        fi
+        claimed_said
         exit 0
       fi
 

@@ -283,26 +283,30 @@ def newer():
             continue
         rel = latest(t["repo"])
         if by_hand:
-            import release_date
-            have = release_date.judge(where(name), os.path.join(where(name), t["exe"]), rel) or "version unknown"
+            have = by_hand_state(name, rel)          # 0.131.0: the same words `list` shows
         if rel and rel.get("tag_name") and rel["tag_name"] != have:
             out.append(f"{t['label']}: {have} -> {rel['tag_name']} ({GH}{t['repo']}/releases)")
     return out
 
 
-def by_hand_state(name):
+BY_HAND_UNKNOWN = "version unknown"
+
+
+def by_hand_state(name, rel=None):
     """0.130.0: `list` judges an app installed from its own page the way `newer` does (the Workshop, 2026-12-03:
-    `list` said "version unknown" for four apps `newer` had judged), so the two never disagree"""
+    `list` said "version unknown" for four apps `newer` had judged), so the two never disagree. 0.131.0: one set of
+    words for both, short enough for list's column (the Workshop, 2026-12-05: list said "installed, not v0.10 (older,
+    or your own build)", newer "version unknown -> v0.10", and the long text pushed the row out of line)."""
     t = TOOLS[name]
     try:
         import release_date
-        rel = latest(t["repo"])
+        rel = rel if rel is not None else latest(t["repo"])
         tag = release_date.judge(where(name), os.path.join(where(name), t["exe"]), rel)
     except Exception:  # noqa: BLE001 - no network: say what is known
-        return "installed (version unknown)"
+        return BY_HAND_UNKNOWN
     if tag:
         return tag
-    return ("installed, not %s (older, or your own build)" % rel["tag_name"]) if rel and rel.get("tag_name")         else "installed (version unknown)"
+    return "own/older build" if rel and rel.get("tag_name") else BY_HAND_UNKNOWN
 
 
 def rows():

@@ -4,7 +4,7 @@
     builds.py init    <project> --app DIR --ours NAME [--ours NAME ...] [--series 0.1.0]
                       [--skip NAME ...] [--local-only PATH ...]
     builds.py snap    <project> "<title>" --note "<what changed and why>" [--feature "<feature>"]
-                      [--result "<what was seen>"] [--source DIR] [--no-push]
+                      [--result "<what was seen>"] [--source DIR [--drop-missing]] [--no-push]
     builds.py result  <project> <N> "<what was seen>"      fill in a result later
     builds.py list    <project> [--feature "<feature>"]
     builds.py features <project>                           every feature folder: how many builds, the newest
@@ -558,7 +558,28 @@ def save_build(root, project, conf, name, when, note, result, push=True):
     return name, "NOT PUSHED - run `git push` in the builds repo"
 
 
-def snapshot(root, project, conf, title, note, result, source, feature=""):
+def carry_from_previous(root, project, prev_name, ours, app=""):
+    """A build saved from a folder given with --source holds only what that folder has. Before 0.131.0 every file of
+    the previous build that the folder lacked counted as REMOVED, and a later restore took it out of the game
+    (prototype-vr b012, 2026-12-05: snapped from a folder holding only d3d9.dll; the restore pulled openxr_loader.dll
+    and prototype_vr.ini and the headset could not start). Now such a file comes along from the previous build, or,
+    when this PC does not hold that build's copy (a file kept only on the PC that saved it), from the app folder.
+    Returns ({rel: full path}, [rels found in neither])."""
+    if not prev_name:
+        return {}, []
+    prev_dir = os.path.join(root, project, prev_name)
+    carried, absent = {}, []
+    for rel in sorted(set(read_manifest(prev_dir)) - set(ours)):
+        for full in (os.path.join(prev_dir, rel), os.path.join(app, rel) if app else ""):
+            if full and os.path.isfile(full):
+                carried[rel] = full
+                break
+        else:
+            absent.append(rel)
+    return carried, absent
+
+
+def snapshot(root, project, conf, title, note, result, source, feature="", drop_missing=False):
     if not conf["ours"]:
         sys.exit("builds.py: PROJECT.conf lists nothing under `ours`.")
     src = source or conf["app"]
@@ -568,6 +589,17 @@ def snapshot(root, project, conf, title, note, result, source, feature=""):
     existing = builds(root, project, conf)
     num = existing[-1][0] + 1 if existing else 1
     ours = files_of_ours(src, conf)
+    carried = {}
+    if source and existing and not drop_missing:
+        carried, absent = carry_from_previous(root, project, existing[-1][1], ours, conf.get("app") or "")
+        if absent:
+            sys.exit("builds.py: the folder given with --source lacks %d file(s) of the previous build that neither this PC's "
+                     "copy of that build nor the app folder holds, so they cannot be carried over: %s. Put them in that folder, or add "
+                     "--drop-missing if the new build really goes without them." % (len(absent), ", ".join(absent[:5])))
+        if carried:
+            print("  carried over from the previous build (not in the --source folder): %d file(s)%s"
+                  % (len(carried), ": " + ", ".join(sorted(carried)[:5]) if len(carried) <= 5 else ""))
+            ours = dict(ours, **carried)
     name = build_name(root, project, conf, num, title, feature, ours)
     dest = os.path.join(root, project, name)
     os.makedirs(dest)
@@ -595,7 +627,9 @@ def snapshot(root, project, conf, title, note, result, source, feature=""):
     when = time.strftime("%Y-%m-%d %H:%M")
     ignored = write_ignore_and_stubs(root, project, dest, conf, name)
     lines = [f"# {name}", "", f"- **When:** {when}", f"- **Feature:** {feature_of(name) or '(none)'}",
-             f"- **Copied from:** {'the app folder' if not source else 'a folder given with --source'}",
+             f"- **Copied from:** {'the app folder' if not source else 'a folder given with --source'}"
+             + (f"; {len(carried)} file(s) it lacked carried over from the previous build" if carried else "")
+             + ("; files it lacked dropped on purpose (--drop-missing)" if source and drop_missing else ""),
              f"- **Previous build:** {prev_name or '(first)'}",
              f"- **What changed and why:** {note}", f"- **Result:** {result or NOT_TESTED}",
              f"- **Not on GitHub:** {len(ignored)} file(s), listed in .gitignore (local-only or release asset)", "",
@@ -613,7 +647,8 @@ def snapshot(root, project, conf, title, note, result, source, feature=""):
 def cmd_snap(a):
     root = builds_root()
     conf = read_project(root, a.project)
-    name, when = snapshot(root, a.project, conf, a.title, a.note, a.result, a.source, a.feature)
+    name, when = snapshot(root, a.project, conf, a.title, a.note, a.result, a.source, a.feature,
+                          drop_missing=a.drop_missing)
     name, state = save_build(root, a.project, conf, name, when, a.note, a.result, push=not a.no_push)
     print(f"github: {state}  ({name})")
 
@@ -1001,6 +1036,8 @@ def main():
     p.add_argument("--note", required=True)
     p.add_argument("--result", default="")
     p.add_argument("--source")
+    p.add_argument("--drop-missing", action="store_true",
+                   help="with --source: files the previous build had and the folder lacks are removed, not carried over")
     p.add_argument("--feature", default="", help="save it in this feature's folder, e.g. \"Ladder climb\"")
     p.add_argument("--no-push", action="store_true")
     p.set_defaults(fn=cmd_snap)

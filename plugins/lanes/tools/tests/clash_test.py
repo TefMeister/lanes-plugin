@@ -121,6 +121,26 @@ def main():
     C.release(c1, "live", "village")
     check(C.take(c1, "live", "darkness", session="G2")[0], "once given back, the next game session starts")
     C.release(c1, "live", "darkness")
+    # 0.131.0: a lock remembers its window; once that window has closed, the lock stops counting (2026-12-02, Workshop:
+    # a finished /lm and Gold Digger pass kept their locks for hours with their windows gone)
+    os.environ["LANES_CLASH_WINDOW"] = "111"
+    os.environ["LANES_CLASH_LIVE_WINDOWS"] = "111,333"
+    try:
+        check(C.take(c1, "live", "village", session="G5")[0], "a window takes the game session")
+        rec = [x for x in C.local_locks() if x["job"] == "live"]
+        check(rec and rec[0].get("window") == "111", "the lock names its window (%s)" % (rec and rec[0].get("window")))
+        os.environ["LANES_CLASH_WINDOW"] = "333"
+        check(not C.take(c1, "live", "darkness", session="G6")[0], "while that window is open, another game is refused")
+        os.environ["LANES_CLASH_LIVE_WINDOWS"] = "333"
+        ok, line = C.take(c1, "live", "darkness", session="G6")
+        check(ok, "once that window has closed, its lock no longer stops the next one: " + line)
+        C.release(c1, "live", "darkness")
+    finally:
+        os.environ.pop("LANES_CLASH_WINDOW", None)
+        os.environ.pop("LANES_CLASH_LIVE_WINDOWS", None)
+        for x in C.local_locks():
+            if x.get("session") in ("G5", "G6"):
+                C.drop_local(x["file"])
     # a same-PC-only job
     on("pc1")
     check(C.take(c1, "update", session="S1")[0], "PC1 updates Lanes")

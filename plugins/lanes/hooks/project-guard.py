@@ -212,6 +212,15 @@ def main():
         if release_project(sys.argv[2]):
             print("project guard: the hold on %s on this PC ended with the claim." % sys.argv[2].strip().lower())
         return 0
+    if len(sys.argv) == 3 and sys.argv[1] == "held":
+        # 0.131.0, for lane-claim.sh's report: exit 0 = an open Claude window on this PC holds the project, 1 = none
+        # does (no hold, an old one, or its window has closed), 2 = cannot tell (this PC's windows cannot be read)
+        h = read_hold(sys.argv[2].strip().lower())
+        if h and time.time() - h.get("last", 0) < HOLD_H * 3600 and not window_gone(h):
+            return 0
+        if os.name != "nt" and not os.environ.get("LANES_PG_ANY_OS"):
+            return 2
+        return 1
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))
     except Exception:

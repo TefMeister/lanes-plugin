@@ -85,7 +85,18 @@ def main():
         _rd.judge = lambda folder, prog, rel, marker="": "v9.9"
         check(_o.by_hand_state(_name) == "v9.9", "list: a by-hand app judged to be the newest release shows its tag")
         _rd.judge = lambda folder, prog, rel, marker="": ""
-        check("not v9.9" in _o.by_hand_state(_name), "list: a by-hand app that is not the newest release says so")
+        check(_o.by_hand_state(_name) == "own/older build", "list: a by-hand app that is not the newest release says so")
+        # 0.131.0: list and newer use the same words, short enough for list's column
+        _keep2 = (_o.installed_by_hand, _o.got)
+        try:
+            _o.installed_by_hand = lambda n: n == _name
+            _o.got = lambda n: None
+            state = _o.by_hand_state(_name)
+            line = [x for x in _o.newer() if x.startswith(_o.TOOLS[_name]["label"] + ":")]
+            check(bool(line) and (": %s -> v9.9" % state) in line[0] and len(state) <= 18,
+                  "newer says the same words as list, and they fit list's column (%r / %r)" % (state, line))
+        finally:
+            _o.installed_by_hand, _o.got = _keep2
     finally:
         _o.latest, _rd.judge = _keep
     print(f"ours: {'FAIL' if fails else 'all passed'}")

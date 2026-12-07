@@ -746,6 +746,12 @@ else
 fi
 
 echo "the Inspector (0.37.0)"
+if out=$(bash "$HERE/claim-dirty-fixture.sh" 2>&1); then
+  ok "claim-dirty-fixture.sh: $(echo "$out" | tail -1)"
+else
+  echo "$out" | tail -15 | sed 's/^/    /'
+  fail "claim-dirty-fixture.sh failed (0.131.0: a claim beside another window's unsaved board edit)"
+fi
 if out=$(bash "$HERE/inspector-fixture.sh" 2>&1); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else

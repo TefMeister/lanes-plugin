@@ -363,7 +363,51 @@ def age_h(t):
 
 def lock_text(rec):
     return ("# Written by the lanes plugin (tools/clash.py): something that must not run twice at once.\n"
-            + "".join("%s = %s\n" % (k, rec[k]) for k in ("machine", "since", "job", "project", "session")))
+            + "".join("%s = %s\n" % (k, rec[k]) for k in ("machine", "since", "job", "project", "session", "window")
+                      if k in rec))
+
+
+def own_window_pid():
+    """the Claude window this command runs under (0 when it cannot be told). 0.131.0: a lock records it, so a lock whose
+    window has closed stops counting at once (2026-12-02, Workshop: a finished /lm and Gold Digger pass held their
+    locks for hours after their windows were gone)."""
+    if os.environ.get("LANES_CLASH_WINDOW"):                  # tests only
+        return int(os.environ["LANES_CLASH_WINDOW"])
+    try:
+        import doorman
+        live, procs = set(doorman.session_pids()), doorman.processes()
+    except Exception:  # noqa: BLE001
+        return 0
+    pid, seen = os.getpid(), 0
+    while pid in procs and seen < 12:
+        if pid in live:
+            return pid
+        pid, seen = procs[pid][0], seen + 1
+    return 0
+
+
+def live_windows():
+    """the Claude windows open on this PC, or None when that cannot be read (then no lock is judged by its window)"""
+    if os.environ.get("LANES_CLASH_LIVE_WINDOWS") is not None:   # tests only: "12,34"
+        return {int(x) for x in os.environ["LANES_CLASH_LIVE_WINDOWS"].split(",") if x.strip()}
+    if os.name != "nt":
+        return None
+    try:
+        import doorman
+        return set(doorman.session_pids())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def window_gone(rec, me=""):
+    """a lock taken on this PC by a Claude window that has since closed: the session behind it is over"""
+    w = str(rec.get("window", "")).strip()
+    if not w.isdigit() or int(w) == 0:
+        return False
+    if not (rec.get("where") == "this PC" or (me and rec.get("machine") == me)):
+        return False
+    live = live_windows()
+    return live is not None and int(w) not in live
 
 
 def parse_lock(text):
@@ -445,6 +489,8 @@ def blockers(c, name, project, session, remote, owner=""):
     for rec in local_locks() + remote:
         if rec["job"] not in JOBS or age_h(rec["when"]) >= JOBS[rec["job"]].get("stale_h", STALE_H) or dead_tool_lock(rec):
             continue
+        if window_gone(rec, me):
+            continue    # 0.131.0: its window has closed, so whatever it held is over
         s = scope(name, project, rec["job"], rec["project"])
         if not s:
             continue
@@ -513,6 +559,10 @@ def take(c, name, project=ALL, session="", force=False, owner=""):
             if rec.get("session", "") == (session or ""):
                 return True, "CLASH GUARD: %s is already held on this PC by this run." % JOBS[name]["label"]
     rec = {"machine": FL.me(c), "since": now_text(), "job": name, "project": project, "session": session or ""}
+    if session and not session.startswith("tool-"):
+        w = own_window_pid()
+        if w:
+            rec["window"] = w
     b = FL.board(c)
     local = os.path.join(LOCAL_DIR, k + ".lock")
     if reach(name) == EVERY and b:

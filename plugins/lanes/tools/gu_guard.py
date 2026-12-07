@@ -72,6 +72,7 @@ CRITICAL_WINGET = [
     ("git.git", "Git: every save, hand-over and claim goes through it"),
     ("virtualdesktop", "Virtual Desktop: the headset stream every VR test runs through"),
     ("valve.steamvr", "SteamVR: some games' VR runs through it"),
+    ("meta.oculus", "the Quest's own PC program (Meta Quest Link): the headset's drivers; on a VR modding PC an update is ticked on purpose (0.131.0)"),
     ("nvidia", "the graphics driver or its tools: frame rates and the frame-capture tools depend on it"),
 ]
 LOW_RISK = "no known risk"

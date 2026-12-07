@@ -36,8 +36,9 @@ If a file cannot be swapped while the app runs, **close it yourself** (below). N
 **The one exception: closing the app for a build swap is yours** (0.129.2; the maintainer, 2026-11-26: *"from now on
 please close the game yourself when you need it closed, i'll still start it"*). Being asked to quit and type "closed"
 every few minutes was wasted time for them. Close it by its own quit: the quit route in its `KNOWN.md` when there is
-one, else its own window close; wait until its process has gone. Never a force-kill: if it does not go, say so and
-ask them. Say in the reply that you closed it. Everything else stays theirs: starting it, every input, every look.
+one, else its own window close; wait until its process has gone. If it does not go, force-close it (0.131.0; the
+maintainer, 2026-12-05: *"cannot remember a no-force kill rule at all, please remove that rule"*). Say in the reply that
+you closed it, and how. Everything else stays theirs: starting it, every input, every look.
 
 ---
 
@@ -89,7 +90,7 @@ TELL ME: <the one or two things you need back: a number, yes/no, a screenshot, h
   yourself, §1, and say so instead) (0.56.0; since 0.105.0 the reply check hands a reply back when the tick is missing).
 - **After "done":** read the log, say in one or two plain lines what it means, do the code or data
   work that follows without narrating it, then print the next `NEXT` block.
-- **When a build must be swapped:** you close the app yourself (§1, its own quit, never a kill), check its process
+- **When a build must be swapped:** you close the app yourself (§1, its own quit first, a force-close only if it does not go), check its process
   has gone, swap in the same turn, and the next block starts with "start it again". Never assume it was closed.
 - **Each time the app has closed** (by them or by you), shelve the run's logs before the next start writes over them
   (0.88.0): `python "${CLAUDE_PLUGIN_ROOT}/tools/gd.py" shelve <project>`. `docs/PROTOCOL.md` §36.

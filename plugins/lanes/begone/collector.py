@@ -65,7 +65,10 @@ import begone_common as bc  # noqa: E402
 
 LOCAL = os.environ.get("LANES_COLLECTOR_DIR") or os.path.join(bc.LOCAL, "collector")
 LEDGER = os.path.join(LOCAL, "runs.tsv")
-LEDGER_COLS = ["stamp", "pc", "game", "exe", "seconds", "ended", "vr", "samples", "peak_mb", "hung", "shelved", "note"]
+# "logs" (0.131.0, last so older rows still read): how many of the game's logs the run kept, for the live checker's
+# DONE line, which said "0 log(s) kept" on every filed run (the Workshop, 2026-12-05: two mod logs had been shelved)
+LEDGER_COLS = ["stamp", "pc", "game", "exe", "seconds", "ended", "vr", "samples", "peak_mb", "hung", "shelved", "note",
+               "logs"]
 SAMPLE_EVERY_S = 4              # one row of samples.tsv
 DISCOVER_EVERY_S = 15           # how often the (dearer) process read runs
 GAMES_EVERY_S = 600             # how often the project -> folder map is re-read (stores change rarely)
@@ -683,7 +686,8 @@ def ledger(run, note=""):
     append_tsv(LEDGER, [os.path.basename(run["folder"]), run.get("pc", ""), run["game"], run["exe"], run["seconds"],
                         run["ended"], "VR" if run.get("vr") else ("VR dll" if run.get("vr_dll") else "flat"),
                         run["samples"], run["peak_rss_mb"],
-                        run["hung_count"], "yes" if run["shelved"] else "no", note], LEDGER_COLS)
+                        run["hung_count"], "yes" if run["shelved"] else "no", note, len(run.get("logs") or [])],
+               LEDGER_COLS)
 
 
 def shelve_run(folder):

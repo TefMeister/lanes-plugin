@@ -95,8 +95,11 @@ def add(folder, section, text, today=None):
     section = match_section(section)
     body = ensure(folder)
     stamp = (today or datetime.date.today()).isoformat()
-    # 0.130.0: a text that already starts with a date ("2026-12-05: ...") is not dated twice (Prototype, 2026-12-05)
-    text = re.sub(r"^\s*-?\s*\d{4}-\d{2}-\d{2}\s*:\s*", "", text.strip())
+    # 0.130.0: a text that already starts with a date ("2026-12-05: ...") is not dated twice (Prototype, 2026-12-05).
+    # 0.131.0: and it keeps ITS date, not today's (the 0.130.0 test passed only on the day it was written)
+    own = re.match(r"^\s*-?\s*(\d{4}-\d{2}-\d{2})\s*:\s*", text.strip())
+    if own:
+        stamp, text = own.group(1), text.strip()[own.end():]
     entry = f"- {stamp}: {text}"
     if entry in body.split("\n"):
         return body                     # the same line twice (a retry) is not added again

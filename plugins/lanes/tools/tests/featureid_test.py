@@ -188,5 +188,15 @@ row = [l for l in out.splitlines() if "moving parts" in l]
 check(bool(row) and row[0].split("moving parts")[0].find("GX-001") >= 0 and "[ID" not in row[0],
       "gate-scan prints the ID at the front of the row, not inside it (%s)" % (row[0].strip()[:90] if row else out[-200:]))
 
+# 0.131.0: a note line under the OPEN line, before the first row, is not the end of the block (Mad Max and Prototype,
+# 2026-12-05: `show` listed nothing and `close` found no row)
+sys.path.insert(0, os.path.dirname(HERE))
+import featureid as FIDMOD  # noqa: E402
+_at, _rows = FIDMOD.open_block(["OPEN (2026-12-05):", "  <!-- a note from an earlier session -->",
+                                "  Build PC: the game sits in another folder", "  [VR USER] [ID MM-003] wear it",
+                                "  [FLAT] watch it", "", "## more"])
+check(_at == 0 and [r.tag for r in _rows] == ["VR USER", "FLAT"] and _rows[0].ids() == ["MM-003"],
+      "notes before the first row are skipped, and the rows after them are read (%s)" % [r.tag for r in _rows])
+
 print("%d failure(s)" % fails)
 sys.exit(1 if fails else 0)
