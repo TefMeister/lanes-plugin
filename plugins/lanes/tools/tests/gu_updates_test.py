@@ -38,7 +38,20 @@ json.dump([{"name": "pycparser", "version": "2.22", "latest_version": "3.12"},
            {"name": "pyvex", "version": "9.3.3", "latest_version": "10.0.0"},
            {"name": "cle", "version": "9.3.3", "latest_version": "10.0.0"},
            {"name": "archinfo", "version": "9.3.3", "latest_version": "10.0.0"},
-           {"name": "arpy", "version": "1.1", "latest_version": "2.0"}], open(pip, "w"))
+           {"name": "arpy", "version": "1.1", "latest_version": "2.0"},
+           {"name": "bitstring", "version": "4.2", "latest_version": "5.0.0"},
+           {"name": "mpkg", "version": "1.0", "latest_version": "2.0"},
+           {"name": "claripy", "version": "9.3.3", "latest_version": "9.3.7"}], open(pip, "w"))
+# 0.131.1: what pip's own dry run says each offered package moves (the Workshop, 2026-12-07)
+dry = os.path.join(d, "dry.json")
+json.dump({"angr": {"install": [{"name": "angr", "version": "10.0.0", "requires": ["pyvex==10.0.0", "cle==10.0.0"]},
+                                {"name": "pyvex", "version": "10.0.0", "requires": ["bitstring<5", "archinfo==10.0.0"]},
+                                {"name": "cle", "version": "10.0.0", "requires": ["arpy==1.1", "archinfo==10.0.0"]},
+                                {"name": "archinfo", "version": "10.0.0", "requires": []}]},
+           "mpkg": {"install": [{"name": "mpkg", "version": "2.0", "requires": ["psutil>=7"]},
+                                {"name": "psutil", "version": "7.2.2", "requires": []}]},
+           "claripy": {"error": "ERROR: Cannot install claripy==9.3.7 because these package versions have conflicting dependencies."}},
+          open(dry, "w"))
 pins = os.path.join(d, "pins.json")
 json.dump({"psutil": ["x64dbg_automate (requires psutil<7.0.0,>=6.1.1)"], "pyvex": ["angr (requires pyvex==9.3.3)"],
            "cle": ["angr (requires cle==9.3.3)"],
@@ -48,7 +61,7 @@ json.dump({"psutil": ["x64dbg_automate (requires psutil<7.0.0,>=6.1.1)"], "pyvex
 conf = os.path.join(d, "lanes.conf")
 with open(conf, "w") as f:
     f.write("gu_hold = pip:pycparser>=3.12 | breaks angr 9.3.3\n")
-env = dict(os.environ, LANES_GU_FAKE_WINGET=winget, LANES_GU_FAKE_PIP=pip, LANES_GU_FAKE_PINS=pins,
+env = dict(os.environ, LANES_GU_FAKE_WINGET=winget, LANES_GU_FAKE_PIP=pip, LANES_GU_FAKE_PINS=pins, LANES_GU_FAKE_DRYRUN=dry,
            LANES_CONFIG=conf, LANES_STATE_DIR=os.path.join(d, "state"))
 out = subprocess.run([sys.executable, TOOL, "list", "--json"], capture_output=True, text=True, env=env).stdout
 items = {i["item"]: i for i in json.loads(out or "[]")}
@@ -72,12 +85,23 @@ check("0.130.0: an unknown installed version that equals the new one is not offe
       items.get("winget:Ubisoft.Launch:175.3.0:175.3.0", {}).get("verdict") == "UNKNOWN")
 check("0.130.0: a helper pinned only by an offered package comes along with it",
       items.get("pip:pyvex:9.3.3:10.0.0", {}).get("verdict") == "WITH")
-check("0.131.0: a helper kept back by one that comes along comes along too, steps deep (archinfo, arpy)",
-      all(items.get("pip:%s" % k, {}).get("verdict") == "WITH"
-          for k in ("cle:9.3.3:10.0.0", "archinfo:9.3.3:10.0.0", "arpy:1.1:2.0")))
+check("0.131.1: what pip's dry run moves with an offered package comes along with it, steps deep (cle, archinfo)",
+      all(items.get("pip:%s" % k, {}).get("verdict") == "WITH" and "10.0.0" in items["pip:%s" % k]["why"]
+          for k in ("pyvex:9.3.3:10.0.0", "cle:9.3.3:10.0.0", "archinfo:9.3.3:10.0.0")))
+check("0.131.1: a pinned package the dry run does not move stays kept back (arpy: cle 10 keeps it)",
+      items.get("pip:arpy:1.1:2.0", {}).get("verdict") == "PINNED")
+check("0.131.1: an update that would move a package something else pins is kept back, naming both (psutil 7)",
+      items.get("pip:mpkg:1.0:2.0", {}).get("verdict") == "PINNED"
+      and "psutil to 7.2.2" in items["pip:mpkg:1.0:2.0"]["why"] and "x64dbg_automate" in items["pip:mpkg:1.0:2.0"]["why"])
+check("0.131.1: an update pip refuses is kept back with pip's reason",
+      items.get("pip:claripy:9.3.3:9.3.7", {}).get("verdict") == "PINNED"
+      and "pip refuses" in items["pip:claripy:9.3.3:9.3.7"]["why"])
+check("0.131.1: an offered package an offered family cannot go with says so (bitstring 5 and pyvex 10)",
+      items.get("pip:bitstring:4.2:5.0.0", {}).get("verdict") in ("BUILD-CRITICAL", "low")
+      and "not together with angr" in items["pip:bitstring:4.2:5.0.0"]["why"])
 check("0.131.0: the Quest's own PC program is build-critical, like Virtual Desktop",
       items.get("winget:Meta.Oculus:1.103.0:1.115.0", {}).get("verdict") == "BUILD-CRITICAL")
 check("the plain list says what is offered and what is kept back",
-      "Updates to offer (7)" in text and "Held back by gu_hold" in text and "Kept back by a pin" in text)
+      "Updates to offer (8)" in text and "Held back by gu_hold" in text and "Kept back by a pin" in text)
 print("gu_updates_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)
