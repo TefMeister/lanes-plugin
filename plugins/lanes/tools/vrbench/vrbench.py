@@ -18,6 +18,11 @@ from a file this tool writes. Design: docs/specs/2026-10-17-vr-bench-design.md.
                                       another session's game runs on this PC.
     python vrbench.py stop            switch it off again and take it out of the OpenXR layer list (and give
                                       back this session's one-game lock)
+    python vrbench.py pad start|stop|status
+                                      a real Xbox pad plays the pretend controllers like the flat game: left
+                                      stick walks, right stick turns and tilts the simulator's head, triggers,
+                                      bumpers as grips, A/B/X/Y, stick clicks, Start/Back as the menu buttons;
+                                      keyboard and mouse stay free (vb_pad.py). Needs `start <game>` first.
     python vrbench.py profile         note this PC's specs, OpenXR runtimes, headset and tier (light | full)
     python vrbench.py learn <project> [--minutes 60] [--stage vr_head,vr_hands,vr_body] [--tier light|full]
                                       the learning hour: pre-flight, launch, menus, flat movement, the head, the
@@ -176,6 +181,9 @@ def main(argv):
         return profile()
     if argv[:1] == ["stop"]:
         return stop()
+    if argv[:1] == ["pad"]:   # 2026-12-08: a real Xbox pad drives the pretend controllers (vb_pad.py)
+        import vb_pad
+        return {"start": vb_pad.start, "stop": vb_pad.stop, "status": vb_pad.status}.get((argv[1:2] or ["status"])[0], vb_pad.status)()
     print(__doc__)
     return 1
 
