@@ -82,6 +82,9 @@ check "gh: api @file is refused" 'gh_refused "gh api repos/a/b/issues -F body=@l
 check "gh: a release zip holding a home path is refused" 'gh_refused "gh release upload v1 leak.zip"'
 check "gh: cat file | gh is refused" 'gh_refused "cat leak.md | gh issue create -t x -F -"'
 check "gh: a clean file passes" '! gh_refused "gh issue create -t x --body-file clean.md"'
+# 0.135.2 (F-134): a clean file named by its full path in the home folder passes: only its text goes up
+check "gh: a clean file named by a home-folder path passes" '! gh_refused "gh issue create -t x --body-file $T/clean.md"'
+check "gh: ... and a leaking one named that way is still refused" 'gh_refused "gh issue create -t x --body-file $T/leak.md"'
 check "gh: a label is checked too" 'gh_refused "gh label create C:/Users/hiddenx/x"'   # privacy-guard:allow scrub-scan:allow (made-up name)
 
 check "git: push --no-verify is refused" 'gh_refused "git push --no-verify"'

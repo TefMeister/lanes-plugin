@@ -383,6 +383,8 @@ def summary_pages():
     for fp in conf_values("frontpage")[-1:]:
         folder = fp if os.path.isdir(fp) else os.path.dirname(fp)
         out += [p for p in (os.path.join(folder, "README.md"), os.path.join(folder, "INDEX.json")) if os.path.isfile(p)]
+        if os.path.isdir(os.path.join(folder, ".git")) and not os.environ.get("LANES_GU_NO_NET"):
+            git(folder, "fetch", "-q", "origin")       # 0.135.2 (F-109): read at GitHub's newest (gu_texts.page_text)
     return out
 
 

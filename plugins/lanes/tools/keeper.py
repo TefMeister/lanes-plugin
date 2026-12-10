@@ -85,10 +85,6 @@ def role():
     return "both" if mode() == "this_pc" else conf().get("keeper_role", "developer").strip().lower()
 
 
-def keeper_word():
-    return "the Keeper session" if mode() == "this_pc" else "the Keeper PC"
-
-
 def state():
     try:
         with open(STATE_FILE, encoding="utf-8") as f:

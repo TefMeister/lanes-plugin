@@ -14,9 +14,11 @@ pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; fi; }
 
 T="$(mktemp -d)"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 trap 'rm -rf "$T"' EXIT
 git init -q --bare "$T/remote.git"
 git clone -q "$T/remote.git" "$T/a" 2>/dev/null
+git -C "$T/a" checkout -q -b main 2>/dev/null; git -C "$T/a" commit -q --allow-empty -m start; git -C "$T/a" push -q -u origin main 2>/dev/null
 git clone -q "$T/remote.git" "$T/b" 2>/dev/null
 mkdir -p "$T/a/status" "$T/hf"
 printf x > "$T/hf/HandFreeze.exe"; echo v9 > "$T/hf/lanes-release.txt"
@@ -24,8 +26,8 @@ printf 'machine_name = PCA\n' > "$T/a.conf"; printf 'machine_name = PCB\n' > "$T
 
 out="$(LANES_BOARD="$T/a" LANES_CONFIG="$T/a.conf" LANES_HANDFREEZE_DIR="$T/hf" "$PY" "$TOOL" brief)"
 check "the PC with the app writes its note" '[ -f "$T/a/installed/PCA.json" ] && grep -q v9 "$T/a/installed/PCA.json"'
-check "and says the note is not saved yet" 'printf "%s" "$out" | grep -q "saved with the board"'
-(cd "$T/a" && git add installed status 2>/dev/null; git -c user.name=t -c user.email=t@t commit -q -m a && git push -q origin HEAD:main) >/dev/null 2>&1
+check "0.135.2 (F-141): the note saves itself, and nothing is left for the close-out box" '[ -z "$(git -C "$T/a" status --porcelain -- installed)" ] && git -C "$T/remote.git" log main --format=%s -1 2>/dev/null | grep -q "PCA app note"'
+check "and says nothing about saving it" '! printf "%s" "$out" | grep -q "saved"'
 
 out="$(LANES_BOARD="$T/b" LANES_CONFIG="$T/b.conf" LANES_HANDFREEZE_DIR="$T/none" "$PY" "$TOOL" brief)"
 check "the other PC learns it from GitHub's copy" 'printf "%s" "$out" | grep -q "PCA has Hand Freeze (v9"'

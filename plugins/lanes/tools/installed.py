@@ -14,8 +14,8 @@ WHERE: <board>/installed/<PC name>.json, one file per PC, so two PCs can never w
 from machine-name.py (PC1, PC2 or a name the person chose), never the computer's real name. Other PCs' notes are read
 from origin/main, after a quick fetch, because a note written elsewhere arrives only through git.
 
-Like owed.sh, this NEVER commits: it writes one file and the close-out box reports it as unsaved until the session
-saves the board. Exit 0 always for brief/scan (a start-up check must never be why a session opens with an error).
+It saves its own note (0.135.2, F-141): one commit of that one file, then uploaded. Until then it never committed,
+and on a one-PC setup nothing else did, so every session there ended NOT SAVED for it. Exit 0 always for brief/scan (a start-up check must never be why a session opens with an error).
 
 APPS it can find by itself (scan): Hand Freeze, VR Bench, Window View, Hand Poser, Grip Zones, Holster Zones, Gun
 Poser, Animation & Timing. A new app of ours adds one line to APPS.
@@ -135,6 +135,22 @@ def write_mine(b, me, data):
     with open(mine_path(b, me), "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2, sort_keys=True)
         f.write("\n")
+    save_note(b, me)
+
+
+def save_note(b, me):
+    """commit this PC's note alone (no other session's edit is swept in), then level with GitHub and upload; quiet when
+    it fails (the close-out box still names the file then)"""
+    rel = "%s/%s.json" % (FOLDER, me)
+    git(b, "add", "--", rel)
+    r = git(b, "commit", "-q", "-m", "installed: %s app note" % me, "--", rel)
+    if not r or r.returncode != 0:
+        return False
+    if not git(b, "rev-parse", "--abbrev-ref", "@{u}") or git(b, "rev-parse", "--abbrev-ref", "@{u}").returncode != 0:
+        return True
+    git(b, "pull", "-q", "--rebase", "--autostash")
+    p = git(b, "push", "-q")
+    return bool(p and p.returncode == 0)
 
 
 def record(b, me, app, release):
@@ -200,7 +216,8 @@ def brief(b, me):
         for line in lines:
             print("  " + line)
     if scan_note_unsaved(b, me):
-        print(f"This PC's app note ({FOLDER}/{me}.json) changed: it is saved with the board at the end of the session.")
+        print(f"This PC's app note ({FOLDER}/{me}.json) changed and could not be saved by itself: it goes up with the "
+              "board at the end of the session.")
 
 
 def scan_note_unsaved(b, me):
@@ -223,7 +240,7 @@ def main(argv):
             print("record needs an app and a release")
             return 1
         if record(b, me, argv[1], argv[2]):
-            print(f"Noted for the other PCs: {me} has {argv[1]} {argv[2]}. Saved with the board at the session's end.")
+            print(f"Noted for the other PCs: {me} has {argv[1]} {argv[2]} (saved on the board).")
         return 0
     if cmd == "scan":
         scan(b, me)

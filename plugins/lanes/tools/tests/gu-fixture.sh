@@ -213,5 +213,27 @@ check "summary: rows sharing a repo are measured once, by the newest" '! printf 
 check "summary: INDEX.json naming an older release" 'printf "%s" "$out" | grep -q "INDEX.json says latest_release v1.0.0, GitHub.s newest is v1.1.0"'
 check "summary: a stage dated after the work is not behind" '! printf "%s" "$out" | grep -q "INDEX.json.s stage"'
 
+# 0.135.2 (F-103, F-111): a history line names old versions on purpose; (F-109) a page is read at GitHub's newest
+out="$(cd "$HERE/.." && "$PY" -c "
+import gu_texts as g
+print(g.points_at_older('Gun Poser came in this download for one day (v1.1, v1.2), then moved out', (1, 4, 0)))
+print(g.points_at_older('Download the newest: v1.2', (1, 4, 0)))
+")"
+check "a history line naming old versions is no false alarm" '[ "$(printf "%s" "$out" | sed -n 1p)" = False ]'
+check "... while a current line naming an old one still is" '[ "$(printf "%s" "$out" | sed -n 2p)" = True ]'
+git init -q --bare "$T/sp/prof.git"; git clone -q "$T/sp/prof.git" "$T/sp/prof-up" 2>/dev/null
+printf '{"projects": [{"repo": "proj", "stage": "worked on 2026-10-01"}]}' > "$T/sp/prof-up/INDEX.json"
+git -C "$T/sp/prof-up" add -A; git -C "$T/sp/prof-up" -c user.name=t -c user.email=t@t commit -q -m old; git -C "$T/sp/prof-up" push -q origin HEAD 2>/dev/null
+git clone -q "$T/sp/prof.git" "$T/sp/prof-here" 2>/dev/null
+printf '{"projects": [{"repo": "proj", "stage": "worked on 2026-10-20"}]}' > "$T/sp/prof-up/INDEX.json"
+git -C "$T/sp/prof-up" -c user.name=t -c user.email=t@t commit -q -am new; git -C "$T/sp/prof-up" push -q origin HEAD 2>/dev/null
+git -C "$T/sp/prof-here" fetch -q origin
+out="$(cd "$HERE/.." && "$PY" -c "
+import datetime, gu_texts as g
+r = g.summary_pages(['$T/sp/prof-here/INDEX.json'], {'proj': '$T/sp/proj'}, {}, datetime.date(2026, 10, 28), 'me')
+print(r)
+")"
+check "a summary page one step behind GitHub on disk is read at GitHub's newest (no false 'behind')" '! printf "%s" "$out" | grep -q "behind"'
+
 echo "gu-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -54,7 +54,8 @@ HANDS_FULL = 9                                # hand positions tried per hand by
 HANDS_LIGHT = 5
 STAGE_TIMEOUT_S = 600
 LEARN_MINUTES_DEFAULT = 60
-FOOTAGE_WARN_GB_DEFAULT = 20
+# (0.135.2, F-107: FOOTAGE_WARN_GB_DEFAULT removed: VR Bench records nothing itself; the working videos are the
+# BeG0nE rider's, kept in check by begone_video_tidy)
 
 
 # ---- lanes.conf (LANES_CONFIG overrides, as in every lanes tool) ------------------------------------------------

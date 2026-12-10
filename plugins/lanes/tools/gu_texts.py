@@ -52,6 +52,29 @@ CURRENT_RE = re.compile(r"current|latest|newest|download|get it|released", re.I)
 UNRELEASED_RE = re.compile(r"(?<![\"'“`])(?:nothing here is released|no releases yet|not released yet|nothing released)", re.I)
 PRIVATE_RE = re.compile(r"private until|\*\*private[,.]", re.I)
 STATUS_RE = re.compile(r"^#+\s*status\b|\bstatus:", re.I | re.M)
+# 0.135.2 (F-103, F-111): a line that tells the history ("Gun Poser came in this download for one day (v1.1, v1.2)")
+# names old versions on purpose; read as pointing at an old download it was a false alarm every week
+HISTORY_RE = re.compile(r"\b(came in|came with|was|were|used to|until|earlier|formerly|previously|for one day|"
+                        r"replaced by|history|changelog|old(?:er)? versions?)\b", re.I)
+
+
+def points_at_older(line, latest):
+    """a line that offers a version older than the newest release as the current one"""
+    vs = versions(line)
+    return bool(vs and CURRENT_RE.search(line) and not HISTORY_RE.search(line) and latest not in vs
+                and any(v < latest for v in vs))
+
+
+def page_text(page):
+    """0.135.2 (F-109): a summary page read as GitHub shows it when its folder is a clone (origin's branch after the
+    caller's fetch), never a copy on disk one step behind; else the file as it is"""
+    folder = os.path.dirname(os.path.abspath(page))
+    if os.path.isdir(os.path.join(folder, ".git")):
+        ref, text = front_page(folder, os.path.basename(page))
+        if text is not None:
+            return text
+    with open(page, encoding="utf-8") as f:
+        return f.read()
 
 
 def versions(text):
@@ -174,8 +197,7 @@ def check_repo(repo, clone, now, owner=""):
             flags.append(f"{page} says it is private, but the repo is public")
         if latest:
             for n, line in enumerate(text.splitlines(), 1):
-                vs = versions(line)
-                if vs and CURRENT_RE.search(line) and latest not in vs and any(v < latest for v in vs):
+                if points_at_older(line, latest):
                     flags.append(f"{page} line {n} points at an older version than {rel.get('tagName')}")
         if STATUS_RE.search(text):
             stale = status_staleness(clone, ref, page, now)
@@ -268,8 +290,7 @@ def summary_pages(pages, clones, releases, now, owner):
     for page in pages:
         if page.endswith(".json"):
             try:
-                with open(page, encoding="utf-8") as f:
-                    projects = json.load(f).get("projects") or []
+                projects = json.loads(page_text(page)).get("projects") or []
             except (OSError, ValueError):
                 continue
             for p in projects:
@@ -286,8 +307,7 @@ def summary_pages(pages, clones, releases, now, owner):
                                                               f"newest is {rel}"))
             continue
         try:
-            with open(page, encoding="utf-8") as f:
-                lines = f.read().splitlines()
+            lines = page_text(page).splitlines()
         except OSError:
             continue
         for line in lines:

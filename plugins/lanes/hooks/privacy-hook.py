@@ -92,6 +92,27 @@ def named_files(cmd, cwd):
     return seen
 
 
+def without_file_paths(cmd, cwd):
+    """0.135.2 (F-134, Workshop 2026-11-21 and 11-22): `gh issue create --body-file <a file under the home folder>` was
+    refused for the PATH, though only the file's text goes to GitHub (and that text is read on its own below). A word
+    that names an existing file is checked as its bare name: at most the name of an uploaded file goes up."""
+    def one(m):
+        tok = m.group(0)
+        at = "@" if tok.startswith("@") else ""
+        word = tok.lstrip("@")
+        d = re.match(r"^/([a-zA-Z])/(.*)$", word)
+        cand = os.path.expanduser((d.group(1) + ":/" + d.group(2)) if d else word)
+        if not os.path.isabs(cand) and cwd:
+            cand = os.path.join(cwd, cand)
+        try:
+            if len(word) >= 2 and not word.startswith("-") and os.path.isfile(cand):
+                return at + os.path.basename(cand)
+        except (OSError, ValueError):
+            pass
+        return tok
+    return TOKEN.sub(one, cmd)
+
+
 def file_findings(path, pg, ws, display):
     """Reasons one named file may not go up: text line by line; a picture, a program or a zip (members, zips inside
     zips) through the privacy guard's binary check (0.99.1)."""
@@ -135,7 +156,8 @@ def main():
         spec.loader.exec_module(pg)
         ws, display = pg.words(True), pg.conf_value("display_name").lower()
         sent = "\n".join(sends)
-        found = {why for line in sent.splitlines() for why in pg.check_line(line, ws, display)}
+        shown = without_file_paths(sent, data.get("cwd") or os.getcwd())
+        found = {why for line in shown.splitlines() for why in pg.check_line(line, ws, display)}
         if fills_in_home(sent):
             found.add("text filled in when the command runs (a home-folder path or the login can hide in it)")
         for path in named_files(sent + "\n" + pipe_in, data.get("cwd") or os.getcwd()):

@@ -413,6 +413,16 @@ def cmd_after():
     print("After the update:")
     results = run_all()
     broke = [n for n, r in results.items() if not r["ok"] and state["baseline"].get(n, {}).get("ok")]
+    # 0.135.2 (F-106, 2026-11-11): the Game Bridge build failed once right after the Blender update and passed on the
+    # very next run with nothing changed, so a safe update was called BROKEN. A check that broke is run once more.
+    by_name = {c["name"]: c for c in checks()}
+    for n in list(broke):
+        again = run_check(by_name[n]) if n in by_name else {"ok": False}
+        if again["ok"]:
+            broke.remove(n)
+            results[n] = again
+            print(f"   {n}: failed once, then built on a second run with nothing changed: a check that fails now and"
+                  " then, not the update")
     fixed = [n for n, r in results.items() if r["ok"] and not state["baseline"].get(n, {}).get("ok", True)]
     state["after"] = {"when": now(), "results": results}
     save_state(state)
@@ -456,11 +466,37 @@ def cmd_putback(item):
     print(f"Putting {item} back to {version} ...")
     r = hidden.run(argv, capture_output=True, text=True, timeout=CHECK_TIMEOUT_S, encoding="utf-8",
                        errors="replace")
-    have = current_version(item)
-    ok = have == version
-    print(f"   now {have or '?'}: " + ("put back" if ok else "NOT put back; the installer said: "
-                                      + (r.stdout + r.stderr).strip()[-600:]))
+    have = installed_versions(item)
+    ok, line = put_back_said(version, have)
+    print(line + ("" if ok else "; the installer said: " + (r.stdout + r.stderr).strip()[-600:]))
     return 0 if ok else 1
+
+
+def installed_versions(item):
+    """every version Windows lists for a program (Blender keeps one folder per version, side by side), else the one"""
+    kind, name, _, _ = parse_item(item)
+    if kind != "winget" or fake_versions() is not None:
+        v = current_version(item)
+        return v if isinstance(v, list) else ([v] if v else [])
+    r = hidden.run(["winget", "list", "--id", name, "--exact", "--disable-interactivity", "--accept-source-agreements"],
+                   capture_output=True, text=True, timeout=VERSION_TIMEOUT_S, encoding="utf-8", errors="replace")
+    out = []
+    for line in r.stdout.splitlines():
+        words = line.split()
+        if name in words and words.index(name) + 1 < len(words):
+            out.append(words[words.index(name) + 1])
+    return out
+
+
+def put_back_said(version, have):
+    """0.135.2 (F-105, Blender 5.2.3 -> 5.3.0): the old version was installed beside the new one, the check read only
+    the first line winget listed and said "NOT put back". Put back = the old version is among those installed."""
+    if version in have:
+        others = [v for v in have if v != version]
+        return True, ("   now %s: put back" % version + (" (the newer %s stays installed beside it; remove it in "
+                                                           "Windows Settings > Apps if it is in the way)" % ", ".join(others)
+                                                           if others else ""))
+    return False, "   now %s: NOT put back" % (", ".join(have) or "?")
 
 
 def main(argv):

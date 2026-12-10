@@ -55,6 +55,16 @@ out=$("$PY" "$TOOL" after 2>&1); rc=$?
 check "after with nothing broken says SAFE (exit 0)" '[ $rc -eq 0 ] && echo "$out" | grep -q "^SAFE"'
 check "a check failing before AND after is not blamed on the update" '! echo "$out" | grep -q "BROKEN"'
 
+# 0.135.2 (F-106): a check that fails once and builds on the second run is not blamed on the update
+printf '#!/bin/bash\nif [ -f flaky.txt ]; then rm flaky.txt; echo "error: a one-off"; exit 1; fi\n[ ! -f broken.txt ] && echo built || { echo "error: the compiler moved"; exit 1; }\n' > "$T/proj/build.sh"
+touch "$T/proj/flaky.txt"
+out=$("$PY" "$TOOL" after 2>&1); rc=$?
+check "a check that fails once then builds: SAFE, and said" '[ $rc -eq 0 ] && echo "$out" | grep -q "failed once, then built on a second run" && echo "$out" | grep -q "^SAFE"'
+# 0.135.2 (F-105): the old version installed beside the newer one counts as put back
+out=$(cd "$HERE/.." && "$PY" -c "import gu_guard as g; print(g.put_back_said('5.2.3', ['5.3.0', '5.2.3']))" 2>&1)
+check "put back beside the newer one is put back, and says the newer stays" 'echo "$out" | grep -q "True" && echo "$out" | grep -q "stays installed beside it"'
+out=$(cd "$HERE/.." && "$PY" -c "import gu_guard as g; print(g.put_back_said('5.2.3', ['5.3.0']))" 2>&1)
+check "only the newer one listed: NOT put back" 'echo "$out" | grep -q "False" && echo "$out" | grep -q "NOT put back"'
 touch "$T/proj/broken.txt"
 out=$("$PY" "$TOOL" after 2>&1); rc=$?
 check "after a breaking update: exit 1, names the check" '[ $rc -eq 1 ] && echo "$out" | grep -q "BROKEN BY THE UPDATE: proj"'
