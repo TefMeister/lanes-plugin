@@ -12,6 +12,7 @@ Only when the extra `clash_guard` is on. Never fails closed on its own errors: b
 """
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +38,9 @@ def project_of(job, args):
     for i, a in enumerate(args):
         if a.lower() == "part" and [w.lower() for w in args[i + 1:i + 2]] == ["of"]:
             break   # 0.114.0: "/gr part of /fullscan" held research on a project called "part"
+        if not re.fullmatch(r"[A-Za-z0-9][\w.-]*", a):
+            break   # 0.135.2 (F-057): "/gr (part of /fullscan ...)" held research on a project called "(part": a word
+                    # that is no project name (a bracket, a slash, a quote) starts the free text
         if a != "force" and not a.startswith(("-", "skip:")):
             return a
     return "all"

@@ -377,9 +377,29 @@ def git_commit(repo_path, msg):
         print(f"  {'handed over' if r.returncode == 0 else 'HAND-OVER FAILED'} {repo_path.name}"
               + (f" ({said[-1]})" if said and r.returncode else ""))
         return
-    ok = hidden.run(g + ["pull", "-q", "--rebase"]).returncode == 0 and \
-        hidden.run(g + ["push", "-q"]).returncode == 0
-    print(f"  {'pushed' if ok else 'PUSH FAILED'} {repo_path.name}")
+    pulled = hidden.run(g + ["pull", "-q", "--rebase"]).returncode == 0
+    if not pulled and ((repo_path / ".git" / "rebase-merge").exists() or (repo_path / ".git" / "rebase-apply").exists()):
+        hidden.run(g + ["rebase", "--abort"])       # 0.135.2 (F-071): never leave the copy half way through a rebase
+    ok = pulled and hidden.run(g + ["push", "-q"]).returncode == 0
+    print(f"  {'pushed' if ok else 'PUSH FAILED'} {repo_path.name}"
+          + ("" if ok else " (the copy is left as it was before the download; its new step waits for the next save)"))
+
+
+def pull_project(repo_path):
+    """0.135.2 (F-071, 2026-11-13): sync wrote fresh ideas into a copy six steps behind GitHub, where another PC had
+    already filed them; the push's rebase then clashed. The project copy is brought level first (quietly; a copy that
+    cannot be brought level is read as it is)."""
+    g = ["git", "-C", str(repo_path)]
+    if os.environ.get("LANES_IDEAS_NO_PULL") or not (repo_path / ".git").exists():
+        return
+    try:
+        if hidden.run(g + ["rev-parse", "--abbrev-ref", "@{u}"], capture_output=True, text=True).returncode != 0:
+            return
+        if hidden.run(g + ["pull", "-q", "--rebase", "--autostash"], capture_output=True, text=True,
+                      timeout=PULL_TIMEOUT_S).returncode != 0:
+            hidden.run(g + ["rebase", "--abort"], capture_output=True, text=True)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def pull_ideas(ideas):
@@ -392,6 +412,9 @@ def pull_ideas(ideas):
     try:
         if hidden.run(["git", "-C", str(ideas), "rev-parse", "--abbrev-ref", "@{u}"],
                           capture_output=True, text=True).returncode != 0:
+            if hidden.run(["git", "-C", str(ideas), "remote"], capture_output=True, text=True).stdout.strip():
+                print("ideas.py: the ideas copy follows no branch on GitHub, so it is read as it is on this PC "
+                      "(F-098: an idea filed elsewhere may be missing)")
             return
         r = hidden.run(["git", "-C", str(ideas), "pull", "--ff-only", "--quiet"],
                            capture_output=True, text=True, timeout=PULL_TIMEOUT_S)
@@ -407,7 +430,7 @@ def cmd_sync(a, ctx):
     ideas, root = ctx["ideas"], ctx["root"]
     pull_ideas(ideas)
     pdir, url = pages_dir(ideas), web_url(ideas)
-    wanted, changed, everyone = set(a.repos), {}, None
+    wanted, changed, everyone, levelled = set(a.repos), {}, None, set()
     for page_no, (page, targets) in enumerate(read_map(ideas).items()):
         pf = pdir / f"{page}.md"
         if not targets or not pf.is_file():
@@ -423,6 +446,9 @@ def cmd_sync(a, ctx):
             for repo in targets:
                 if (wanted and repo not in wanted) or not (root / repo).is_dir():
                     continue
+                if a.commit and repo not in levelled:
+                    pull_project(root / repo)
+                    levelled.add(repo)
                 d = root / repo / IDEAS_DIR
                 if stem in known_ids(d):
                     continue

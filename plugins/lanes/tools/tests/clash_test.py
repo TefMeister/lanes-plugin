@@ -305,6 +305,11 @@ def main():
     grs = [x for x in C.local_locks() if x["job"] == "gr"]
     check(r.returncode == 0 and r2.returncode == 0 and [x["project"] for x in grs] == ["all"],
           "\"/gr part of /fullscan\" is not research on a project called \"part\" (%s)" % [x["project"] for x in grs])
+    r3 = hook_run({"hook_event_name": "PreToolUse", "tool_name": "Skill",
+                   "tool_input": {"skill": "gr", "args": "(part of /fullscan 2026-11-21)"}, "session_id": "FS"})
+    grs = [x for x in C.local_locks() if x["job"] == "gr"]
+    check(r3.returncode == 0 and "(part" not in [x["project"] for x in grs],
+          "\"/gr (part of /fullscan ...)\" holds no project called \"(part\" (%s)" % [x["project"] for x in grs])
     ok, line = C.release(c2, "fullscan")
     check(ok and not [x for x in C.local_locks() if x["job"] == "gr"]
           and not any(x["job"] == "gr" for x in C.remote_locks(c2["board"])),

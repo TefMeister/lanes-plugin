@@ -59,6 +59,9 @@ WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 # A Bash command mentioning the path is only refused if it also looks like a WRITE.
 # Deliberately does not include a bare "-i": `grep -i pattern status/x.md` is a read.
 BASH_WRITES = re.compile(r">>?|\btee\b|\bsed\s+-i|\bperl\s+-i|\bmv\b|\bcp\b|<<")
+# 0.135.2 (F-058): a plain read with its errors thrown away (`sed -n 5,9p status/x.md 2>/dev/null`) is no write: a
+# redirection to nowhere or onto another output (2>&1) is taken out before the write test
+NO_WRITE_REDIRECT = re.compile(r"\d*>>?\s*(?:/dev/null|\$null|nul\b|&\d)", re.I)
 
 
 def read_conf(key):
@@ -125,7 +128,7 @@ def targets(tool, tool_input):
                     or tool_input.get("notebook_path") or "")]
     if tool == "Bash":
         cmd = str(tool_input.get("command", ""))
-        return [cmd] if BASH_WRITES.search(cmd) else []
+        return [cmd] if BASH_WRITES.search(NO_WRITE_REDIRECT.sub(" ", cmd)) else []
     return []
 
 

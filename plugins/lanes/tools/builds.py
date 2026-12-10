@@ -602,9 +602,23 @@ def snapshot(root, project, conf, title, note, result, source, feature="", drop_
             ours = dict(ours, **carried)
     name = build_name(root, project, conf, num, title, feature, ours)
     dest = os.path.join(root, project, name)
+    # 0.135.2 (F-033, Village b157 2026-11-23: "stopped at 585 of 649 files" right after "shortened to fit"): every
+    # real path is measured before anything is copied (a file and its stub; a folder may be 12 characters shorter)
+    if os.name == "nt":
+        longest = []
+        for rel in ours:
+            full = os.path.abspath(os.path.join(dest, rel))
+            over = max(len(full) + len(RELEASE_STUB) - WIN_PATH_MAX, len(os.path.dirname(full)) - (WIN_PATH_MAX - 12))
+            if over > 0:
+                longest.append((over, rel))
+        if longest:
+            over, rel = max(longest)
+            sys.exit(f"builds.py: {len(longest)} file(s) would pass Windows' path limit in {name!r}, the worst by {over} "
+                     f"character(s): {rel}. Nothing was copied. Use a shorter title or --feature.")
     os.makedirs(dest)
     now = {}
     fail_after = int(os.environ.pop("LANES_BUILDS_TEST_FAIL_AFTER", "0") or 0)   # tests only: a copy cut off
+    rel = ""
     try:
         for rel, full in ours.items():
             if fail_after and len(now) >= fail_after:
@@ -615,7 +629,8 @@ def snapshot(root, project, conf, title, note, result, source, feature="", drop_
             now[rel] = sha(target)
     except OSError as e:                     # 2026-11-14: a copy cut off half way stayed and was pushed later
         shutil.rmtree(dest, ignore_errors=True)
-        sys.exit(f"builds.py: the copy of {name} stopped at {len(now)} of {len(ours)} files ({e}). "
+        sys.exit(f"builds.py: the copy of {name} stopped at {len(now)} of {len(ours)} files ({e}), at {rel} "
+                 f"({len(os.path.abspath(os.path.join(dest, rel)))} characters with the build folder). "
                  "Nothing was kept or sent up; fix the cause and run snap again.")
     with open(os.path.join(dest, "MANIFEST.sha256"), "w", encoding="utf-8", newline="\n") as f:
         f.writelines(f"{now[p]}  {p}\n" for p in sorted(now))
@@ -881,6 +896,33 @@ def cmd_check(_a):
         print("\n".join(msgs))
 
 
+def is_ours(top, conf):
+    """a top-level name in the app folder that is one of ours (or inside one of ours)"""
+    norm = lambda x: x.replace("\\", "/").strip("/").lower()
+    return any(norm(top) == norm(item).split("/")[0] for item in conf["ours"])
+
+
+def locked_files(app, conf):
+    """the files of ours in the app folder that cannot be opened for writing right now"""
+    pretend = [x for x in os.environ.get("LANES_BUILDS_TEST_LOCKED", "").split(",") if x]   # tests only
+    held = []
+    for item in conf["ours"]:
+        top = os.path.join(app, item)
+        files = [top] if os.path.isfile(top) else [os.path.join(dp, f) for dp, _, fs in os.walk(top) for f in fs]
+        for full in files:
+            rel = os.path.relpath(full, app).replace("\\", "/")
+            try:
+                if rel in pretend:
+                    raise PermissionError(rel)
+                with open(full, "r+b"):
+                    pass
+            except PermissionError:
+                held.append(rel)
+            except OSError:
+                pass
+    return held
+
+
 def cmd_restore(a):
     root = builds_root()
     conf = read_project(root, a.project)
@@ -919,6 +961,18 @@ def cmd_restore(a):
         return
     if missing and not a.force_missing:
         sys.exit("  stopped: files missing. Copy them into the build folder, or add --force-missing to restore without them.")
+    # 0.135.2 (F-030, Mad Max 2026-11-24): the shared PROJECT.conf named the old PC's game folder; restore made that
+    # folder and filled it while the game lives elsewhere. A folder that holds nothing but our files is no game folder.
+    app = conf["app"]
+    if not os.path.isdir(app) or not any(not is_ours(name, conf) for name in os.listdir(app)):
+        sys.exit(f"  stopped: {app} holds no game here (missing, or nothing in it but our files). Nothing was changed. "
+                 f"Set `builds_app.{a.project} = <the game's folder on this PC>` in lanes.conf.")
+    # 0.135.2 (F-018, RE8 2026-11-25): a file still held (the closed game kept by a debugger) stopped the restore half
+    # way with a Python error; now every file of ours is tried first and nothing is touched while one is held
+    held = locked_files(app, conf)
+    if held:
+        sys.exit(f"  stopped before changing anything: {len(held)} file(s) are in use ({', '.join(held[:3])}). Close "
+                 "the game, its crash reporter and anything attached to it (a debugger), then run restore again.")
     if unsaved:
         note = "Automatic: the app folder matched no saved build, so it was kept before a restore."
         saved, when = snapshot(root, a.project, conf, f"before restoring b{a.number:03d}", note, "", None)

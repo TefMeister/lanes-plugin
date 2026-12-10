@@ -416,6 +416,28 @@ check(K.autoclose("s1", "done", pid=77) == "", "keeper_autoclose = off: it stays
 K.conf = lambda: {"keeper": "on", "keeper_mode": "other_pc", "keeper_role": "keeper"}
 check(K.autoclose("s1", "done", pid=77) == "", "two PCs: the Keeper window is the link and stays open")
 
+# 0.135.2 (F-066): a git step cut off by its time limit is one plain line, never a traceback
+import subprocess as _sp  # noqa: E402
+_real_run = K.hidden.run
+
+
+def _slow(*a, **k):
+    raise _sp.TimeoutExpired(a[0] if a else "git", k.get("timeout", 1))
+
+
+K.hidden.run = _slow
+import io as _io, contextlib as _cl  # noqa: E401,E402
+_buf = _io.StringIO()
+try:
+    with _cl.redirect_stdout(_buf):
+        _r = K.git(["pull", "-q", "--rebase"])
+    check(_r.returncode == 124 and "carrying on" in _buf.getvalue(),
+          "a git step cut off by its time limit says so in one line and the round goes on")
+except _sp.TimeoutExpired:
+    check(False, "a git step cut off by its time limit says so in one line and the round goes on")
+finally:
+    K.hidden.run = _real_run
+
 print()
 print("keeper_test.py: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

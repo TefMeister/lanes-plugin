@@ -191,5 +191,20 @@ p = subprocess.run([sys.executable, os.path.join(HOOKS, "prompt-guards.py")], ca
                    input=json.dumps({"session_id": "n2", "prompt": handon.first_message(second)}), env=os.environ)
 check("the prompt guards leave the started mark", os.path.isfile(second[:-3] + ".started") and p.returncode == 0)
 
+# 0.135.2 (F-035): the pointer written with ~ for the home folder still marks the window as started
+_home = os.environ.get("USERPROFILE"), os.environ.get("HOME")
+os.environ["USERPROFILE"] = os.environ["HOME"] = os.path.dirname(handon.HANDON_DIR)
+third = os.path.join(handon.HANDON_DIR, "20261116-190000-tilde.md")
+with open(third, "w", encoding="utf-8") as fh:
+    fh.write(open(good, encoding="utf-8").read())
+tilde_msg = handon.first_message(third).replace(os.path.dirname(handon.HANDON_DIR), "~")
+check("a hand-on pointer written with ~ is the same file", "~" in tilde_msg and handon.mark_started(tilde_msg, "n3")
+      and os.path.isfile(third[:-3] + ".started"))
+for k, v in zip(("USERPROFILE", "HOME"), _home):
+    if v is None:
+        os.environ.pop(k, None)
+    else:
+        os.environ[k] = v
+
 print("%d of %d handon checks pass" % (COUNT[0] - len(FAILS), COUNT[0]))
 sys.exit(1 if FAILS else 0)

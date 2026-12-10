@@ -118,8 +118,16 @@ def home():
 
 
 def git(args):
-    return hidden.run(["git", "-C", board()] + args, capture_output=True, text=True, encoding="utf-8",
+    """0.135.2 (F-066): a git step cut off by its time limit (drive D: 100% busy, a fetch of 2 s took 1 min 44 s) said so
+    in a Python traceback and ended the round; now one plain line, and the round carries on with what this PC has"""
+    import subprocess
+    try:
+        return hidden.run(["git", "-C", board()] + args, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=GIT_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        print("keeper: `git %s` took over %d s (the disk or the network is slow right now); carrying on with what this "
+              "PC has, and the next round tries again" % (args[0] if args else "", GIT_TIMEOUT_S))
+        return subprocess.CompletedProcess(args, 124, "", "timed out")
 
 
 def refresh():

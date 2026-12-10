@@ -134,5 +134,24 @@ has "handed over proj-k" "$out" "the new step is handed over"
 ls "$T/transfer/parcels/outbox/"proj-k__*.json >/dev/null 2>&1 && ok "a parcel for the Keeper waits in the transfer folder" \
   || fail "a parcel for the Keeper waits in the transfer folder (got: $out)"
 
+echo "sync --commit brings the project copy level first (0.135.2, F-071: an add/add clash left a copy mid-rebase)"
+g init -q --bare "$T/proj-m-remote.git"; g -C "$T/proj-m-remote.git" symbolic-ref HEAD refs/heads/main
+mkdir -p "$R/proj-m"; g -C "$R/proj-m" init -q; printf '# m\n' > "$R/proj-m/README.md"
+g -C "$R/proj-m" add -A; g -C "$R/proj-m" commit -q -m first; g -C "$R/proj-m" branch -M main
+g -C "$R/proj-m" remote add origin "$T/proj-m-remote.git"; g -C "$R/proj-m" push -q -u origin main
+printf '# proj-m\n\nOPEN (2026-01-01): none\n' > "$B/status/proj-m.md"
+printf 'm\tproj-m\n' >> "$I/repos.tsv"
+printf '# m\n\n### Something for m\n`[raw]` `[not judged]`\nA new idea.\n' > "$I/pages/m.md"
+g clone -q "$T/proj-m-remote.git" "$T/proj-m-other"                # the other PC files it first, a day earlier
+mkdir -p "$T/proj-m-other/ideas/fresh"
+printf '# Something for m\n\nOrder: 0\nFrom: the ideas repo, copied 2026-01-01\n\nA new idea.\n' > "$T/proj-m-other/ideas/fresh/m--something-for-m.md"
+g -C "$T/proj-m-other" add -A; g -C "$T/proj-m-other" commit -q -m "ideas from the other PC"; g -C "$T/proj-m-other" push -q
+printf 'display_name = Tester\n' > "$T/lanes-plain.conf"
+out=$(LANES_CONFIG="$T/lanes-plain.conf" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid \
+      GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid "$PY" "$TOOL" sync proj-m --commit 2>&1)
+hasnt "PUSH FAILED" "$out" "no clash: the copy was brought level before sync decided what is new"
+[ ! -d "$R/proj-m/.git/rebase-merge" ] && [ ! -d "$R/proj-m/.git/rebase-apply" ] && ok "and the copy is not left mid-rebase" \
+  || fail "and the copy is not left mid-rebase"
+
 echo
 [ "$FAILED" = 0 ] && echo "ideas-fixture: $N checks, 0 failed" || { echo "ideas-fixture: FAILED"; exit 1; }

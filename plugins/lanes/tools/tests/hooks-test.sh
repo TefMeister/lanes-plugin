@@ -187,6 +187,14 @@ case "$OUT" in *inbox*) ok "and names the way to hand the finding back" ;;
 [ -f "$RLOG" ] && ok "and the refusal was recorded for run-log.sh --reader" \
               || fail "a refusal must be logged (no $RLOG)"
 
+# 0.135.2 (F-058): a read with its errors thrown away is no write; a real redirection into the file still is
+run_hook reader-guard.py '{"hook_event_name":"PreToolUse","session_id":"s1","agent_id":"a9","tool_name":"Bash","tool_input":{"command":"sed -n 5,9p /nowhere/fixture-board/status/alpha.md 2>/dev/null | head -3 2>&1"}}'
+[ "$RC" = "0" ] && ok "a plain read of the status file with 2>/dev/null passes" \
+                || fail "a read-only sed -n must not be refused (rc=$RC)"
+run_hook reader-guard.py '{"hook_event_name":"PreToolUse","session_id":"s1","agent_id":"a9","tool_name":"Bash","tool_input":{"command":"echo x 2>/dev/null >> /nowhere/fixture-board/status/alpha.md"}}'
+[ "$RC" = "2" ] && ok "... while an append into it is still refused" \
+                || fail "a write next to a thrown-away redirection must still be refused (rc=$RC)"
+
 # Same session id in both payloads above: the discriminator is agent_id, NOT the session.
 run_hook reader-guard.py '{"hook_event_name":"PreToolUse","session_id":"s1","agent_id":"","tool_name":"Write","tool_input":{"file_path":"/nowhere/fixture-board/status/alpha.md"}}'
 [ "$RC" = "0" ] && ok "an EMPTY agent_id counts as the session itself" \

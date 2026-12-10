@@ -292,8 +292,18 @@ def new(text):
     return 0
 
 
+def plain_path(path):
+    """0.135.2 (F-035): the first message may reach the new window with the home folder written as ~ or a Git Bash
+    drive path (/c/Users/...); both name the same file"""
+    path = os.path.expanduser(path or "")
+    m = re.match(r"^/([a-zA-Z])/(.*)$", path)
+    if m and os.name == "nt":
+        path = "%s:/%s" % (m.group(1).upper(), m.group(2))
+    return path
+
+
 def inside_handon_dir(path):
-    real, base = os.path.realpath(path), os.path.realpath(HANDON_DIR)
+    real, base = os.path.realpath(plain_path(path)), os.path.realpath(HANDON_DIR)
     return os.path.dirname(real) == base and re.fullmatch(ID_RE + r"\.md", os.path.basename(real)) is not None
 
 
@@ -306,7 +316,7 @@ def first_allowed(text):
     """the doorman passes a first message on only when it is a hand-on pointer to a file Lanes wrote"""
     m = FIRST_RE.fullmatch(text or "")
     return bool(m) and '"' not in text and ";" not in text and inside_handon_dir(m.group(2)) \
-        and os.path.isfile(m.group(2)) and os.path.basename(m.group(2))[:-3] == m.group(1)
+        and os.path.isfile(plain_path(m.group(2))) and os.path.basename(m.group(2))[:-3] == m.group(1)
 
 
 # 0.123.0 (2026-11-23, Tefa: "we have to make this automatic", then "yes"): a window started by a hand-on could not edit the game

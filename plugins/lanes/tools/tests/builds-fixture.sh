@@ -80,6 +80,14 @@ has "kept on the other PC only" "$out" "restore names the local-only file that i
 out=$(pc pc2 restore proj 1 --yes); has "stopped: files missing" "$out" "restore refuses while a file is missing"
 echo v9 > "$APP/mod.dll"
 has "saved as a build first" "$(pc pc1 restore proj 1)" "dry run warns when the app folder is unsaved"
+out=$(LANES_BUILDS_TEST_LOCKED=mod.dll pc pc1 restore proj 1 --yes)
+has "stopped before changing anything" "$out" "a file still in use: restore stops before touching anything (F-018)"
+has "mod.dll" "$out" "and names the file"
+hasnt "Traceback" "$out" "and no Python error"
+mkdir -p "$T/noapp"; printf 'builds_app.proj = %s\n' "$T/noapp/Game" > "$T/lanes-noapp.conf"
+out=$(LANES_CONFIG="$T/lanes-noapp.conf" pc pc1 restore proj 1 --yes)
+has "holds no game here" "$out" "a game folder that is not on this PC: restore refuses (F-030)"
+[ ! -d "$T/noapp/Game" ] && ok "and makes no folder" || fail "and makes no folder"
 out=$(pc pc1 restore proj 1 --yes)
 has "done: the app folder holds v1.0.0-b001" "$out" "restore puts b001 back"
 [ "$(cat "$APP/mod.dll")" = "v1" ] && ok "the restored file is b001's" || fail "the restored file is b001's"
@@ -228,6 +236,18 @@ has "shortened to fit" "$out" "a title too long for the path limit is shortened"
 has "github: pushed" "$out" "and the build is saved and pushed"
 newest=$(ls "$T/pc2/proj" | grep '^v1.0.0-b' | sort | tail -1)
 [ -f "$T/pc2/proj/$newest/MANIFEST.sha256" ] && ok "the shortened build is complete" || fail "the shortened build is complete"
+# 0.135.2 (F-033, Village b157 2026-11-23): "stopped at 585 of 649 files" after "shortened to fit": a folder may be
+# only 247 characters long on Windows (12 fewer than a file), so a deep folder with a short file name ran out first
+LS3="$T/l3"; mkdir -p "$LS3/mods"; echo v-l3 > "$LS3/mod.dll"
+"$PY" - "$LS3" <<'EOF2'
+import os, sys
+base = sys.argv[1]; d = "mods/" + "d" * (175 - len(os.path.abspath(base)) - 6)
+os.makedirs(os.path.join(base, d), exist_ok=True); open(os.path.join(base, d, "f.txt"), "w").write("x")
+EOF2
+out=$(pc pc2 snap proj "$LONGT" --note "deep folder" --source "$LS3")
+has "github: pushed" "$out" "a deep folder with a short file name: the title is shortened enough for the folder too"
+newest=$(ls "$T/pc2/proj" | grep '^v1.0.0-b' | sort | tail -1)
+[ -f "$T/pc2/proj/$newest/MANIFEST.sha256" ] && ok "and that build is complete" || fail "and that build is complete"
 LS2="$T/l2"; mkdir -p "$LS2/mods"; echo v-l2 > "$LS2/mod.dll"; mkpath "$LS2" 250
 before=$(ls "$T/pc2/proj" | wc -l)
 out=$(pc pc2 snap proj "too deep" --note "no room" --source "$LS2")

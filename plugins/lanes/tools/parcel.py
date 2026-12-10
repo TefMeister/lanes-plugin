@@ -116,6 +116,60 @@ def root():
     return expand(r)
 
 
+def lane_roots():
+    """0.135.2 (F-065, F-083): the side roots beside the clone root (`lane_roots` in lanes.conf, else <root>-pd, -gr ...
+    as they exist): a /pd session saves its steps in its own root, and those were never handed over or counted"""
+    listed = [expand(x.strip()) for x in conf().get("lane_roots", "").split(",") if x.strip()]
+    if listed:
+        return [r for r in listed if os.path.isdir(r)]
+    base = root().rstrip("/\\")
+    parent, stem = os.path.dirname(base), os.path.basename(base)
+    try:
+        return sorted(os.path.join(parent, n) for n in os.listdir(parent)
+                      if n.startswith(stem + "-") and os.path.isdir(os.path.join(parent, n)))
+    except OSError:
+        return []
+
+
+def _ref(gitdir, name):
+    try:
+        with open(os.path.join(gitdir, *name.split("/")), encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(gitdir, "packed-refs"), encoding="utf-8") as fh:
+            for line in fh:
+                if line.rstrip().endswith(" " + name):
+                    return line.split()[0]
+    except OSError:
+        pass
+    return ""
+
+
+def maybe_ahead(repo):
+    """a quick look with no git call: the branch's tip differs from its GitHub copy's (then git is asked)"""
+    gitdir = os.path.join(repo, ".git")
+    head = _ref(gitdir, "HEAD")
+    if not head.startswith("ref: refs/heads/"):
+        return False
+    branch = head[len("ref: refs/heads/"):]
+    local, remote = _ref(gitdir, "refs/heads/" + branch), _ref(gitdir, "refs/remotes/origin/" + branch)
+    return bool(local and remote and local != remote)
+
+
+def side_copies(name):
+    """this project's copies in the side roots that hold saved steps GitHub does not have yet"""
+    out = []
+    for lr in lane_roots():
+        repo = os.path.join(lr, name)
+        if os.path.isdir(os.path.join(repo, ".git")) and maybe_ahead(repo):
+            ok, count = git(["rev-list", "--count", "@{u}..HEAD"], repo)
+            if ok and count.isdigit() and int(count):
+                out.append(repo)
+    return out
+
+
 def git(args, repo):
     p = hidden.run(["git", "-C", repo] + args, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=GIT_TIMEOUT_S,
@@ -156,8 +210,8 @@ def labels(folder):
 
 
 # ----- the Developer PC -----
-def send_one(repo_name, f, quiet_when_nothing=False, note=""):
-    repo = os.path.join(root(), repo_name)
+def send_one(repo_name, f, quiet_when_nothing=False, note="", repo=None):
+    repo = repo or os.path.join(root(), repo_name)
     if not os.path.isdir(os.path.join(repo, ".git")):
         print("parcel: %s is not a project in the clone root" % repo_name)
         return 1
@@ -174,6 +228,9 @@ def send_one(repo_name, f, quiet_when_nothing=False, note=""):
         return send_new(repo_name, repo, branch, remote, f, note)
     _, count = git(["rev-list", "--count", upstream + "..HEAD"], repo)
     if not count.isdigit() or int(count) == 0:
+        side = side_copies(repo_name) if repo == os.path.join(root(), repo_name) else []
+        if side:                                                   # 0.135.2: the step was saved in a side root
+            return max(send_one(repo_name, f, quiet_when_nothing, note, repo=r) for r in side)
         if not quiet_when_nothing:
             print("parcel: %s has no saved step that is not on GitHub already" % repo_name)
         return 0
@@ -194,7 +251,7 @@ def send_one(repo_name, f, quiet_when_nothing=False, note=""):
     c = conf()
     label = {"id": pid, "repo": repo_name, "branch": branch, "tip": tip, "base": base, "steps": int(count),
              "subjects": subjects.splitlines()[:50], "from": c.get("machine_name", ""), "note": note,
-             "sent": time.strftime("%Y-%m-%d %H:%M:%S")}
+             "sent": time.strftime("%Y-%m-%d %H:%M:%S"), "path": repo}
     extra = "; %d change(s) not saved in a step yet stay behind" % len(loose.splitlines()) if loose else ""
     if this_pc():
         label["direct"] = True
@@ -299,7 +356,7 @@ def push_direct(pid):
     d = read_json(label_path)
     if not d:
         return 1
-    repo = os.path.join(root(), d["repo"])
+    repo = d.get("path") or os.path.join(root(), d["repo"])        # 0.135.2: the copy the step was saved in
     ok, out = git(["push", "origin", "%s:refs/heads/%s" % (d["tip"], d["branch"])], repo)
     if ok and d.get("new"):
         git(["fetch", "-q", "origin"], repo)
@@ -411,6 +468,16 @@ def light():
         _, changed = git(["status", "--porcelain", "--untracked-files=no"], repo)
         if changed:
             loose.append(name)
+    for lr in lane_roots():                                        # 0.135.2 (F-083): a side root's saved steps
+        for name in sorted(os.listdir(lr)):
+            repo = os.path.join(lr, name)
+            if name in skip or not os.path.isdir(os.path.join(repo, ".git")) or not maybe_ahead(repo):
+                continue
+            ok, count = git(["rev-list", "--count", "@{u}..HEAD"], repo)
+            if ok and count.isdigit() and int(count):
+                _, tip = git(["rev-parse", "HEAD"], repo)
+                label = "%s (in %s)" % (name, os.path.basename(lr))
+                (waiting if (name, tip) in sent else unsent).append(label)
     parts = []
     if refused:
         parts.append("\U0001F534 REFUSED by the Keeper: " + "; ".join(refused))

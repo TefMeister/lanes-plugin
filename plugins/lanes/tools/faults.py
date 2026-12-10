@@ -15,6 +15,8 @@ on the board.
     python faults.py written F-NNN "<how / which version>"   a fix is written: the row waits to be seen working
     python faults.py fixed F-NNN "<how it was checked>"      fixed and checked: the row moves to FIXED
     python faults.py gone F-NNN "<why>"                      closed without a fix (the build is gone, not wanted)
+    python faults.py wait F-NNN "<what it waits for>"        stays in the queue, marked: needs the game, the headset or
+                                                             the person (0.135.2); the fix round passes it by
     python faults.py list [queue|written|games|outside]      the open rows
     python faults.py count                                   one line: how many in each group
     python faults.py remind                                  the reminder line while Lanes faults wait ('' when none)
@@ -50,6 +52,7 @@ GROUPS = [("queue", "### 🔴 Lanes: waiting for a fix round (type /lanes:fixrou
           ("outside", "### ⚪ Not ours (another maker's tool, the game itself): watched, worked around")]
 OLD_HEADS = {"🔴": "queue", "🟡": "written", "🎮": "games", "⚪": "outside"}
 ROW_RE = re.compile(r"^- `(F-\d+)` (\S+) · ")
+WAIT_RE = re.compile(r" ⏳ waits for \(\d{4}-\d{2}-\d{2}\): .*$")
 WRITTEN_RE = re.compile(r"🟡 written (\d{4}-\d{2}-\d{2})")
 DATE_RE = re.compile(r"20\d\d-\d\d-\d\d")
 
@@ -223,7 +226,7 @@ def move(b, fid, args, how, to):
     if k is None:
         print("faults: no open row %s" % fid)
         return 1
-    row = book.rows[k].pop(i)
+    row = WAIT_RE.sub("", book.rows[k].pop(i))               # a fix written or a close ends the wait
     stamp = date.today().isoformat()
     if to == "written":
         body = WRITTEN_RE.sub("", ROW_RE.sub("", row)).lstrip(" ·")
@@ -236,6 +239,22 @@ def move(b, fid, args, how, to):
     store(b, book)
     save(b, [path_of(b)], "Fault %s %s: %s" % (fid, label, how[:70]), args)
     print("faults: %s %s" % (fid, label))
+    return 0
+
+
+def cmd_wait(b, fid, what, args):
+    """0.135.2: a queue row that needs the game, the headset or the person keeps its place and says what it waits for
+    (one marker at the row's end, replaced when said again), so the next fix round passes it by."""
+    book = load(b)
+    k, i = book.find(fid)
+    if k != "queue":
+        print("faults: %s is not in the fix queue" % fid if k else "faults: no open row %s" % fid)
+        return 1
+    row = WAIT_RE.sub("", book.rows[k][i])
+    book.rows[k][i] = "%s ⏳ waits for (%s): %s" % (row, date.today().isoformat(), what.strip())
+    store(b, book)
+    save(b, [path_of(b)], "Fault %s waits: %s" % (fid, what[:70]), args)
+    print("faults: %s waits (%s)" % (fid, what.strip()[:80]))
     return 0
 
 
@@ -389,6 +408,8 @@ def main(argv):
         return cmd_number(b, args)
     if cmd == "add" and len(pos) >= 3:
         return cmd_add(b, pos[1], pos[2], args)
+    if cmd == "wait" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
+        return cmd_wait(b, pos[1], pos[2], args)
     if cmd in ("written", "fixed", "gone") and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return move(b, pos[1], args, pos[2], cmd)
     print(__doc__)

@@ -215,6 +215,14 @@ with tempfile.TemporaryDirectory() as rt, tempfile.TemporaryDirectory() as here:
     os.makedirs("old-game")
     open(os.path.join("old-game", "KNOWN.md"), "w").close()
     check("known: ...unless it already is a route folder here", K.resolve("old-game") == "old-game")
+    # 0.135.2 (F-029): `routes =` naming a side root's copy (<root>-gu) gives way to the clone root's copy
+    for r in ("gb", "gb-gu"):
+        os.makedirs(os.path.join(here, r, "profiles", "routes"))
+    with open(os.path.join(here, "side.conf"), "w", encoding="utf-8") as fh:
+        fh.write("root = %s\nroutes = %s\n" % (os.path.join(here, "gb"), os.path.join(here, "gb-gu", "profiles", "routes")))
+    os.environ["LANES_CONFIG"] = os.path.join(here, "side.conf")
+    check("known: a routes folder in a side root gives way to the clone root's copy",
+          os.path.normpath(K.routes_root()) == os.path.normpath(os.path.join(here, "gb", "profiles", "routes")))
     os.chdir(_keep[2])
 for _k, _v in zip(("LANES_ROUTES", "LANES_CONFIG"), _keep[:2]):
     os.environ.pop(_k, None) if _v is None else os.environ.__setitem__(_k, _v)

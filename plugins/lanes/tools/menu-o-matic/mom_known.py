@@ -34,10 +34,8 @@ def template(game):
     return "\n".join(lines)
 
 
-def routes_root():
-    """The routes folder: LANES_ROUTES, else `routes =` in lanes.conf (LANES_CONFIG, ~/.claude, ~/.config/lanes)."""
-    if os.environ.get("LANES_ROUTES"):
-        return os.environ["LANES_ROUTES"]
+def conf_value(key):
+    """`key =` in lanes.conf (LANES_CONFIG, ~/.claude, ~/.config/lanes)"""
     home = os.path.expanduser("~")
     confs = [os.environ["LANES_CONFIG"]] if os.environ.get("LANES_CONFIG") else \
         [os.path.join(home, ".claude", "lanes.conf"), os.path.join(home, ".config", "lanes", "lanes.conf")]
@@ -45,12 +43,37 @@ def routes_root():
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
                 for line in f:
-                    key, sep, value = line.partition("=")
-                    if sep and key.strip() == "routes" and not line.lstrip().startswith("#"):
+                    k, sep, value = line.partition("=")
+                    if sep and k.strip() == key and not line.lstrip().startswith("#"):
                         return value.split(" #")[0].strip().strip('"').strip("'")
         except OSError:
             pass
     return ""
+
+
+def main_root_copy(path):
+    """0.135.2 (F-029, 2026-11-24): `routes =` named the copy in the tool check's side root (<root>-gu), so an /lm
+    session's `known --add` wrote its lessons into another lane's copy. When the routes folder sits in a side root
+    <root>-xx and the clone root holds the same folder, the clone root's copy is the one used."""
+    root = os.path.normpath(os.path.expanduser(conf_value("root"))) if conf_value("root") else ""
+    full = os.path.normpath(os.path.expanduser(path))
+    if not root:
+        return path
+    parent, stem = os.path.dirname(root), os.path.basename(root)
+    rel = os.path.relpath(full, parent) if os.path.splitdrive(full)[0].lower() == os.path.splitdrive(parent)[0].lower() else ""
+    first, _, rest = rel.replace("\\", "/").partition("/")
+    if rest and first.startswith(stem + "-") and os.path.isdir(os.path.join(root, rest)):
+        return os.path.join(root, rest)
+    return path
+
+
+def routes_root():
+    """The routes folder: LANES_ROUTES, else `routes =` in lanes.conf (LANES_CONFIG, ~/.claude, ~/.config/lanes);
+    a side root's copy gives way to the clone root's (main_root_copy)."""
+    if os.environ.get("LANES_ROUTES"):
+        return os.environ["LANES_ROUTES"]
+    value = conf_value("routes")
+    return main_root_copy(value) if value else ""
 
 
 def resolve(folder):

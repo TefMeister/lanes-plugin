@@ -31,7 +31,8 @@ Argument: `$ARGUMENTS` — optional: fault numbers (`F-012 F-040`) to do only th
    - **A real fault:** fix it in the test copy, with a test that fails before the fix and passes after; run that test
      and the tests of every file touched. Then `faults.py written F-NNN "Lanes <next version>: <what changed>"`.
    - **Needs the game, the headset or the person** to be fixed or seen: leave it in the queue with one line added saying
-     what it waits for (`faults.py` keeps it; the reminder keeps counting it).
+     what it waits for: `faults.py wait F-NNN "<what it waits for>"` (it keeps its place; the reminder keeps counting
+     it; a later round passes a row marked ⏳ by unless what it waits for has happened).
 3. **Save every batch locally; the long check and the release come once, at the end** (Tefa, 2026-12-10: *"please
    save all the releases locally and only do the long check of everything in the end"*). After each batch: bump the
    version in the four places, one CHANGELOG line naming the fault numbers it fixes, run the tests of the files touched,

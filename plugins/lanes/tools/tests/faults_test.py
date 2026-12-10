@@ -135,6 +135,12 @@ check(rc == 0 and "[PD] `[ID GX-002]` 🐞 FAULT F-007: the pistol's slide stick
       "a game's fault goes straight onto its board as a [PD] row with a new feature ID")
 check("`F-007` game-x ·" in read("FAULTS.md") and "as GX-002" in read("FAULTS.md"),
       "... and the fault list points at it")
+rc, out = f(["wait", "F-006", "a run with the headset"])
+check(rc == 0 and "⏳ waits for (%s): a run with the headset" % NEW in read("FAULTS.md").split("### 🟡")[0],
+      "wait marks a queue row with what it waits for, and it stays in the queue")
+rc, out = f(["wait", "F-006", "Tefa's word"])
+q = read("FAULTS.md").split("### 🟡")[0]
+check(q.count("⏳ waits for") == 1 and "Tefa's word" in q, "... said again, the marker is replaced, not doubled")
 rc, out = f(["add", "no-such-game", "x"])
 check(rc == 2, "an owner with no board is refused")
 
