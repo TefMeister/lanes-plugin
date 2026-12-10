@@ -151,6 +151,7 @@ text = read("FAULTS.md")
 fixed = text.split("## FIXED")[1]
 check("an old fault" in fixed and "checked by evidence" in fixed, "check --close moves it to FIXED, saying how")
 check("a new fault" in text.split("## FIXED")[0], "the young fix stays")
+
 rc, out = f(["fixed", "F-001", "seen working in a real run"])
 check(rc == 0 and "seen working in a real run" in read("FAULTS.md").split("## FIXED")[1], "fixed moves a row to FIXED")
 rc, out = f(["gone", "F-005", "not ours: reported to its maker"])
@@ -158,13 +159,22 @@ check(rc == 0 and "CLOSED" in read("FAULTS.md").split("## FIXED")[1], "gone clos
 rc, out = f(["fixed", "F-999", "x"])
 check(rc == 1, "an unknown number is refused")
 
+# 4b. a row that says it is not fixed is never closed by the check (one was, on the real list, 2026-12-10)
+sys.path.insert(0, TOOLS)
+import faults as FMOD  # noqa: E402
+_book = FMOD.load(B)
+_book.rows["written"].append("- `F-090` lanes · 🟡 written %s (from the old list) · (re-test, not fixed yet): a fault nobody fixed" % OLD)
+FMOD.store(B, _book)
+rc, out = f(["check", "--close"])
+check("a fault nobody fixed" in read("FAULTS.md").split("## FIXED")[0], "a row that says it is not fixed is never closed by the check")
+
 # 5. the Keeper's code job becomes a Lanes fault
 rc, out = sh([sys.executable, os.path.join(TOOLS, "keeper.py"), "tofault", "2026-11-11-224001-lanes-test.md"], env=ENV)
-check(rc == 0 and "is now Lanes fault F-008" in out, "a Keeper code job becomes a Lanes fault (%s)" % out[-90:])
+check(rc == 0 and "is now Lanes fault F-" in out, "a Keeper code job becomes a Lanes fault (%s)" % out[-90:])
 check(not os.path.exists(os.path.join(B, "keeper", "queue", "2026-11-11-224001-lanes-test.md"))
       and os.path.exists(os.path.join(B, "keeper", "queue", "done", "2026-11-11-224001-lanes-test.md")),
       "... and leaves the queue, so the hourly wake stops")
-check("`F-008` lanes · " in read("FAULTS.md") and "Lanes work: test two saves" in read("FAULTS.md"),
+check("Keeper job of 2026-11-11" in read("FAULTS.md") and "Lanes work: test two saves" in read("FAULTS.md"),
       "... with its words in the fault")
 
 # 6. piles

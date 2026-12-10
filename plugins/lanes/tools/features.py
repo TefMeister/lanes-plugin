@@ -188,8 +188,8 @@ FEATURES = {
     # anything about it"
     "faults": {"label": "Faults that get fixed, and no pile left alone", "set": "everyday",
                "what": "every fault gets a number and an owner: a game's goes straight onto that game's board as work, "
-                       "a Lanes fault waits for a fix round you start with /lanes:fixround (you are reminded until "
-                       "then, never started by itself), a written fix is checked after two weeks; and one count of "
+                       "a Lanes fault waits for a fix round that only you start (you are reminded until "
+                       "then, it never starts by itself), a written fix is checked after two weeks; and one count of "
                        "every to-do list (faults, Keeper jobs, inbox notes, reminders, unread run logs) says which "
                        "one is over its limit",
                "link": GH + "tools/faults.py"},

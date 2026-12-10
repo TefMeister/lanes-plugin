@@ -21,7 +21,6 @@ default mod-ideas, abtxxl3k) are left out. Reads only. On or off: `faults` (feat
 import glob
 import os
 import re
-import subprocess
 import sys
 import time
 
@@ -129,9 +128,9 @@ def faults(b):
 def gold_digger():
     """{game: unread} from gd.py list (slow: it reads every shelf)"""
     try:
-        r = subprocess.run([sys.executable, os.path.join(HERE, "gd.py"), "list"], capture_output=True, text=True,
-                           timeout=300, encoding="utf-8", errors="replace",
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        import hidden                  # the one way Lanes starts a program: never a black window
+        r = hidden.run([sys.executable, os.path.join(HERE, "gd.py"), "list"], capture_output=True, text=True,
+                       timeout=300, encoding="utf-8", errors="replace")
     except Exception:  # noqa: BLE001
         return {}
     out = {}

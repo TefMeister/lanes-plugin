@@ -277,6 +277,9 @@ def cmd_check(b, args):
     for r in book.rows["written"]:
         m = ROW_RE.match(r)
         fid = m.group(1) if m else ""
+        # never a row that says it is not fixed (2026-12-10: one such row was closed by the first check)
+        if re.search(r"not fixed|no fix yet|unfixed", r, re.I):
+            continue
         if due_for_check(r) and not (fid and re.search(r"\b%s\b" % re.escape(fid), later)):
             due.append(r)
     for r in due:
