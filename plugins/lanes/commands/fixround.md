@@ -32,10 +32,14 @@ Argument: `$ARGUMENTS` — optional: fault numbers (`F-012 F-040`) to do only th
      and the tests of every file touched. Then `faults.py written F-NNN "Lanes <next version>: <what changed>"`.
    - **Needs the game, the headset or the person** to be fixed or seen: leave it in the queue with one line added saying
      what it waits for (`faults.py` keeps it; the reminder keeps counting it).
-3. **Release** when a batch is done (or every hour of work, whichever comes first): bump the version in the four places,
-   one CHANGELOG line naming the fault numbers it fixes, `release.sh` on the test copy, then the same commit carried into
-   the public copy and `release.sh` there (PROTOCOL §41: every version goes public, its checks gate it). Never two
-   releases at once (the clash guard holds the release lock).
+3. **Save every batch locally; the long check and the release come once, at the end** (Tefa, 2026-12-10: *"please
+   save all the releases locally and only do the long check of everything in the end"*). After each batch: bump the
+   version in the four places, one CHANGELOG line naming the fault numbers it fixes, run the tests of the files touched,
+   commit on the test copy. Nothing is pushed or released mid-round. When the round ends (the queue is empty, the person
+   stops it, or the session's context runs short and the next window will not carry on): `release.sh <last version>`
+   once on the test copy (its full check covers every batch), then the commits carried into the public copy and
+   `release.sh` there (PROTOCOL §41). A round handed on to a fresh window leaves the commits local and says so in the
+   next prompt; the window that ends the round releases. Never two releases at once (the clash guard holds the lock).
 4. **Saved and said:** the board pushed, the front-page row and the activity line for the release (the Keeper's files are
    written by the Keeper on one PC only when the Keeper extra is off; otherwise hand them over), and the report: how many
    faults fixed, already fixed, not ours, waiting for the person; the new version and what it changes in plain words.

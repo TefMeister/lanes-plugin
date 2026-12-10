@@ -2104,7 +2104,7 @@ look found other lists with nothing acting on them (plan `plans/2026-12-10-nothi
   "<how checked>"` and `gone F-NNN "<why>"` → FIXED.
 - **A written fix is checked by evidence:** `faults.py check --close` (run by every Keeper round) closes a 🟡 row 14
   days after its fix when no newer row names its number. A fault that comes back is a new row naming the old one.
-- **The fix round is the person's** (`/lanes:fixround`): never started by itself. While the queue holds anything, the
+- **The fix round is the person's** (`/lanes:fixround`): never started by itself. Its batches are committed locally; the long check and the release run once, when the round ends (Tefa 2026-12-10). While the queue holds anything, the
   session start (the Keeper's brief), the close-out box (`🛠️ Lanes fixes`) and the light line say how many wait and
   what to type. The round checks, fixes with a test each, releases both copies and marks the rows.
 - **The Keeper never wakes for work it cannot do:** a queued job that needs code (Project: lanes-plugin, or "Lanes
