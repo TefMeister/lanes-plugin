@@ -294,7 +294,7 @@ def new(text):
 
 def plain_path(path):
     """0.135.2 (F-035): the first message may reach the new window with the home folder written as ~ or a Git Bash
-    drive path (/c/Users/...); both name the same file"""
+    drive path (/c/...); both name the same file"""
     path = os.path.expanduser(path or "")
     m = re.match(r"^/([a-zA-Z])/(.*)$", path)
     if m and os.name == "nt":
