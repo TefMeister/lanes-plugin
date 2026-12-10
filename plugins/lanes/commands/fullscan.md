@@ -153,8 +153,10 @@ name programs and folders).
    plain numbered list of every update, each with what is in it, where it downloads from and what it could break; then
    the tick boxes, **"Everything" first**, then one per update. It covers every tool with a newer version: this plugin,
    our own apps, outside tools and connectors from other makers, installed Claude Code plugins and skills, PC programs
-   and Python packages. Install what is ticked, with the test builds `/gu` uses. If nothing needs installing, say so
-   and ask nothing.
+   and Python packages. Install what is ticked, with the test builds `/gu` uses, between
+   `python "${CLAUDE_PLUGIN_ROOT}/tools/scan_priority.py" installs start` and `... installs end` (0.135.4: the other
+   sessions wait again while a compiler or a program they use is replaced under them). If nothing needs installing,
+   say so and ask nothing.
 3. Stamp the run: `python "${CLAUDE_PLUGIN_ROOT}/tools/gd.py" fullscan-done` and `python
    "${CLAUDE_PLUGIN_ROOT}/tools/gu.py" done` and `python "${CLAUDE_PLUGIN_ROOT}/tools/ch.py" done`.
 

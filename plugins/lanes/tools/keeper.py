@@ -530,8 +530,20 @@ def cmd_round(mark):
     if mark:
         st["last_round"] = time.strftime("%Y-%m-%d %H:%M:%S")
         save_state(st)
+        round_finished()
         print("\nround marked done.")
     return 0
+
+
+def round_finished():
+    """0.135.2 (F-019, Workshop 2026-11-24): the doorman's "a round was asked for" (count 1) outlived the round, so the
+    next hand-over (count 1 again) counted as already asked for an hour and woke nothing. A round done clears it."""
+    try:
+        dst = D.read_state()
+        if dst.pop("round_asked", None) is not None:
+            D.write_state(dst)
+    except Exception:  # noqa: BLE001 - the round is done either way
+        pass
 
 
 def wanted(pull=False):

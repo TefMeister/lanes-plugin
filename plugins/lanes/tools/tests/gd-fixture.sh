@@ -121,6 +121,11 @@ printf 'start 2\nERROR: lamp missing\n' > "$T/dg/mod.log"; old "$T/dg/mod.log"
 "$PY" "$TOOL" add dg-vr "$T/dg/mod.log" >/dev/null
 printf 'start 3\nERROR: lamp missing\nnew gun found\n' > "$T/dg/mod.log"; old "$T/dg/mod.log"
 "$PY" "$TOOL" add dg-vr "$T/dg/mod.log" >/dev/null
+# 0.135.4 (F-008): a session's one-game read holds Gold Digger only while it runs, never for the rest of the session
+cp "$T/lanes.conf" "$T/lanes-cg.conf"; printf 'clash_guard = on\n' >> "$T/lanes-cg.conf"
+LANES_CONFIG="$T/lanes-cg.conf" CLAUDE_CODE_SESSION_ID=S-after-run "$PY" "$TOOL" digest dg-vr >/dev/null 2>&1
+held=$(LANES_CONFIG="$T/lanes-cg.conf" "$PY" -c "import sys; sys.path.insert(0, r'$HERE/..'); import clash; print(len([r for r in clash.local_locks() if r['job'] == 'gd']))")
+check "a one-game read after a run leaves no Gold Digger lock behind (F-008)" '[ "$held" = 0 ]'
 out=$("$PY" "$TOOL" digest dg-vr)
 check "the digest counts a copy with nothing new as a repeat" 'printf "%s" "$out" | grep -q "3 copies, 3 not read; 2 add something new, 1 are only repeats"'
 check "the digest shows only the line no earlier copy had" 'printf "%s" "$out" | grep -q "new gun found" && [ "$(printf "%s" "$out" | grep -c "start")" -eq 0 ]'

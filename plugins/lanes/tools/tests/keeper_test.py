@@ -360,6 +360,12 @@ check(r.get("asked") and typed == [["_type", "77", "round"]] and len(opened) == 
 waiting[0] = 0
 r = D.wake_keeper()
 check(not r.get("asked") and "round_asked" not in D.read_state(), "the round done: the doorman forgets it asked")
+st = D.read_state()
+st["round_asked"] = {"at": time.time(), "count": 1}
+D.write_state(st)
+__import__("keeper").round_finished()
+check(D.should_ask(1, D.read_state().get("round_asked"), time.time()),
+      "0.135.2 (F-019): a round marked done clears the ask, so the next hand-over within the hour wakes the Keeper")
 
 names = []
 D.conf = lambda: {"keeper": "on", "keeper_mode": "this_pc"}

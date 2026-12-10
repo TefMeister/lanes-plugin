@@ -38,7 +38,10 @@ skip this step. Then `fullauto.py next` names the first game: work it in THIS wi
    only: reminders that apply to every project and wait for the person are skipped, not worked; nothing settled or
    killed on your own), the board tidied (stale rows re-dated, done rows closed only on the person's words, feature
    IDs on new test rows).
-4. **Close the game** with its own quit; then the game's full save: notes, the board's OPEN block, the game's
+4. **Close the game** with its own quit; then **name every build this window installed** in the game folder:
+   `builds.py snap <project> "<title>"` (saved builds, PROTOCOL §14), so the next start's `builds.py which` names it,
+   and `deployed.sh record <prefix> <file>...` too where the board has that tool (0.135.4, F-082: an unstamped Silent
+   Hill 2 b048 read as "something replaced it" at the next start); then the game's full save: notes, the board's OPEN block, the game's
    `next/<project>.md` prompt, everything committed and handed over / pushed as the lane says.
 5. `fullauto.py done <project> "<what moved, one line>" --waits "<what now waits for the person, if anything>"`.
 

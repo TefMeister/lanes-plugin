@@ -216,5 +216,18 @@ check(rc == 0 and "on GitHub" in out and steps == "2", "when the scan has ended 
 rc, out, err = sh([sys.executable, PARCEL, "light"], env=DEV)
 check("everything this PC saved is on GitHub" in out, "and the light line is plain again")
 
+# 0.135.4 (F-010): the scan's installs hold the PC again after `done`, until `installs end`
+INS = side("ins", scan_priority="on")
+rc, out, err = sh([sys.executable, SP, "status", "--session", "other"], env=INS)
+check(rc == 1, "nothing runs: no hold")
+sh([sys.executable, SP, "installs", "start", "--session", "scan-9"], env=INS)
+rc, out, err = sh([sys.executable, SP, "status", "--session", "other"], env=INS)
+check(rc == 0 and "installs" in out, "while the scan's installs run, another session is held (%s)" % out)
+rc, out, err = sh([sys.executable, SP, "status", "--session", "scan-9"], env=INS)
+check(rc == 1, "... but not the scan's own session")
+sh([sys.executable, SP, "installs", "end"], env=INS)
+rc, out, err = sh([sys.executable, SP, "status", "--session", "other"], env=INS)
+check(rc == 1, "the installs done: no hold")
+
 print("scan_priority_test: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

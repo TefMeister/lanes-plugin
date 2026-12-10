@@ -175,6 +175,23 @@ def main():
             pass
         shutil.rmtree(t, ignore_errors=True)
     print(f"collector: {'all passed' if not fails else str(fails) + ' failed'}")
+    # 0.135.4 (F-091): a program with its VR loader built in shows only the runtime's library: that is VR too
+    class _M:
+        def __init__(self, path):
+            self.path = path
+
+    class _P:
+        def memory_maps(self):
+            return [_M("C:/Games/cemu/Cemu.exe"), _M("C:/sim/openxr_simulator.dll")]
+    check(C.has_vr_dll(_P()), "a program showing only a headset runtime's library counts as a VR program")
+    real = C.has_session_dll
+    C.has_session_dll = lambda pid: True
+    run = {"_vr_seen": False, "vr": False, "vr_dll": False, "pid": 1}
+    check(C.vr_from_runtime(run, 1000.0) and run["vr"] and run["vr_dll"], "... and its run is labelled VR, not flat")
+    C.has_session_dll = lambda pid: False
+    run = {"_vr_seen": False, "vr": False, "vr_dll": False, "pid": 1}
+    check(not C.vr_from_runtime(run, 1000.0) and not run["vr"], "no runtime library in it: still flat")
+    C.has_session_dll = real
     return 1 if fails else 0
 
 

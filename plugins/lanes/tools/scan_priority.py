@@ -20,6 +20,8 @@ scan tidies, saves and publishes the same files. This is that missing half.
     python scan_priority.py done [--session <id>]
                                              the scan's OWN word, once its parts are done and saved (0.116.0): the
                                              hold ends even if the window goes on working
+    python scan_priority.py installs start|end [--session <id>]
+                                             the scan's ticked installs hold the PC again while they run (0.135.4)
     python scan_priority.py beat <session>   (the hook) the session that runs the scan is alive
 
 HOW IT HOLDS (hooks/scan-priority.py, run with the other tool guards)
@@ -62,6 +64,8 @@ QUIET_MIN = 45              # the scan's session silent this long = its window d
 WAIT_POLL_S = 15            # how often `wait` looks
 WAIT_MAX_H = 12             # `wait` gives up after this (the lock itself is stale by then)
 HOLD_MAX_H = 6              # a run holds the PC at most this long, however busy its window stays (0.116.0)
+INSTALLS = os.path.join(DIR, "installs.json")
+INSTALLS_MAX_H = 3          # the scan's installs hold the PC at most this long (a crashed install never freezes it)
 REMIND_MIN = 4              # a told session that keeps working is told again this often, until the grace is over
 
 
@@ -144,7 +148,18 @@ def running(session="", c=None, now=None):
         if now - max(started, last) > QUIET_MIN * 60:
             continue                                    # its window died without giving the lock back
         return rec
-    return None
+    return installs_running(session, now)
+
+
+def installs_running(session="", now=None):
+    """0.135.4 (F-010, Build PC 2026-11-28): the scan ends its hold at step 7 so others carry on while its questions
+    wait, but the ticked installs come after: the compiler was updated under a session that had been let go (its
+    headers then failed). `installs start` holds the PC again until `installs end`, at most INSTALLS_MAX_H hours."""
+    rec = _read(INSTALLS)
+    now = now or time.time()
+    if not rec.get("at") or now - rec["at"] > INSTALLS_MAX_H * 3600 or (session and rec.get("session") == session):
+        return None
+    return {"job": "fullscan-installs", "session": rec.get("session", ""), "when": None, "installs": True}
 
 
 def is_holder(session, c=None):
@@ -160,6 +175,8 @@ def is_holder(session, c=None):
 
 
 def label(rec):
+    if rec.get("installs"):
+        return "the full scan's installs"
     import clash
     j = clash.JOBS.get(rec.get("job"), {})
     since = rec["when"].strftime("%H:%M") if rec.get("when") else "an unknown time"
@@ -237,6 +254,17 @@ def main(argv):
         n = end_run(session or os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
         print("SCAN PRIORITY: the run is done; the other sessions on this PC carry on." if n
               else "SCAN PRIORITY: this session holds no priority run here; nothing to end.")
+        return 0
+    if verb == "installs" and len(argv) > 1 and argv[1] in ("start", "end"):
+        if argv[1] == "start":
+            _write(INSTALLS, {"session": session or os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "at": time.time()})
+            print("SCAN PRIORITY: the installs hold this PC until `scan_priority.py installs end`.")
+        else:
+            try:
+                os.remove(INSTALLS)
+            except OSError:
+                pass
+            print("SCAN PRIORITY: the installs are done; the other sessions on this PC carry on.")
         return 0
     if verb == "wait":
         end = time.time() + WAIT_MAX_H * 3600

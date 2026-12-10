@@ -251,10 +251,25 @@ def headset_session(run, now):
 
 
 def has_vr_dll(proc):
+    """a VR loader, or (0.135.4, F-091) a headset runtime's own library: a program that carries its OpenXR loader
+    inside itself (BetterVR's own Cemu) shows no loader dll, only the runtime's once its headset session starts"""
     try:
-        return any(os.path.basename(m.path).lower() in VR_DLLS for m in proc.memory_maps())
+        return any(os.path.basename(m.path).lower() in VR_DLLS + VR_SESSION_DLLS for m in proc.memory_maps())
     except Exception:
         return False
+
+
+def vr_from_runtime(run, now):
+    """0.135.4 (F-091): a run with no VR loader seen is still VR when a headset runtime's library turns up in it
+    (looked at every VR_RUNTIME_CHECK_S at most). Only a library actually seen counts, never "a runtime is running"
+    (Virtual Desktop's streamer runs all day)."""
+    if run["_vr_seen"] or now - run.get("_rt_look", 0) < VR_RUNTIME_CHECK_S:
+        return False
+    run["_rt_look"] = now
+    if has_session_dll(run["pid"]):
+        run["_vr_seen"] = run["vr_dll"] = run["vr"] = True
+        return True
+    return False
 
 
 def gpu_sample():
@@ -517,6 +532,8 @@ def sample(run, now, sys_cpu, gpu, vr_names):
         what = "temperature logger started" if temp_on else "temperature logger STOPPED"
         event(run, what, "LibreHardwareMonitor")
         run["notes"].append(f"{what} at {stamp(now)[11:]}")
+    if vr_from_runtime(run, now):
+        event(run, "VR on", "a headset runtime's library is loaded (the program carries its own VR loader)")
     if run["_vr_seen"] and not run["vr"] and headset_session(run, now):
         run["vr"] = True
         event(run, "VR on", "a VR library is loaded and a headset runtime runs")

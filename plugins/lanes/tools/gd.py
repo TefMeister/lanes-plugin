@@ -700,14 +700,14 @@ def cmd_sources(game, rest):
     return 0
 
 
-def _clash_step(job, project="all"):
+def _clash_step(job, project="all", while_running=False):
     """hold this tool's job against a clash (clash.step, 0.103.0)"""
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import clash
     except Exception:  # noqa: BLE001
         return
-    clash.step(job, project)
+    clash.step(job, project, while_running=while_running)
 
 
 def main(argv):
@@ -721,7 +721,10 @@ def main(argv):
         return 0
     cmd, rest = argv[0], argv[1:]
     if cmd in ("digest", "sifted"):     # Gold Digger itself, not the shelving every session does, nor the stamp after a run
-        _clash_step("gd")
+        # 0.135.4 (F-008, Workshop 2026-12-07): a session's one-game read after its run held Gold Digger, a priority
+        # job, for the rest of the session and froze every other session on the PC; now it holds only while the step
+        # runs (a /gd or /fullscan session already holds it through its command and passes)
+        _clash_step("gd", while_running=True)
     quiet = "--quiet" in rest
     rest = [a for a in rest if a != "--quiet"]
     if cmd == "where":
