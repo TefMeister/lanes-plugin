@@ -325,12 +325,18 @@ Lane: $lane $prefix"
       else
         echo "RELEASED: $lane no longer claims $prefix (pushed)."
         # 0.119.1: the project guard's hold on this project ends with the claim (Developer PC, 2026-11-20)
+        # 0.133.0: (1) `python3` on Windows is often the Store's stub: found, but it runs nothing, and the loop
+        # stopped at it, so the hold was NEVER given back (2026-12-09 and 12-10: "the claim said NONE, the guard said
+        # taken"). Each candidate must really run. (2) The window also gives back its clash-guard locks (the game
+        # lock of /lm and /ms) through letgo.py: a released claim means the run is over.
         PG="$(dirname "$0")/../hooks/project-guard.py"
-        if [ -f "$PG" ]; then
-          for py in python3 python py; do
-            command -v "$py" >/dev/null 2>&1 && { "$py" "$PG" release-project "$prefix" 2>/dev/null; break; }
-          done
-        fi
+        LG="$(dirname "$0")/letgo.py"
+        for py in python3 python py; do
+          command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1 || continue
+          [ -f "$PG" ] && "$py" "$PG" release-project "$prefix" 2>/dev/null
+          [ -f "$LG" ] && "$py" "$LG" "$prefix" 2>/dev/null
+          break
+        done
       fi
     }
 

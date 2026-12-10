@@ -364,6 +364,16 @@ def status():
     return 1 if any(l.startswith("🔴") for l in lines) else 0
 
 
+def let_go():
+    """0.133.0: the light line is where a session says its work is saved, so this window gives back what it still
+    holds on this PC (its game lock, its holds on projects' files); a game still running keeps its lock (letgo.py)."""
+    try:
+        import letgo
+        letgo.main([])
+    except Exception:  # noqa: BLE001 - never fails the line
+        pass
+
+
 def light():
     f = folders()
     sent = {(d.get("repo"), d.get("tip")): d for _, d in labels(f["outbox"])}
@@ -597,7 +607,9 @@ def main(argv):
     if verb == "status":
         return status()
     if verb == "light":
-        return light()
+        code = light()
+        let_go()
+        return code
     if verb == "receive":
         return receive()
     print(__doc__)

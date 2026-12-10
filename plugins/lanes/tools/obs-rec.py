@@ -559,7 +559,7 @@ def guard_check(misses):
         return ("OBS stopped answering" if misses >= GUARD_MISSES else None), misses
 
 def game_running(exe):
-    out = hidden.run(["tasklist", "/fi", f"imagename eq {exe}", "/nh"], capture_output=True,
+    out = hidden.run(["tasklist", "/fi", f"imagename eq {exe}", "/nh", "/fo", "csv"], capture_output=True,
                      creationflags=NO_WINDOW, text=True).stdout
     return exe.lower() in (out or "").lower()
 

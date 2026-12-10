@@ -222,6 +222,21 @@ def cmd_watch(a):
     if "e" in done:
         raise done["e"]
     state, why, signs = done["v"]
+    # 0.133.0: a picture cannot tell a death screen from a menu in every game; the game's own log can
+    # (routes/<game>/player.json, tools/player_signs.py). "died" wins over what the picture looked like.
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+        import player_signs
+        cfg = player_signs.find(window=a.window, game=a.game)
+        if cfg:
+            sign = player_signs.read(cfg)
+            if sign["line"]:
+                signs["player"] = {"health": sign["health"], "died": sign["died"]}
+            if sign["died"]:
+                why = "the game's log says the player died (%s); the picture looked like: %s" % (sign["line"][-80:], state)
+                state = "died"
+    except Exception:  # noqa: BLE001 - never spoils the picture's verdict
+        pass
     say(event="state", state=state, why=why, signs=signs, states=states_file or NO_STATES % a.window)
 
 

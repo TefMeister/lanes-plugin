@@ -211,6 +211,8 @@ ROWS = {
     # tools
     "tool:clash.py": free("is itself the guard"), "tool:fullscan_lock.py": free("is itself a guard (the full scan's)"),
     "tool:hold.py": free("is itself a guard (holds Lanes updates)"), "tool:lane-claim.sh": job("lane"),
+    "tool:letgo.py": free("gives back only what its own window holds on this PC; a game still running keeps its lock"),
+    "tool:player_signs.py": free("only reads the end of a game's log"),
     "tool:scan_priority.py": free("is itself a guard (the full scan goes first); each session has its own note"),
     "tool:quiet_install.py": free("each order is its own file in the task's queue, and the one Windows task works "
                                   "them one after another"),

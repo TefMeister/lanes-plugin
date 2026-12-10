@@ -20,6 +20,8 @@ to doing the next job). Never in the middle of a job, never to get away from a h
    beats short. No `<...>` line of the outline may be left; `start` refuses a prompt that is short or unfilled.
 4. `python "${CLAUDE_PLUGIN_ROOT}/tools/handon.py" start "<that file>" --name "<a short window name>"` opens the new
    window with a first message pointing at the prompt, and waits (up to three minutes) until it has started on it.
+4b. `python "${CLAUDE_PLUGIN_ROOT}/tools/letgo.py"`: this window gives back what it still holds on this PC (its game
+   lock, its holds on projects' files), so the new window is never refused because this one is still open (0.133.0).
 5. **Say it in two plain lines:** the new window's name and what it is doing; and that this window closes by itself
    when this reply ends, if it is safe. End the reply there, with no question (a question keeps the window open).
 

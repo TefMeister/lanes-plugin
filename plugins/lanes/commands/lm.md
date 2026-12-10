@@ -309,6 +309,13 @@ or registry key before changing it.
 - **A game folder you found yourself is written down before the first launch** (0.131.0): when no store knows the
   game and lanes.conf has no `game_dir.<project>`, run `python "${CLAUDE_PLUGIN_ROOT}/tools/games.py" dir <project>
   "<folder>"`, or the Collector files the run under the program's name (`hr.x64`) instead of the project.
+- **The player's health is watched, and a hit stops the measuring** (0.133.0). A game whose routes folder has a
+  `player.json` (which log line carries the player's health; `tools/player_signs.py` says how to write one) makes the
+  live checker print `PLAYER FAIL: the player is being hurt` at every drop and `THE PLAYER DIED` at zero, and
+  State-o-matiC answer "died". **Any PLAYER FAIL line ends the measurement in hand:** nothing read after it counts;
+  deal with what is hurting the player (or start from a calmer save) before measuring again. A game with no
+  `player.json` yet and a mod or game log that shows health: write the file the same session. No such line anywhere:
+  read the player's health through the game's connector between batches.
 - **Arm the live checker the moment the game is launched** (0.127.0, extra `livecheck`, on by default): start
   `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" watch <project>` under the Monitor tool (add `--exe <name>` when
   the game runs from outside its game folder). It prints a line only when something changes. **Every FAIL line is

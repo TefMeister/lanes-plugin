@@ -1373,6 +1373,11 @@ def main(argv):
     me = conf.get("machine_name") or conf.get("role") or "PC"
     role = conf.get("role", "")
     if mode == "close":
+        try:    # 0.133.0: a session that closes out lets go of what it holds on this PC (letgo.py)
+            import letgo
+            letgo.main([])
+        except Exception:  # noqa: BLE001
+            pass
         # The close-out is where a session really reports how it ended, so it writes the END to the board too
         # (2026-11-05). The SessionEnd hook alone never managed it: on both PCs every end report since 11-02 began
         # and was cut off before it finished (the save scan of ~300 repos takes half a minute, and Claude Code ends

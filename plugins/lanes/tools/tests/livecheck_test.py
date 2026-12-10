@@ -84,5 +84,26 @@ fake.read_ledger = lambda n=200, game=None: [{"stamp": "2026-12-03_16-51-42", "e
 done = run([(3, {}), (40, {"alive": False, "ended": L.filed_card("2026-12-03_16-51-42")})])
 check("a ledger row from before the count says no number, never a made-up 0",
       any(l == "DONE: closed after 91 s, shelved" for l in done))
+# 0.133.0: the player's health (Silent Hill 2, 2026-12-10: killed during a measurement, and nothing said so)
+hurt = run([(3, {"player": {"health": 100, "before": 0, "died": False}}),
+            (6, {"player": {"health": 100, "before": 0, "died": False}}),
+            (9, {"player": {"health": 82, "before": 100, "died": False}}),
+            (12, {}),
+            (15, {"player": {"health": 64, "before": 82, "died": False}}),
+            (18, {"player": {"health": 0, "before": 10, "died": True}}),
+            (21, {"player": {"health": 0, "before": 10, "died": True}}),
+            (24, {"player": {"health": 100, "before": 0, "died": False}})])
+check("the first health seen is not a fault", not any("PLAYER" in l for l in hurt[:1]))
+check("every drop is said once, with what it was",
+      [l for l in hurt if "being hurt" in l] == ["PLAYER FAIL: the player is being hurt: health 82 (was 100)",
+                                                 "PLAYER FAIL: the player is being hurt: health 64 (was 82)"])
+check("the death is said once, in capitals", sum("THE PLAYER DIED (health 0)" in l for l in hurt) == 1)
+check("a new life after it is said", hurt[-1] == "PLAYER ok: health 100")
+check("a game with no player.json says nothing about the player", not any("PLAYER" in l for l in healthy))
+first_hit = run([(3, {}), (30, {"player": {"health": 82, "before": 100, "died": False}})])
+check("a hit that is the first line the watcher sees is still said (compared with the line's own 'was')",
+      "PLAYER FAIL: the player is being hurt: health 82 (was 100)" in first_hit)
+first_load = run([(3, {"player": {"health": 100, "before": 0, "died": False}})])
+check("a run's opening line (health 100, was 0) is no fault and no news", not any("PLAYER" in l for l in first_load))
 print("livecheck_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

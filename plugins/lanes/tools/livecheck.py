@@ -18,6 +18,8 @@ console wrapper's child too), then prints ONE line only when something changes, 
     LIVE 14:13:04 COLLECTOR FAIL: the Collector has not started a card for this run after 30 s
     LIVE 14:13:04 LOG FAIL: the game's own log has not been written since launch (<place>)
     LIVE 14:12:58 ENGAGED ok: rider, Collector and the game's log all working
+    LIVE 14:13:30 PLAYER FAIL: the player is being hurt: health 82 (was 100)       (0.133.0, routes/<game>/player.json)
+    LIVE 14:13:53 PLAYER FAIL: THE PLAYER DIED (health 0): stop measuring, nothing after this counts
     LIVE 14:14:13 DONE: crashed 0xC0000005 after 99 s, 0 log(s) kept, shelved
 
 It never presses keys, takes focus, attaches to the game or writes anything but its own lines. On or off: `livecheck`
@@ -45,7 +47,7 @@ DIALOG_CLASS = "#32770"    # a Windows dialog box (MessageBox, error box)
 # ---- the decision step (pure: tested with made-up observations) ------------------------------------------------
 
 def new_state():
-    return {"said": {}, "hung_since": None, "engaged": False, "done": False}
+    return {"said": {}, "hung_since": None, "engaged": False, "done": False, "health": None, "died": False}
 
 
 def step(state, obs, now):
@@ -84,6 +86,24 @@ def step(state, obs, now):
                 say(key, "ok", "%s ok: working now" % key.upper())
         elif age >= GRACE_S or (key == "rider" and age >= 0):
             say(key, "FAIL", fail_line)
+    # 0.133.0: the player (obs["player"]: {"health", "before", "died"} from player_signs.py, or None when the game has
+    # no player.json). Every drop is said (a run being measured is spoiled by the first hit), a death once, in capitals.
+    pl = obs.get("player")
+    if pl:
+        h, died = pl.get("health"), bool(pl.get("died"))
+        # the watcher reads the log only from the moment it was armed, so the FIRST line it sees may already be a
+        # hit: then the line's own "was" value is what the health is compared with
+        was = state["health"] if state["health"] is not None else pl.get("before")
+        if died and not state["died"]:
+            out.append("PLAYER FAIL: THE PLAYER DIED%s: stop measuring, nothing after this counts"
+                       % ((" (health %s)" % h) if h is not None else ""))
+        elif not died and h is not None and was is not None and h < was:
+            out.append("PLAYER FAIL: the player is being hurt: health %s (was %s)" % (h, was))
+        elif not died and (state["died"] or (h is not None and state["health"] is not None and h > state["health"])):
+            out.append("PLAYER ok: %s" % ("alive again" if state["died"] and h is None else "health %s" % h))
+        state["died"] = died
+        if h is not None:
+            state["health"] = h
     if not state["engaged"] and obs.get("rider_ok") and obs.get("collector_ok") and obs.get("log_ok") is not False:
         state["engaged"] = True
         out.append("ENGAGED ok: rider, Collector%s all working" % (" and the game's log" if obs.get("log_ok") else ""))
@@ -318,6 +338,15 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         ("%d log place(s)" % len(places)) if places else "no log places (Gold Digger has no SOURCES for %s here)"
         % project))
     state = new_state()
+    player_cfg, player_at = None, 0        # 0.133.0: the game's player.json, and how far its log has been read
+    try:
+        import player_signs
+        player_cfg = player_signs.find(project=project)
+        if player_cfg:
+            player_at = player_signs.read(player_cfg)["size"]     # only what is written from now on counts
+            emit("PLAYER ok: watching the player's health (%s)" % os.path.basename(player_signs.log_path(player_cfg)))
+    except Exception:  # noqa: BLE001
+        player_cfg = None
     gone_at = None
     seen = None          # the folder name of the last card seen: when it leaves the waiting list, it was filed
     while True:
@@ -333,6 +362,16 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
                "log_ok": log_written(places, started) if places else None,
                "dialogs": (dialogs_of(set(live)) + crash_reporter(live)) if live else [],
                "hung": hung_now(live) if live else False, "ended": None}
+        if player_cfg and live:
+            try:
+                sign = player_signs.read(player_cfg, player_at)
+                if sign["size"] < player_at:           # the log started again (a relaunch): read it from its top
+                    sign = player_signs.read(player_cfg, 0)
+                player_at = sign["size"]
+                if sign["line"]:
+                    obs["player"] = sign
+            except Exception:  # noqa: BLE001
+                pass
         if not live:
             gone_at = gone_at or now
             if (card and (card.get("end") or card.get("filed"))) or now - gone_at >= END_WAIT_S:
