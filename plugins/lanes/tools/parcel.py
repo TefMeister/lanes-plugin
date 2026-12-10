@@ -427,7 +427,14 @@ def light():
         tidy_need, tidy_line = [], ""
     if tidy_line:
         parts.append("\U0001F9EA " + tidy_line)
+    try:        # 0.135.0: the Lanes fix round's reminder, until the person starts it
+        import faults
+        fix_line = faults.remind_line(featureid.board([]) if "featureid" in sys.modules else "")
+    except Exception:  # noqa: BLE001
+        fix_line = ""
     print("\U0001F4E6 " + (" \u00B7 ".join(parts) if parts else "everything this PC saved is on GitHub"))
+    if fix_line:
+        print(fix_line)
     return 1 if refused or unsent or tidy_need else 0
 
 

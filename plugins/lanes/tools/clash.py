@@ -89,6 +89,9 @@ JOBS = {
              "outside": "a /sp command of the person's own, outside Lanes: the hook takes the lock when /sp is typed, "
                         "and /sp gives it back as its last step (clash.py release save); else after an hour",
              "why": "two saves at once in one clone root sweep each other's unsaved files into their commits"},
+    "fixround": {"label": "the Lanes fix round (/lanes:fixround)", "alone": EVERY, "clashes": {"ch": EVERY},
+                 "why": "two rounds would fix the same faults and number their releases the same; code health "
+                        "tidies the same files"},
     "release": {"label": "a Lanes release", "alone": EVERY,
                 "why": "two releases at once would number and publish over each other"},
     "update": {"label": "a Lanes update", "alone": PC, "clashes": {"setup": PC, "uninstall": PC},
@@ -121,7 +124,7 @@ JOBS = {
              "why": "two sessions changing one game's mod at once undo each other's work"},
 }
 # Commands whose hook-held lock is taken from what is typed: the command name -> its job.
-COMMAND_JOBS = {"fullscan": "fullscan", "gd": "gd", "gr": "gr", "sr": "sr", "od": "od", "gu": "gu", "ch": "ch",
+COMMAND_JOBS = {"fixround": "fixround", "fullscan": "fullscan", "gd": "gd", "gr": "gr", "sr": "sr", "od": "od", "gu": "gu", "ch": "ch",
                 "gs": "gs", "ideas": "ideas", "update": "update", "setup": "setup", "uninstall": "uninstall",
                 "theme": "theme", "sp": "save", "lm": "live", "ms": "live", "fullauto": "live"}
 # Menu-o-matiC and VR Bench are not here: the tools hold their own job while they press keys or run, since a lock
@@ -161,7 +164,7 @@ ROWS = {
     "hook:ideas-brief": READ_ONLY, "hook:owed-brief": READ_ONLY, "hook:setup-nudge": READ_ONLY,
     "hook:update-nudge": READ_ONLY, "hook:shortcut-offer": READ_ONLY, "hook:version-line": READ_ONLY,
     "hook:name-rule": RULE, "hook:repo-rule": RULE, "hook:talk-rule": RULE, "hook:straight-talk": RULE,
-    "hook:tools-rule": RULE, "hook:privacy-rule": RULE, "hook:featureid-rule": RULE,
+    "hook:tools-rule": RULE, "hook:privacy-rule": RULE, "hook:featureid-rule": RULE, "hook:faults-rule": RULE,
     "tool:backstage": free("moves only the windows of the game it was started for and hands the focus back; the game itself is held by the live claim and the 'live' job of whatever started it"),
     "feature:backstage": free("switches Backstage on or off; the watcher holds nothing"),
     "hook:taskbar-flash": free("only blinks this window's taskbar button"),
@@ -190,6 +193,11 @@ ROWS = {
     "tool:switch_off.py": free("is itself a guard: switches off only when nothing else runs; one waiting request "
                                "file, a newer one replaces it"),
     "feature:shutdown_guard": free("is itself a guard"),
+    "tool:faults.py": free("writes only the board's FAULTS.md (and a project's board for its fault), one commit each, "
+                           "pulled and pushed like any board file"),
+    "tool:piles.py": READ_ONLY,
+    "feature:faults": free("switches the fault routing and the piles count on or off; nothing runs by itself"),
+    "command:fixround": job("fixround"),
     "tool:featureid.py": free("writes only the board's own files, one commit each, pulled and pushed like any board "
                               "edit; a row already closed by another window is said, never closed twice"),
     "tool:fullauto.py": free("keeps only its own list of the run's games; each game is held by its window's live "

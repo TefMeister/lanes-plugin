@@ -2089,3 +2089,31 @@ so they get better, use the MCP bridge to see the game from within, go through t
 - **The end:** `fullauto.py summary`, one line per game, at the top of the last reply.
 - Refused like /lm on a PC with `runs_games = no` (lane-claim-guard, skill-lane-guard).
 - On or off: the extra `fullauto` (set "Keeping your tools up to date"), off until switched on; it needs `hand_on`.
+
+## 55. Nothing piles up: faults routed and checked, the fix round on the person's go (0.135.0, 2026-12-10)
+
+Tefa (2026-12-10), after the fault list had grown to 141 rows nobody fixed and 133 "fix written" rows nobody checked:
+*"we had a system of writing down the faults but not a system that actually does anything about it"*; *"build a system
+where all the faults get repaired straight away, the keeper runs automatically and closes automatically, but when it's
+time to update Lanes with fixes, keep reminding me that it need doing, instead of doing it automatically"*. The same
+look found other lists with nothing acting on them (plan `plans/2026-12-10-nothing-piles-up-plan.md` on the board).
+- **Every fault has a number and an owner** (`tools/faults.py`): `faults.py add lanes|<project>|outside "<what>"`
+  gives `F-NNN`. A fault of a game or tool with a board goes **straight onto that board** as a `[PD]` row with its own
+  feature ID (`🐞 FAULT F-NNN: ...`), so the next session on it fixes it as ordinary work; a Lanes fault waits in the
+  fix queue (FAULTS.md's 🔴 group); `outside` is watched. `written F-NNN "<how>"` → 🟡 with the date; `fixed F-NNN
+  "<how checked>"` and `gone F-NNN "<why>"` → FIXED.
+- **A written fix is checked by evidence:** `faults.py check --close` (run by every Keeper round) closes a 🟡 row 14
+  days after its fix when no newer row names its number. A fault that comes back is a new row naming the old one.
+- **The fix round is the person's** (`/lanes:fixround`): never started by itself. While the queue holds anything, the
+  session start (the Keeper's brief), the close-out box (`🛠️ Lanes fixes`) and the light line say how many wait and
+  what to type. The round checks, fixes with a test each, releases both copies and marks the rows.
+- **The Keeper never wakes for work it cannot do:** a queued job that needs code (Project: lanes-plugin, or "Lanes
+  work") becomes a Lanes fault in the round (`keeper.py tofault <file>`) and leaves the queue, so the hourly wake ends.
+  The round also runs the evidence check and counts the piles; the window closes itself after (`keeper_autoclose`).
+- **One count of every pile** (`tools/piles.py`, `--slow` adds Gold Digger): the Lanes queue, fixes written, Keeper
+  jobs older than a day, the headset list, inbox notes older than 7 days per repo (`inbox_records =` names repos whose
+  inbox is a permanent record), reminders older than 14 days, run logs unread over 200 per game. Each over its limit
+  names the step that empties it.
+- **A save is not done while it left a pile** (with §53's headset tidy): the close-out and the light line also name an
+  inbox note older than a week in a repo whose board this save changed.
+- On or off: the extra `faults` (set "Everyday helpers").

@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""faults.py - the fault list that does something: every fault gets a number, an owner and a route (0.135.0, 2026-12-10).
+
+Asked for by Tefa, 2026-12-10, after the fault list had grown to 141 rows nobody fixed and 133 "fix written" rows
+nobody checked: "we had a system of writing down the faults but not a system that actually does anything about it";
+"build a system where all the faults get repaired straight away ... but when it's time to update Lanes with fixes,
+keep reminding me that it need doing, instead of doing it automatically". Plan: plans/2026-12-10-nothing-piles-up-plan.md
+on the board.
+
+    python faults.py add <owner> "<what is wrong>" [--pc "<PC>"]   a new fault, numbered F-NNN. <owner>:
+            lanes        Lanes itself (the plugin, its tools, BeG0nE): waits in the fix queue for /lanes:fixround
+            <project>    a game or tool with a board (status/<project>.md): goes STRAIGHT onto that board as a [PD]
+                         row with its own feature ID, so the next session on it fixes it as ordinary work
+            outside      not ours (another maker's tool, the game itself): watched, worked around
+    python faults.py written F-NNN "<how / which version>"   a fix is written: the row waits to be seen working
+    python faults.py fixed F-NNN "<how it was checked>"      fixed and checked: the row moves to FIXED
+    python faults.py gone F-NNN "<why>"                      closed without a fix (the build is gone, not wanted)
+    python faults.py list [queue|written|games|outside]      the open rows
+    python faults.py count                                   one line: how many in each group
+    python faults.py remind                                  the reminder line while Lanes faults wait ('' when none)
+    python faults.py check [--close]                         written fixes with no sign of the fault for CHECK_DAYS
+                                                             days: listed, or (--close) moved to FIXED as checked
+    python faults.py number                                  give every row without a number its F-NNN (migration)
+
+THE RULES IT KEEPS:
+  - A Lanes fault is never fixed or released by itself: it waits, and every session start, close-out and Keeper round
+    says so in one line until the person types /lanes:fixround (Tefa: "keep reminding me").
+  - A fault of a game or tool with a board is that board's work at once ([PD] row, feature ID, pointer back here).
+  - A written fix is checked by evidence: a row in the written group CHECK_DAYS days after its fix with no newer row
+    naming its number closes as "not seen again". A fault that comes back is a new row that names the old number.
+Writes only: FAULTS.md on the board, and status/<project>.md + feature-ids.md for a project's fault (through
+featureid.py). Each change is one commit. On or off: `faults` (features.py).
+"""
+import os
+import re
+import sys
+from datetime import date, datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lanes_common  # noqa: E402
+import doorman as D  # noqa: E402
+import featureid as FID  # noqa: E402
+
+FEATURE = "faults"
+CHECK_DAYS = 14                        # a written fix with no sign of the fault for this long is checked
+FILE = "FAULTS.md"
+GROUPS = [("queue", "### 🔴 Lanes: waiting for a fix round (type /lanes:fixround; new rows go at the top)"),
+          ("written", "### 🟡 A fix is written: waiting to be seen working"),
+          ("games", "### 🎮 Games and tools with a board (each is also a [PD] row on that board)"),
+          ("outside", "### ⚪ Not ours (another maker's tool, the game itself): watched, worked around")]
+OLD_HEADS = {"🔴": "queue", "🟡": "written", "🎮": "games", "⚪": "outside"}
+ROW_RE = re.compile(r"^- `(F-\d+)` (\S+) · ")
+WRITTEN_RE = re.compile(r"🟡 written (\d{4}-\d{2}-\d{2})")
+DATE_RE = re.compile(r"20\d\d-\d\d-\d\d")
+
+
+# ----- where things are -----
+def board(args):
+    if "--board" in args:
+        return args[args.index("--board") + 1]
+    b = D.conf().get("board", "")
+    return D.expand(b) if b else ""
+
+
+def is_on():
+    try:
+        import features
+        return features.is_on(FEATURE)
+    except Exception:  # noqa: BLE001
+        return True
+
+
+# ----- the file -----
+class Book:
+    """FAULTS.md split into its parts: the head (up to ## OPEN), the groups' rows, and the FIXED part"""
+
+    def __init__(self, text):
+        lines = text.split("\n")
+        o = lines.index("## OPEN") if "## OPEN" in lines else len(lines)
+        f = lines.index("## FIXED") if "## FIXED" in lines else len(lines)
+        self.head = lines[:o + 1]
+        self.rows = {k: [] for k, _ in GROUPS}
+        self.loose = []
+        cur = "queue"
+        for l in lines[o + 1:f]:
+            if l.startswith("### "):
+                cur = next((v for k, v in OLD_HEADS.items() if k in l[:8]), cur)
+            elif l.startswith("- "):
+                self.rows[cur].append(l)
+            elif l.strip() and not l.startswith("_"):
+                self.loose.append(l)
+        self.fixed = lines[f + 1:] if f < len(lines) else []
+
+    def text(self):
+        out = list(self.head) + [""]
+        for k, title in GROUPS:
+            out += [title, ""]
+            for r in self.rows[k]:
+                out += [r, ""]
+        out += ["## FIXED", ""]
+        body = self.fixed[:]
+        while body and not body[0].strip():
+            body = body[1:]
+        return "\n".join(out + body)
+
+    def numbers(self):
+        n = 0
+        for rows in list(self.rows.values()) + [self.fixed]:
+            for r in rows:
+                for m in re.finditer(r"`F-(\d+)`", r):
+                    n = max(n, int(m.group(1)))
+        return n
+
+    def find(self, fid):
+        for k, rows in self.rows.items():
+            for i, r in enumerate(rows):
+                m = ROW_RE.match(r)
+                if m and m.group(1) == fid:
+                    return k, i
+        return None, None
+
+    def add_fixed(self, line):
+        body = self.fixed[:]
+        while body and not body[0].strip():
+            body = body[1:]
+        self.fixed = ["", line, ""] + body
+
+
+def path_of(b):
+    return os.path.join(b, FILE)
+
+
+def load(b):
+    with open(path_of(b), encoding="utf-8") as f:
+        return Book(f.read())
+
+
+def store(b, book):
+    with open(path_of(b), "w", encoding="utf-8", newline="\n") as f:
+        f.write(book.text())
+
+
+def save(b, paths, message, args):
+    FID.save(b, paths, message, list(args) + ["--quiet"])     # the answer's first word stays the fault's number
+
+
+# ----- what a row says -----
+def owner(row):
+    m = ROW_RE.match(row)
+    return m.group(2) if m else ""
+
+
+def written_on(row):
+    m = WRITTEN_RE.search(row)
+    if m:
+        return m.group(1)
+    m = re.search(r"FIX WRITTEN (\d{4}-\d{2}-\d{2})|[Ff]ix(?:ed)? (?:written )?(\d{4}-\d{2}-\d{2})", row)
+    if m:
+        return m.group(1) or m.group(2)
+    dates = DATE_RE.findall(row)
+    return max(dates) if dates else ""
+
+
+def short(row, n=110):
+    t = ROW_RE.sub("", row)
+    t = re.sub(r"[*`]", "", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t if len(t) <= n else t[:n - 3].rstrip() + "..."
+
+
+# ----- the commands -----
+def cmd_add(b, who, what, args):
+    if not what.strip():
+        print("faults: say what is wrong: add <owner> \"<what>\"")
+        return 2
+    pc = args[args.index("--pc") + 1] if "--pc" in args else (D.conf().get("machine_name") or "")
+    book = load(b)
+    fid = "F-%03d" % (book.numbers() + 1)
+    stamp = date.today().isoformat()
+    touched = [path_of(b)]
+    if who in ("lanes", "outside"):
+        group = "queue" if who == "lanes" else "outside"
+        line = "- `%s` %s · %s%s: %s" % (fid, who, stamp, (", " + pc) if pc else "", what.strip())
+    else:
+        if not os.path.isfile(FID.status_path(b, who)):
+            print("faults: no board status/%s.md: the owner is lanes, outside, or a project with a board" % who)
+            return 2
+        bid = board_row(b, who, fid, what, args)
+        touched += [FID.status_path(b, who), os.path.join(b, "feature-ids.md")]
+        group = "games"
+        line = "- `%s` %s · %s%s: %s (on its board%s)" % (fid, who, stamp, (", " + pc) if pc else "", what.strip(),
+                                                         (" as " + bid) if bid else "")
+    book.rows[group].insert(0, line)
+    store(b, book)
+    save(b, [p for p in touched if os.path.isfile(p)], "Fault %s (%s): %s" % (fid, who, what.strip()[:70]), args)
+    print(fid)
+    if who == "lanes":
+        print("faults: it waits for /lanes:fixround (the reminder says so until then)")
+    return 0
+
+
+def board_row(b, project, fid, what, args):
+    """a [PD] row on the project's board for this fault, with its own feature ID when the game has a prefix"""
+    path = FID.status_path(b, project)
+    lines = FID.read(path) or []
+    at, rows = FID.open_block(lines)
+    if at is None:
+        return ""
+    prefix = FID.prefix_of(b, project, lines)
+    bid = FID.add_entry(b, project, prefix, "fault %s: %s" % (fid, what[:60])) if prefix else ""
+    row = "  [PD] %s🐞 FAULT %s: %s (FAULTS.md; done = `faults.py fixed %s \"<how checked>\"`)" % (
+        ("`[ID %s]` " % bid) if bid else "", fid, what.strip(), fid)
+    lines.insert(at + 1, row)
+    if re.search(r"\):\s*none\s*$", lines[at]):
+        lines[at] = re.sub(r":\s*none\s*$", ":", lines[at])
+    FID.write(path, lines)
+    return bid
+
+
+def move(b, fid, args, how, to):
+    book = load(b)
+    k, i = book.find(fid)
+    if k is None:
+        print("faults: no open row %s" % fid)
+        return 1
+    row = book.rows[k].pop(i)
+    stamp = date.today().isoformat()
+    if to == "written":
+        body = WRITTEN_RE.sub("", ROW_RE.sub("", row)).lstrip(" ·")
+        book.rows["written"].insert(0, "- `%s` %s · 🟡 written %s (%s) · %s" % (fid, owner(row), stamp, how, body))
+        label = "fix written"
+    else:
+        word = "FIXED" if to == "fixed" else "CLOSED"
+        book.add_fixed("- %s %s (%s) %s" % (word, stamp, how, row[2:]))
+        label = "fixed" if to == "fixed" else "closed"
+    store(b, book)
+    save(b, [path_of(b)], "Fault %s %s: %s" % (fid, label, how[:70]), args)
+    print("faults: %s %s" % (fid, label))
+    return 0
+
+
+def counts(b):
+    book = load(b)
+    c = {k: len(v) for k, v in book.rows.items()}
+    c["lanes_waiting"] = sum(1 for r in book.rows["queue"] if owner(r) in ("lanes", ""))
+    return c
+
+
+def remind_line(b):
+    try:
+        c = counts(b)
+    except (OSError, ValueError):
+        return ""
+    n = c["queue"]
+    if not n:
+        return ""
+    return ("🛠️ Lanes: %d fault(s) wait for a fix round: type  /lanes:fixround  when it suits (Claude fixes, tests and "
+            "releases them while you do your job)" % n)
+
+
+def due_for_check(row, today=None):
+    d = written_on(row)
+    if not d:
+        return False
+    try:
+        age = ((today or date.today()) - datetime.strptime(d, "%Y-%m-%d").date()).days
+    except ValueError:
+        return False
+    return age >= CHECK_DAYS
+
+
+def cmd_check(b, args):
+    book = load(b)
+    close = "--close" in args
+    later = "\n".join(r for k in ("queue", "games") for r in book.rows[k])
+    due = []
+    for r in book.rows["written"]:
+        m = ROW_RE.match(r)
+        fid = m.group(1) if m else ""
+        if due_for_check(r) and not (fid and re.search(r"\b%s\b" % re.escape(fid), later)):
+            due.append(r)
+    for r in due:
+        print("  %s  %s" % ("CHECKED" if close else "due", short(r, 120)))
+    if close and due:
+        stamp = date.today().isoformat()
+        for r in due:
+            book.rows["written"].remove(r)
+            book.add_fixed("- FIXED %s (checked by evidence: no sign of it for %d days after the fix of %s; a fault "
+                           "that comes back is a new row naming this one) %s" % (stamp, CHECK_DAYS, written_on(r), r[2:]))
+        store(b, book)
+        save(b, [path_of(b)], "Faults: %d written fix(es) checked by evidence (%d days, no sign)" % (len(due), CHECK_DAYS),
+             args)
+    print("faults: %d written fix(es) %s" % (len(due), "checked and moved to FIXED" if close else "due for the check"))
+    return 0
+
+
+def cmd_list(b, which):
+    book = load(b)
+    for k, title in GROUPS:
+        if which and k != which:
+            continue
+        print("%s (%d)" % (title.lstrip("# "), len(book.rows[k])))
+        for r in book.rows[k]:
+            m = ROW_RE.match(r)
+            print("  %-6s %-14s %s" % (m.group(1) if m else "-", (owner(r) or "-")[:14], short(r)))
+    return 0
+
+
+def cmd_number(b, args):
+    """give every open row without a number its F-NNN and an owner word (lanes / project / outside)"""
+    book = load(b)
+    n = book.numbers()
+    known = set(FID.projects(b))
+    done = 0
+    for k, rows in book.rows.items():
+        for i, r in enumerate(rows):
+            if ROW_RE.match(r):
+                continue
+            n += 1
+            who = guess_owner(r, k, known)
+            body = r[2:]
+            if k == "written":
+                d = written_on(r)
+                body = "🟡 written %s (%s) · %s" % (d or "?", "from the old list", body)
+            rows[i] = "- `F-%03d` %s · %s" % (n, who, body)
+            done += 1
+    store(b, book)
+    save(b, [path_of(b)], "Faults: %d row(s) numbered" % done, args)
+    print("faults: %d row(s) numbered (up to F-%03d)" % (done, n))
+    return 0
+
+
+GAME_WORDS = [("visceral-re8-vr", r"Village|visceral-re8|\bRE8\b|Ethan"), ("silent-hill-2-remake-vr", r"Silent Hill|\bSH2\b"),
+              ("the-darkness-vr", r"Darkness|\bdk_"), ("visceral-re2-vr", r"\bRE2\b|visceral-re2"),
+              ("visceral-re3-vr", r"\bRE3\b"), ("visceral-re4-vr", r"\bRE4\b"), ("hard-reset-vr", r"Hard Reset"),
+              ("prototype-vr", r"Prototype"), ("mad-max-vr", r"Mad Max"), ("ashes-2063-weapons", r"Ashes"),
+              ("it-never-gets-old-vr", r"Fallout|TTW|fnv-mcp"), ("hand-poser-vr", r"Hand Poser"),
+              ("window-view-vr", r"Window View"), ("blood-fresh-supply-vr-3d-guns", r"\bBlood\b")]
+
+
+def guess_owner(row, group, known):
+    head = row[:300]
+    if group == "outside":
+        return "outside"
+    if group == "games":
+        for p, pat in GAME_WORDS:
+            if re.search(pat, head) and p in known:
+                return p
+        return "games"
+    return "lanes"
+
+
+def main(argv):
+    lanes_common.utf8_console()
+    args = argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    b = board(args)
+    if not b or not os.path.isfile(path_of(b)):
+        if args[0] == "remind":
+            return 0
+        print("faults: no %s on the board (lanes.conf `board =`, or --board <path>)" % FILE)
+        return 2
+    if not is_on():
+        if args[0] != "remind":
+            print("faults: the faults extra is off on this PC (`features.py on %s`)" % FEATURE)
+        return 3
+    pos = [a for i, a in enumerate(args) if not a.startswith("--") and not (i and args[i - 1] in ("--board", "--pc"))]
+    cmd = pos[0]
+    if cmd == "remind":
+        line = remind_line(b)
+        if line:
+            print(line)
+        return 0
+    if cmd == "count":
+        c = counts(b)
+        print("faults: %d waiting for a Lanes fix round · %d fix(es) written, to be seen working · %d on game and tool "
+              "boards · %d not ours" % (c["queue"], c["written"], c["games"], c["outside"]))
+        return 0
+    if cmd == "list":
+        return cmd_list(b, pos[1] if len(pos) > 1 else "")
+    if cmd == "check":
+        return cmd_check(b, args)
+    if cmd == "number":
+        return cmd_number(b, args)
+    if cmd == "add" and len(pos) >= 3:
+        return cmd_add(b, pos[1], pos[2], args)
+    if cmd in ("written", "fixed", "gone") and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
+        return move(b, pos[1], args, pos[2], cmd)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

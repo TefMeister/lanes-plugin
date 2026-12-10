@@ -10,10 +10,11 @@ was cut off runs out after 12 hours. Written by `tools/clash.py doc`; edit the t
 - **the cross-project research sweep (/sr)** (`sr`): never two at once on either PC; not beside the full scan on either PC. Why: both would rewrite the one shared library.
 - **Out of Date (/od)** (`od`): never two at once on either PC; not beside the full scan, the weekly tool check (/gu), a Lanes release on either PC. Why: it rewrites front pages and descriptions and publishes downloads; two at once could publish twice.
 - **the weekly tool check (/gu)** (`gu`): never two at once on either PC; not beside the full scan, Out of Date (/od), code health (/ch) on either PC; not beside a Lanes update, Lanes setup on the same PC. Why: it puts tool copies back in step and installs updates; beside another it could undo the other's work.
-- **code health (/ch)** (`ch`): never two at once on either PC; not beside the full scan, the weekly tool check (/gu), a Lanes release on either PC. Why: it tidies our tools' code; a release or a second tidy at the same time would ship or tidy half of it.
+- **code health (/ch)** (`ch`): never two at once on either PC; not beside the full scan, the weekly tool check (/gu), the Lanes fix round (/lanes:fixround), a Lanes release on either PC. Why: it tidies our tools' code; a release or a second tidy at the same time would ship or tidy half of it.
 - **the GitHub sweep (/gs)** (`gs`): never two at once on either PC; not beside the full scan on either PC. Why: two would file the same notes into the inboxes twice.
 - **filing ideas** (`ideas`): never two at once on either PC. Why: two would file the same ideas twice and clear the phone page under each other.
 - **a save (/sp)** (`save`): never two at once on the same PC. Why: two saves at once in one clone root sweep each other's unsaved files into their commits.
+- **the Lanes fix round (/lanes:fixround)** (`fixround`): never two at once on either PC; not beside code health (/ch) on either PC. Why: two rounds would fix the same faults and number their releases the same; code health tidies the same files.
 - **a Lanes release** (`release`): never two at once on either PC; not beside Out of Date (/od), code health (/ch) on either PC. Why: two releases at once would number and publish over each other.
 - **a Lanes update** (`update`): never two at once on the same PC; not beside the weekly tool check (/gu), Lanes setup, taking Lanes off on the same PC. Why: two installs of the plugin on one PC at once leave it half one version, half the other.
 - **Lanes setup** (`setup`): never two at once on the same PC; not beside the weekly tool check (/gu), a Lanes update, taking Lanes off on the same PC. Why: it writes this PC's settings and installs programs; two at once write over each other.
@@ -27,5 +28,5 @@ was cut off runs out after 12 hours. Written by `tools/clash.py doc`; edit the t
 - **a game session (/lm, /ms, VR Bench's start, or a project's launcher)** (`live`): never two at once on the same PC; not beside Menu-o-matiC / Move-o-matiC, VR Bench on the same PC. Why: a PC runs one game at a time: two game sessions would fight over the screen, the keys, the headset and the frame-time numbers (Tefa, 2026-11-06: several /pd at once, only one live game).
 - **/pd, /lm or /ms on one project** (`lane`): never two at once on either PC (on one project). Why: two sessions changing one game's mod at once undo each other's work. Guarded by: the live claim on the board (lane-claim.sh, the /pd lock and their hooks).
 
-Every other command, hook, tool and extra of the plugin (140 of them) has a row saying why it needs no guard;
+Every other command, hook, tool and extra of the plugin (144 of them) has a row saying why it needs no guard;
 `clash.py audit` refuses a new one without a row.

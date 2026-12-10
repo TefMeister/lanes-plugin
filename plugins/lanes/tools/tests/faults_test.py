@@ -1,0 +1,182 @@
+"""faults_test.py - the fault list that does something, and the piles count (0.135.0, 2026-12-10).
+
+In a temp folder: a pretend board (a git repo) with FAULTS.md in the old shape (unnumbered rows in the four groups),
+a game board with a prefix. Checks: `number` gives every row its F-NNN and an owner; `add lanes` files into the fix
+queue and the reminder counts it; `add <project>` puts a [PD] row with a new feature ID on that board; `written` moves
+a row to the written group with today's date; `check` closes a written fix only after CHECK_DAYS with no newer row
+naming it; `fixed` and `gone` move rows to FIXED; the Keeper's `tofault` turns a code job into a Lanes fault and empties
+the queue; piles.py names the piles over their limits. Nothing is pushed. Exit 0 = pass."""
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import date, timedelta
+
+T = tempfile.mkdtemp(prefix="faults-")
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)
+B = os.path.join(T, "board")
+ROOT = os.path.join(T, "root")
+fails = 0
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except AttributeError:
+    pass
+OLD = (date.today() - timedelta(days=30)).isoformat()
+NEW = date.today().isoformat()
+
+FAULTS = """# Faults
+
+Rules here.
+
+## OPEN
+
+### 🔴 Lanes and our tools: not fixed yet
+
+- OPEN 2026-12-01, Build PC, Lanes: **the doorman forgets a thing.**
+
+### 🟡 Lanes and our tools: a fix is written
+
+- OPEN 2026-11-20, Build PC: **an old fault.** FIX WRITTEN %s (Lanes 0.120.0, tests pass).
+- OPEN 2026-12-09, Build PC: **a new fault.** FIX WRITTEN %s (Lanes 0.134.0).
+
+### 🎮 The game mods' own working parts
+
+- 2026-12-05, Build PC, Game X: **the gun jams.**
+
+### ⚪ Not ours
+
+- 2026-12-01: **the other maker's tool hangs** (not ours).
+
+## FIXED
+
+- FIXED 2026-11-01 something old.
+""" % (OLD, NEW)
+
+BOARD = """## Game X
+
+OPEN (2026-12-10):
+  [VR USER] `[ID GX-001]` wear b012.
+
+## Log
+"""
+
+
+def check(ok, what):
+    global fails
+    print(("PASS " if ok else "FAIL ") + what)
+    if not ok:
+        fails += 1
+
+
+def sh(args, env=None):
+    p = subprocess.run(args, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def read(*parts):
+    with open(os.path.join(B, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+write(os.path.join(B, "FAULTS.md"), FAULTS)
+write(os.path.join(B, "status", "game-x.md"), BOARD)
+write(os.path.join(B, "feature-ids.md"), "# Feature IDs\n\n## Game X (GX) <!-- game-x -->\n- GX-001 the reload\n")
+write(os.path.join(B, "keeper", "queue", "2026-11-11-224001-lanes-test.md"),
+      "# A job for the Keeper\n\nAsked: 2026-11-11 22:40 by PC2\nProject: lanes-plugin\n\nLanes work: test two saves.\n")
+os.makedirs(os.path.join(B, "keeper", "queue", "done"), exist_ok=True)
+write(os.path.join(ROOT, "game-x", "inbox", "2026-11-01-old-note.md"), "old\n")
+write(os.path.join(ROOT, "game-x", "inbox", "README.md"), "readme\n")
+write(os.path.join(ROOT, "mod-ideas", "inbox", "2026-09-01-idea.md"), "a record, never drained\n")
+conf = os.path.join(T, "lanes.conf")
+write(conf, "faults = on\nfeature_ids = on\nkeeper = on\nkeeper_mode = this_pc\ndisplay_name = Tefa\n"
+            "board = %s\nroot = %s\n" % (B.replace("\\", "/"), ROOT.replace("\\", "/")))
+ENV = dict(os.environ, LANES_CONFIG=conf, LANES_CONF=conf, LANES_STATE_DIR=os.path.join(T, "state"),
+           GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
+           GIT_COMMITTER_EMAIL="t@example.invalid")
+for a in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "start"]):
+    sh(["git", "-C", B, "-c", "core.autocrlf=false"] + a, env=ENV)
+
+
+def f(args):
+    return sh([sys.executable, os.path.join(TOOLS, "faults.py")] + args + ["--board", B, "--no-push"], env=ENV)
+
+
+# 1. number the old rows
+rc, out = f(["number"])
+text = read("FAULTS.md")
+check(rc == 0 and "5 row(s) numbered" in out, "number gives the five open rows their numbers (%s)" % out[-80:])
+check("- `F-001` lanes · OPEN 2026-12-01" in text, "a 🔴 row is a Lanes fault")
+check("`F-004` games · 2026-12-05" in text or "`F-004` game-x" in text, "a 🎮 row keeps its game group")
+check("`F-005` outside ·" in text, "a ⚪ row is not ours")
+check("🟡 written %s" % OLD in text, "a written row carries the date its fix was written")
+check("### 🔴 Lanes: waiting for a fix round" in text and "- FIXED 2026-11-01 something old." in text,
+      "the new group titles, and FIXED kept")
+
+# 2. the reminder
+rc, out = f(["remind"])
+check("1 fault(s) wait for a fix round" in out and "/lanes:fixround" in out, "the reminder counts the Lanes queue")
+
+# 3. add lanes / add a project
+rc, out = f(["add", "lanes", "the light line says something wrong"])
+check(rc == 0 and out.splitlines()[0] == "F-006", "add lanes gives the next number (%s)" % out[:40])
+rc, out = f(["remind"])
+check("2 fault(s)" in out, "... and the reminder counts it")
+rc, out = f(["add", "game-x", "the pistol's slide sticks"])
+board = read("status", "game-x.md")
+check(rc == 0 and "[PD] `[ID GX-002]` 🐞 FAULT F-007: the pistol's slide sticks" in board,
+      "a game's fault goes straight onto its board as a [PD] row with a new feature ID")
+check("`F-007` game-x ·" in read("FAULTS.md") and "as GX-002" in read("FAULTS.md"),
+      "... and the fault list points at it")
+rc, out = f(["add", "no-such-game", "x"])
+check(rc == 2, "an owner with no board is refused")
+
+# 4. written, check, fixed, gone
+rc, out = f(["written", "F-006", "Lanes 0.135.0: the line fixed"])
+text = read("FAULTS.md")
+check(rc == 0 and "- `F-006` lanes · 🟡 written %s (Lanes 0.135.0: the line fixed)" % NEW in text,
+      "written moves a row to the written group with today's date")
+rc, out = f(["check"])
+check("1 written fix(es) due" in out and "an old fault" in out and "a new fault" not in out,
+      "check: only the fix older than the evidence time is due (%s)" % out[-90:])
+rc, out = f(["check", "--close"])
+text = read("FAULTS.md")
+fixed = text.split("## FIXED")[1]
+check("an old fault" in fixed and "checked by evidence" in fixed, "check --close moves it to FIXED, saying how")
+check("a new fault" in text.split("## FIXED")[0], "the young fix stays")
+rc, out = f(["fixed", "F-001", "seen working in a real run"])
+check(rc == 0 and "seen working in a real run" in read("FAULTS.md").split("## FIXED")[1], "fixed moves a row to FIXED")
+rc, out = f(["gone", "F-005", "not ours: reported to its maker"])
+check(rc == 0 and "CLOSED" in read("FAULTS.md").split("## FIXED")[1], "gone closes a row without a fix")
+rc, out = f(["fixed", "F-999", "x"])
+check(rc == 1, "an unknown number is refused")
+
+# 5. the Keeper's code job becomes a Lanes fault
+rc, out = sh([sys.executable, os.path.join(TOOLS, "keeper.py"), "tofault", "2026-11-11-224001-lanes-test.md"], env=ENV)
+check(rc == 0 and "is now Lanes fault F-008" in out, "a Keeper code job becomes a Lanes fault (%s)" % out[-90:])
+check(not os.path.exists(os.path.join(B, "keeper", "queue", "2026-11-11-224001-lanes-test.md"))
+      and os.path.exists(os.path.join(B, "keeper", "queue", "done", "2026-11-11-224001-lanes-test.md")),
+      "... and leaves the queue, so the hourly wake stops")
+check("`F-008` lanes · " in read("FAULTS.md") and "Lanes work: test two saves" in read("FAULTS.md"),
+      "... with its words in the fault")
+
+# 6. piles
+sys.path.insert(0, TOOLS)
+os.environ.update(LANES_CONFIG=conf, LANES_CONF=conf)
+import piles  # noqa: E402
+rows = piles.report(B, ROOT, everything=True)
+text = "\n".join(l for _, l in rows)
+over = "\n".join(l for o, l in rows if o)
+check("Lanes faults waiting for a fix round: 1" in over, "piles: the Lanes queue is over its limit (%s)" % over[:80])
+check("game-x 1" in over and "mod-ideas" not in text, "piles: an old inbox note counts, a permanent record does not")
+check("Keeper jobs older than a day: 0" in text, "piles: the emptied Keeper queue is no pile")
+
+print("%d failure(s)" % fails)
+sys.exit(1 if fails else 0)

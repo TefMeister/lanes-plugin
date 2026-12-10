@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SessionStart hook: faults get a number, an owner and a route (0.135.0, 2026-12-10). Tells the session to file every
+# fault through tools/faults.py, never by hand, so a game's fault lands on its board as work and a Lanes fault waits
+# for the person's /lanes:fixround. Tefa (2026-12-10): "we had a system of writing down the faults but not a system that
+# actually does anything about it". Optional: the extra `faults`. Silent on every failure path.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+PY=""
+for cand in python3 python py; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  "$cand" -c "" >/dev/null 2>&1 || continue
+  PY="$cand"; break
+done
+[ -n "$PY" ] || exit 0
+"$PY" "${PLUGIN_ROOT}/tools/features.py" is-on faults >/dev/null 2>&1 || exit 0
+
+T="${PLUGIN_ROOT}/tools/faults.py"
+printf '%s' "FAULTS (lanes plugin): every fault you find goes on the fault list the same session, through the tool, never by hand: \`python \"${T}\" add <owner> \"<what is wrong, plain words, where the detail lives>\"\`, owner = lanes (Lanes itself) / <project> (a game or tool with a board: it lands on that board as a [PD] row with its own feature ID, so fix it as ordinary work in that game's sessions) / outside (not ours). A fix you write: \`written F-NNN \"<version / how>\"\`; checked working: \`fixed F-NNN \"<how checked>\"\`; no longer true: \`gone F-NNN \"<why>\"\`. Lanes faults wait for the person's /lanes:fixround: NEVER start that round or release Lanes fixes by yourself; when the start lines say Lanes faults wait, say so in your first reply. Before a save is done, a fault you fixed in this session is marked." \
+  | "$PY" "${SCRIPT_DIR}/emit_context.py"
+exit 0

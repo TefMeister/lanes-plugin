@@ -5,8 +5,8 @@ was open. On 2026-11-05 eight Village reports (10:11 to 10:34) were filed on the
 the session ended; the home PC committed them by hand later. Every BeG0nE report commit before that was a session's.
 
 WHAT IT TOUCHES, AND WHAT IT NEVER DOES.
-  * Only new or changed files inside each tool's own data folder (<BeG0nE>/<tool>/data/...), the folders the filers
-    write. Committed with an explicit file list (`git commit --only -- <files>`), so whatever a session has staged or
+  * Only new or changed files inside each tool's own data and knowledge folders (<BeG0nE>/<tool>/data/...,
+    <tool>/knowledge/..., 0.135.0), the folders the filers write. Committed with an explicit file list (`git commit --only -- <files>`), so whatever a session has staged or
     changed elsewhere in that clone is left exactly as it was. Never `git add -A`.
   * Skips the whole pass when git is busy there (index.lock, a rebase or merge half-way): a session is working.
   * Pulls only when nothing else in the clone is changed (no autostash, so no stash can be left behind), and only
@@ -64,7 +64,10 @@ def save(repo, folders, label="reports"):
         why = _busy(repo)
         if why:
             return "autosave: skipped, %s; tried again next time" % why
-        specs = [f + "/data" for f in folders if os.path.isdir(os.path.join(repo, f, "data"))]
+        # 0.135.0: the knowledge a filer rebuilds from the reports (camera-jitter/knowledge: FINDINGS.md,
+        # patterns.json) goes with them; it was left unsaved and made every session start say NOT SAVED (2026-12-10)
+        specs = [f + "/" + sub for f in folders for sub in ("data", "knowledge")
+                 if os.path.isdir(os.path.join(repo, f, sub))]
         files = _changed(repo, specs) if specs else []
         if not files:
             return ""

@@ -31,6 +31,9 @@ THE KEEPER (a session on the Keeper PC, or the Keeper session on this PC): /lane
     python keeper.py wanted [--pull]  one line: how many things wait for a round (what the doorman asks before
                                       it starts a round by itself)
     python keeper.py finish <file>    a queued job is done (moved to queue/done, saved)
+    python keeper.py tofault <file>   0.135.0: a queued job that needs code (a Keeper writes none) becomes a Lanes fault
+                                      for /lanes:fixround and leaves the queue (so the hourly wake stops); the round
+                                      does this by itself for jobs whose Project is lanes-plugin
     python keeper.py done <job>       a regular job was done today (the reminders stop until it is due again)
     python keeper.py jobs             the regular jobs, when each was last done, when it is due
     python keeper.py jobs add <name> <every days> "<what to type>" "<what it is>"
@@ -292,6 +295,17 @@ def cmd_brief():
     lines = link_lines()
     if role() in ("developer", "both"):
         lines += due_lines()
+        # 0.135.0: the Lanes fix round is never started by itself; the person is reminded at every start until then
+        tools = os.path.dirname(os.path.abspath(__file__))
+        try:
+            r = hidden.run([sys.executable, os.path.join(tools, "faults.py"), "remind"], capture_output=True,
+                           text=True, timeout=30)
+            if (r.stdout or "").strip():
+                lines.append(r.stdout.strip() + ". Say this in your first reply, every session until it is done "
+                             "(Tefa 2026-12-10: \"keep reminding me that it need doing, instead of doing it "
+                             "automatically\").")
+        except Exception:  # noqa: BLE001
+            pass
         f = P.folders()
         for _, r in P.labels(f["receipts"]):
             if r.get("status") == P.REFUSED and os.path.isfile(os.path.join(f["outbox"], r["id"] + ".json")):
@@ -363,6 +377,40 @@ def cmd_finish(name):
     return 0
 
 
+def is_code_job(text):
+    """0.135.0: a job only a building session can do (the Keeper writes no code): Lanes work"""
+    return bool(re.search(r"^Project:\s*lanes(-plugin)?\s*$", text, re.M) or re.search(r"\bLanes work\b", text))
+
+
+def cmd_tofault(name, quiet=False):
+    """0.135.0 (Tefa 2026-12-10): three Lanes jobs from 2026-11-11 to 11-15 sat in the queue for a month; a Keeper may
+    not write code, so they never left, and every hour the doorman woke a new Keeper window for them. A code job
+    becomes a Lanes fault (faults.py), which /lanes:fixround works, and leaves the queue."""
+    src = os.path.join(home(), "queue", os.path.basename(name))
+    if not os.path.isfile(src):
+        print("keeper: no such queued job: " + os.path.basename(name))
+        return 1
+    with open(src, encoding="utf-8") as f:
+        text = f.read()
+    body = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith("# ")
+            and not re.match(r"^(Asked|Project|Raised):", l)]
+    asked = re.search(r"^Asked:\s*(\S+)", text, re.M)
+    what = "Keeper job of %s, moved to the fix queue (a Keeper writes no code): %s (the whole job: keeper/queue/done/%s)" % (
+        asked.group(1) if asked else "?", re.sub(r"^#+\s*", "", " ".join(body))[:400], os.path.basename(src))
+    r = hidden.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "faults.py"), "add",
+                    "lanes", what], capture_output=True, text=True)
+    if r.returncode != 0:
+        print("keeper: could not file it as a fault: " + (r.stdout + r.stderr).strip()[-200:])
+        return 1
+    m = re.search(r"\bF-\d+\b", r.stdout or "")
+    fid = m.group(0) if m else "?"
+    dst = os.path.join(home(), "queue", "done", os.path.basename(src))
+    os.replace(src, dst)
+    keep([src, dst], "Keeper: %s became fault %s" % (os.path.basename(src), fid))
+    print("keeper: %s is now Lanes fault %s (waits for /lanes:fixround)" % (os.path.basename(src), fid))
+    return 0
+
+
 ROUND_LOCK = os.path.join(D.STATE_DIR, "keeper-round.lock")
 ROUND_LOCK_MIN = 60          # a round cut off (window closed) frees itself after this long
 MIN_S = 60                      # seconds in a minute
@@ -426,6 +474,12 @@ def cmd_round(mark):
     print("THE KEEPER'S ROUND (%s%s)" % ("one PC" if mode() == "this_pc" else "two PCs",
                                          ", last round " + since if since else ", first round"))
     queue = sorted(n for n in os.listdir(os.path.join(home(), "queue")) if n.endswith(".md"))
+    if not mark:
+        for n in list(queue):                     # 0.135.0: code jobs go to the Lanes fix queue by themselves
+            with open(os.path.join(home(), "queue", n), encoding="utf-8") as f:
+                code = is_code_job(f.read())
+            if code and cmd_tofault(n) == 0:
+                queue.remove(n)
     print("\n1. Jobs handed over (%d):" % len(queue))
     for n in queue:
         with open(os.path.join(home(), "queue", n), encoding="utf-8") as f:
@@ -454,6 +508,21 @@ def cmd_round(mark):
     print("\n4. Regular jobs due (%d):" % len(due))
     for j in due:
         print("   - %s: type %s  (%s)" % (j["name"], j["type"], j["what"]))
+    if not mark:
+        # 0.135.0 (Tefa 2026-12-10, "a system that actually does anything about it"): the round checks written fixes
+        # by evidence and counts every pile; both run here, nothing for the window to decide
+        tools = os.path.dirname(os.path.abspath(__file__))
+        print("\n5. Faults: written fixes with no sign of the fault for two weeks are checked and closed:")
+        r = hidden.run([sys.executable, os.path.join(tools, "faults.py"), "check", "--close"], capture_output=True,
+                       text=True)
+        print("   " + "\n   ".join(((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-6:] or ["(nothing)"]))
+        r = hidden.run([sys.executable, os.path.join(tools, "faults.py"), "remind"], capture_output=True, text=True)
+        if (r.stdout or "").strip():
+            print("   " + r.stdout.strip() + "   (say it in the report; never start the fix round yourself)")
+        print("\n6. Piles over their limit (say them in the report, one line each):")
+        r = hidden.run([sys.executable, os.path.join(tools, "piles.py"), "--slow"], capture_output=True, text=True,
+                       timeout=400)
+        print("   " + "\n   ".join(((r.stdout or "").strip().splitlines()[1:]) or ["(none)"]))
     if mark:
         st["last_round"] = time.strftime("%Y-%m-%d %H:%M:%S")
         save_state(st)
@@ -571,6 +640,9 @@ def main(argv):
         return cmd_ask(argv[1:])
     if verb == "finish" and len(argv) > 1:
         return cmd_finish(argv[1])
+    if verb == "tofault" and len(argv) > 1:
+        refresh()
+        return cmd_tofault(argv[1])
     if verb == "round":
         return cmd_round("--mark" in argv)
     if verb == "wanted":

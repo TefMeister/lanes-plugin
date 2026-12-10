@@ -1007,7 +1007,14 @@ def close_box(conf, session):
     except Exception:  # noqa: BLE001 - a check that cannot run never stops the box
         tidy_need, tidy_line = [], ""
     if tidy_line:
-        lines.append("| 🧪 Headset list | ⚠️ %s |" % tidy_line)
+        lines.append("| 🧪 Boards | ⚠️ %s |" % tidy_line)
+    try:        # 0.135.0: the Lanes fix round is never started by itself; the box reminds until it is done
+        import faults
+        fix_line = faults.remind_line(board) if board else ""
+    except Exception:  # noqa: BLE001
+        fix_line = ""
+    if fix_line:
+        lines.append("| 🛠️ Lanes fixes | %s |" % fix_line.replace("🛠️ ", ""))
     if green and roots and unanswered:
         # 0.105.0 (audit P8, 2026-11-06): the Inspector's hold sits on `git push`, and with inspector_notes_local the
         # notes never go to GitHub, so nothing held; verdicts were given in 3 of 96 home sessions. The work is on

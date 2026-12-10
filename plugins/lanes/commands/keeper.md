@@ -24,11 +24,13 @@ example to change the plugin itself: that session shows a short plan and waits f
    are uploaded when it has ended, and this session waits like every other (the notice says how).
 1. `python "${CLAUDE_PLUGIN_ROOT}/tools/parcel.py" receive` (two PCs; the doorman also does this by itself every
    minute, so usually nothing waits). A refused parcel is NOT forced: its receipt already tells the other side why.
-2. `python "${CLAUDE_PLUGIN_ROOT}/tools/keeper.py" round` and work down its four lists. **One round at a time**
+2. `python "${CLAUDE_PLUGIN_ROOT}/tools/keeper.py" round` and work down its lists. **One round at a time**
    (0.112.0): when it says ANOTHER KEEPER ROUND IS RUNNING (exit 3), say so in one line and stop; touch nothing, mark
    nothing. Run each step on its own (never chain the front-page edit and `--mark` with `;`: a failed edit must stop
    the mark).
-   - **Jobs handed over:** do each, then `keeper.py finish <file>`.
+   - **Jobs handed over:** do each, then `keeper.py finish <file>`. A job that needs code (the Keeper writes none)
+     becomes a Lanes fault: `keeper.py tofault <file>` (the round already does this by itself for Lanes jobs, 0.135.0),
+     so it leaves the queue and no window is woken for it again.
    - **Uploaded since the last round:** for each project, look at what was uploaded (`git log` of those steps) and
      its note ("moved forward: ..."). With a note: refresh the project's front-page row (one sentence, "where it
      stands"), its stage in the machine-readable index, and add ONE dated line to the activity log. Without a note
@@ -37,6 +39,10 @@ example to change the plugin itself: that session shows a short plan and waits f
    - **Refused hand-overs:** nothing to do here but mention them in the report.
    - **Regular jobs due:** run each (it names the exact command), then `keeper.py done <job>`. A long one (the
      weekly check-up) may be left for the person to start: then it stays due and the other side keeps reminding.
+   - **Faults (5) and piles (6)** (0.135.0, PROTOCOL §55): the round has already checked the written fixes by evidence
+     and counted the piles. Put the 🛠️ Lanes reminder and each pile over its limit in the report, one line each.
+     **Never start the fix round yourself** (`/lanes:fixround` is the person's); a game's or tool's fault you meet goes
+     onto its board with `faults.py add <project> "<what>"`.
 3. Checks on everything uploaded this round: nothing that identifies a person (the privacy guard already refused
    such a push; read its refusal, never skip it), no untouched app file, nothing over the host's size limit, spelling
    of what a visitor reads.

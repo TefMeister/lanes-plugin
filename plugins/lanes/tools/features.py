@@ -184,6 +184,15 @@ FEATURES = {
                             "works, its newest test comes off the board and every older test of the same feature is "
                             "crossed off with it, and once a week you get one tick list of every test waiting for you",
                     "link": GH + "tools/featureid.py"},
+    # 0.135.0 (Tefa 2026-12-10): "we had a system of writing down the faults but not a system that actually does
+    # anything about it"
+    "faults": {"label": "Faults that get fixed, and no pile left alone", "set": "everyday",
+               "what": "every fault gets a number and an owner: a game's goes straight onto that game's board as work, "
+                       "a Lanes fault waits for a fix round you start with /lanes:fixround (you are reminded until "
+                       "then, never started by itself), a written fix is checked after two weeks; and one count of "
+                       "every to-do list (faults, Keeper jobs, inbox notes, reminders, unread run logs) says which "
+                       "one is over its limit",
+               "link": GH + "tools/faults.py"},
     "livecheck": {"label": "Live checker beside game runs", "set": "checkup",
                   "what": "while Claude runs a game for you, a quiet watcher says at once when an error box is on screen, "
                           "the game stops answering, the game's own log never starts, or its logs are not being "

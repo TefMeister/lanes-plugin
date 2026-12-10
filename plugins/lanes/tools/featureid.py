@@ -619,12 +619,25 @@ def save_check(b=None, hours=12):
         b = b or board([])
         if not b or not is_on():
             return [], ""
-        need = [p for p in recent_projects(b, hours) if tidy_notes(b, p)[0]]
+        recent = recent_projects(b, hours)
+        need = [p for p in recent if tidy_notes(b, p)[0]]
         write_live(b, [], quiet=True)
-        if not need:
+        # 0.135.0: an inbox note older than a week in a repo this save worked on is drained before the save is done
+        try:
+            import piles
+            old = piles.inboxes(piles.clone_root())
+        except Exception:  # noqa: BLE001
+            old = {}
+        drain = [p for p in recent if old.get(p)]
+        parts = []
+        if need:
+            parts.append("headset list: %d board(s) to tidy: %s (`featureid.py tidy %s`)" % (
+                len(need), ", ".join(need), " ".join(need)))
+        if drain:
+            parts.append("inbox notes older than a week to drain: %s" % ", ".join("%s (%d)" % (p, old[p]) for p in drain))
+        if not parts:
             return [], ""
-        return need, "headset list: %d board(s) to tidy before this save is done: %s (`featureid.py tidy %s`)" % (
-            len(need), ", ".join(need), " ".join(need))
+        return sorted(set(need + drain)), "; ".join(parts) + " - before this save is done"
     except Exception:  # noqa: BLE001 - a check that cannot run never stops a save
         return [], ""
 

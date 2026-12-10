@@ -51,11 +51,14 @@ def main():
     write(os.path.join(a, "ghost-hand", "data", "village", "r1", "summary.json"), "{}\n")
     write(os.path.join(a, "README.md"), "a session is editing this\n")
     write(os.path.join(a, "ideas", "new-idea.md"), "not ours\n")
+    write(os.path.join(a, "camera-jitter", "knowledge", "FINDINGS.md"), "rebuilt\n")   # 0.135.0
     line = autosave.save(a, ["ghost-hand", "camera-jitter"])
     check("pushed" in line, "a filed report is committed and pushed (%s)" % line)
     remote_files = git(bare, "ls-tree", "-r", "--name-only", "main")
     check("ghost-hand/data/village/r1/report.md" in remote_files, "the report is on the pretend GitHub")
     check("ideas/new-idea.md" not in remote_files, "a file outside the data folders is not committed")
+    check("camera-jitter/knowledge/FINDINGS.md" in remote_files,
+          "0.135.0: the knowledge a filer rebuilt goes with the reports (it was left unsaved every day)")
     st = git(a, "status", "--porcelain")
     check(" M README.md" in st and "?? ideas/" in st, "the session's own changes are left as they were")
 

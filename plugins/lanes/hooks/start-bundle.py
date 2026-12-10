@@ -19,7 +19,7 @@ import hidden  # noqa: E402  the one way Lanes starts a program: never a black w
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # (script, its own arguments) in the order their text should appear
-PARTS = [("name-rule", []), ("repo-rule", []), ("talk-rule", []), ("straight-talk", []), ("tools-rule", []), ("featureid-rule", []), ("fullauto-brief", []),
+PARTS = [("name-rule", []), ("repo-rule", []), ("talk-rule", []), ("straight-talk", []), ("tools-rule", []), ("featureid-rule", []), ("faults-rule", []), ("fullauto-brief", []),
          ("setup-nudge", []), ("gu-nudge", []), ("gd-shelve", ["nudge"]), ("shortcut-offer", []),
          ("switch-off-audit", []), ("handon-brief", [])]   # 0.119.0: a close that never happened   # 0.118.2: a switch-off that skipped the guard, said once
 PART_TIMEOUT_S = 15        # one part; the whole hook has 60 in hooks.json
