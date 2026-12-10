@@ -14,7 +14,7 @@
 #
 # USAGE
 #   owed.sh                         # check: SILENT unless THIS machine owes something
-#   owed.sh add <ROLE> "<title>"    # raise one for a machine; body is read from stdin
+#   owed.sh add <ROLE> "<title>" ["<body>"]   # raise one for a machine; body as the 3rd word, or piped in
 #   owed.sh list [<ROLE>|--all]     # what is queued, for one machine or all of them
 #   owed.sh show <file>             # print one item in full
 #   owed.sh done <file>             # clear one, by its exact name - never a pattern
@@ -232,8 +232,10 @@ case "$MODE" in
       echo "owed add: $file already exists. Items are create-only; pick a different title." >&2
       exit 2
     fi
-    body=""
-    [ -t 0 ] || body="$(cat)"
+    body="${4:-}"
+    # 0.135.1 (F-108): run from a background shell, stdin is open but never ends, and a bare `cat` waited for minutes;
+    # the body comes as a 4th argument, else from piped input for at most 5 s
+    if [ -z "$body" ] && [ ! -t 0 ]; then body="$(timeout 5 cat 2>/dev/null)"; fi
     {
       echo "# $title"
       echo

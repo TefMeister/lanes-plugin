@@ -323,5 +323,12 @@ with tempfile.TemporaryDirectory() as _kd:
 check("the number-pad dot key is in the key table",
       any(isinstance(v, dict) and "numpaddot" in v for v in vars(_W).values()))
 
+# 0.135.1 (F-096): a turn to the left ("-300,0") is a value, not an option
+import subprocess as _sp  # noqa: E402
+_r = _sp.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "move_o_matic.py"), "turn",
+              "NoSuchWindowForTheTest", "-300,0"], capture_output=True, text=True)
+check("turn takes a negative number pair (a left turn) as its value",
+      "no visible window" in (_r.stdout + _r.stderr) and "unrecognized" not in (_r.stdout + _r.stderr))
+
 print(f"\n{len(FAILS)} failed" if FAILS else "\nall passed")
 sys.exit(1 if FAILS else 0)

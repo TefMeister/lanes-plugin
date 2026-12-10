@@ -558,6 +558,10 @@ rc_reply g2 "I closed the game and swapped the build; the game needs a restart: 
 rc_reply h1 "Hold both controllers up in front of you."
 rc_reply h1 "The log shows the hands moved."
 assert_contains "No test running right now" "$OUT" "after a hold request, a reply that does not free them is handed back"
+# 0.135.1 (F-001): "still holds the release lock" is no person holding anything
+rc_reply h4 "Waiting: the other window's public release still holds the release lock."
+rc_reply h4 "Both copies are out."
+[ -z "$OUT" ] && ok "a lock that still holds is not a person holding the controllers" || fail "a held lock asked for the hands-free line (out=$OUT)"
 # 0.126.0 (issue #22): a Keeper window left running asks for no tick; a busy shell line never takes one
 rc_reply k1 "Leave it running: the minimised Keeper window finishes by itself."
 rc_reply k1 "Done. You can close that window now."

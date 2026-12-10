@@ -60,6 +60,7 @@ HOW TO SPEND LITTLE (the point of the tool; see README.md):
   4. `mark` each screen as you reach it. Next time, `run` replays everything with no pictures at all.
 """
 import argparse
+import re
 import json
 import os
 import sys
@@ -604,6 +605,12 @@ def main(doc=__doc__, extra=None):
     if extra:
         extra(sub)
     add_exe_option(sub)
+    # 0.135.1 (F-096): "turn WINDOW -300,0" (a turn to the left) was taken for an option and 154 turns failed quietly in
+    # the RE4 play loop; a number pair with a minus in front is a value, on the top parser and every command's own
+    signed = re.compile(r"^-\d+(?:\.\d+)?(?:,-?\d+(?:\.\d+)?)*$")
+    p._negative_number_matcher = signed
+    for sp in sub.choices.values():
+        sp._negative_number_matcher = signed
     a = p.parse_args()
     import mom_window as W
     set_exe(a)

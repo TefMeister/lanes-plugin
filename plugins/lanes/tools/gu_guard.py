@@ -402,6 +402,12 @@ def cmd_before(items):
 def cmd_after():
     state = load_state()
     if not state.get("baseline"):
+        if state.get("when") and not checks():
+            # 0.135.1 (F-050): "before" was run on a PC with no build checks; "run before first" sent the person in a
+            # circle. Nothing was compared, so nothing can have broken.
+            print("No build checks are set on this PC, so there was nothing to compare before and after: the update is "
+                  "kept. (Add build_check lines to lanes.conf to have updates test-built.)")
+            return 0
         print("No baseline: run `gu_guard.py before <item>...` before installing.")
         return 2
     print("After the update:")

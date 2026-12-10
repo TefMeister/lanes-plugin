@@ -79,5 +79,10 @@ out=$("$PY" "$TOOL" after 2>&1); rc=$?
 check "the second update breaks it: only psutil is to go back" 'echo "$out" | grep -q "pip:psutil: back to 6.1.0" && ! echo "$out" | grep -q "LLVM-MinGW.UCRT: back to"'
 check "the update proved safe earlier is named as not suspected" 'echo "$out" | grep -q "not suspected: winget:MartinStorsjo.LLVM-MinGW.UCRT"'
 
+# 0.135.1 (F-050): a PC with no build checks: "after" says nothing was compared, never "run before first"
+printf 'gu_ask = yes\n' > "$T/nochecks.conf"
+out=$(LANES_CONFIG="$T/nochecks.conf" LANES_STATE_DIR="$T/state-nc" "$PY" "$TOOL" before winget:7zip.7zip 2>&1; LANES_CONFIG="$T/nochecks.conf" LANES_STATE_DIR="$T/state-nc" "$PY" "$TOOL" after 2>&1)
+check "no build checks: after says nothing was compared and keeps the update" 'echo "$out" | grep -q "nothing to compare before and after" && ! echo "$out" | grep -q "No baseline"'
+
 echo "gu-guard-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

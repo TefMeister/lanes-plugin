@@ -11,8 +11,8 @@ slash command to the /fullscan function". /lanes:ch follows this tool; PROTOCOL 
     python ch.py repos                 the repos it looks after (lanes.conf `ch_repo =`, else every `ours =`)
     python ch.py backup                the working copy, BEFORE any change: a `pre-ch-<date>` tag in every repo,
                                        pushed to GitHub, and a bundle of each repo's full history in the backup
-                                       folder (lanes.conf `ch_backup =`, else <transfer>/Code health backups,
-                                       else ~/Lanes code health backups)
+                                       folder (lanes.conf `ch_backup =`, else ~/Lanes code health backups;
+                                       never the synced transfer folder, 0.135.1)
     python ch.py scan [--json]         the read-only look, in plain words: possible errors, code with no caller left
                                        anywhere (tests and docs count as callers), settings that are named but never
                                        used, twin copies that drifted apart, and leftovers taking space on this PC
@@ -76,9 +76,9 @@ def backup_dir():
     own = gu.conf_values("ch_backup")
     if own:
         return own[-1]
-    t = gu.conf_values("transfer")
-    return os.path.join(t[-1], "Code health backups") if t else os.path.join(os.path.expanduser("~"),
-                                                                           "Lanes code health backups")
+    # 0.135.1 (F-016): never the transfer folder: it is a synced cloud folder (MEGA, nearly full in 2026-11), and every
+    # backup bundle and old Lanes copy would upload there
+    return os.path.join(os.path.expanduser("~"), "Lanes code health backups")
 
 
 def run(cmd, cwd=None, timeout=TOOL_TIMEOUT_S):

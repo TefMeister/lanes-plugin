@@ -1614,7 +1614,7 @@ of everything just in case something goes wrong"*, then *"please make a slash co
 this slash command to the /fullscan function"*.
 
 - **Working copy first, always:** `tools/ch.py backup` tags every repo `pre-ch-<date>`, pushes the tag, and saves a
-  bundle of each repo's whole history in the backup folder (`ch_backup =`, else `<transfer>/Code health backups`).
+  bundle of each repo's whole history in the backup folder (`ch_backup =`, else `~/Lanes code health backups`; never the synced transfer folder, 0.135.1).
   No change is made until it says every repo is saved.
 - **The look:** `ch.py scan` (possible errors and unused imports with ruff; code with no caller left anywhere with
   vulture, a name counted as used when it appears anywhere else in the repo, tests and docs included; settings named

@@ -38,7 +38,10 @@ SHELL_BUSY = re.compile("\U0001F41A[^\n]*(?:still running|still runs|not safe|ke
                         "|do not close|don't close|leave (?:it|this window) open)", re.I)
 HOLD = re.compile(r"\bhold (?:the|your|both) (?:controllers?|gun|trigger|button|grip|head|headset|pose|hands?|arms?)\b"
                   r"|\bkeep holding\b|\bhold (?:it|them|still) (?:there|steady|for)\b|\bcontrollers? up\b", re.I)
-HOLD_GOES_ON = re.compile(r"\bkeep holding\b|\bstill (?:need you to )?hold", re.I)
+# 0.135.1 (F-001): "the public release still holds the lock" read as the person still holding the controllers;
+# only "hold" itself (not "holds") with a person's thing after it counts
+HOLD_GOES_ON = re.compile(r"\bkeep holding\b|\bstill (?:need you to )?hold\b(?! (?:on to )?(?:the|a|its) (?:release|lock|claim|round))",
+                          re.I)
 TICK = "✅"
 
 
