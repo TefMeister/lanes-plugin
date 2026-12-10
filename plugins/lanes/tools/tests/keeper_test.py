@@ -333,7 +333,8 @@ D.conf = lambda: dict(KEEPER_CONF)
 waiting, opened, typed, sessions = [2], [], [], []
 D.round_wanted = lambda pull=False: waiting[0]
 D.list_sessions = lambda: list(sessions)
-D.open_session = lambda name="", first="": (opened.append(first), {"ok": True, "pid": 77})[1]
+bg = []
+D.open_session = lambda name="", first="", background=False: (opened.append(first), bg.append(background), {"ok": True, "pid": 77})[2]
 
 
 class Ran:
@@ -343,6 +344,7 @@ class Ran:
 D.hidden.run = lambda args, **kw: (typed.append(args[-3:]), Ran())[1]   # 0.130.0: doorman starts programs through hidden.py
 r = D.wake_keeper()
 check(r.get("asked") and opened == ["/lanes:keeper"] and not typed, "no link window: one is opened that starts with the round")
+check(bg == [True], "0.134.0: the wake opens its window in the background, on the taskbar, behind the game")
 r = D.wake_keeper()
 check(not r.get("asked") and len(opened) == 1, "the same waiting work does not open a second window")
 sessions[:] = [{"pid": 5, "by_doorman": False, "name": ""}, {"pid": 77, "by_doorman": True, "name": "Keeper link"}]
@@ -361,7 +363,7 @@ check(not r.get("asked") and "round_asked" not in D.read_state(), "the round don
 
 names = []
 D.conf = lambda: {"keeper": "on", "keeper_mode": "this_pc"}
-D.open_session = lambda name="", first="": (names.append((name, first)), {"ok": True, "pid": 88})[1]
+D.open_session = lambda name="", first="", background=False: (names.append((name, first)), {"ok": True, "pid": 88})[1]
 sessions[:] = [{"pid": 5, "by_doorman": False, "name": ""}]
 waiting[0] = 1
 D.write_state({})
@@ -372,7 +374,7 @@ D.conf = lambda: dict(KEEPER_CONF)
 
 # ----- 0.124.0: one wake at a time (two uploads ending in the same second opened two Keeper windows) -----
 opened[:] = []
-D.open_session = lambda name="", first="": (opened.append(first), {"ok": True, "pid": 99})[1]
+D.open_session = lambda name="", first="", background=False: (opened.append(first), {"ok": True, "pid": 99})[1]
 sessions[:] = []
 D.write_state({})
 waiting[0] = 4

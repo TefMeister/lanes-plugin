@@ -62,6 +62,7 @@ MIN_LOG_BYTES = 200             # a recording smaller than this never got past i
 MOVE_TRIES = 3                  # a recording the game still holds is tried this often per pass ...
 MOVE_WAIT_S = 2                 # ... this far apart, then left for the next pass (2026-11-04: it killed the rider twice)
 UNKNOWN_GAME = "unknown-game"   # the folder name when no game can be told: never "?" (not allowed in a Windows name)
+UNKNOWN_WAIT_S = 20             # 0.134.0: a new log whose game is not known yet waits this long for the Collector
 STARTUP_CMD = os.path.join(os.path.expandvars("%APPDATA%"), r"Microsoft\Windows\Start Menu\Programs\Startup",
                            "BeG0nE-rider.cmd")     # before 0.125.1: a .cmd opened a cmd window at every logon
 STARTUP_LNK = os.path.join(os.path.dirname(STARTUP_CMD), "BeG0nE rider.lnk")   # 0.125.1: a shortcut, no window
@@ -422,7 +423,8 @@ def one_pass(last_proc_look, steam, loaded, rec_on, last_tidy, announced, filed)
     for t, p, size, mtime in recordings():
         head = log_head(p)
         game = game_of(head, loaded)
-        if p not in announced and size >= MIN_LOG_BYTES:
+        young = game == UNKNOWN_GAME and now - os.path.getctime(p) < UNKNOWN_WAIT_S
+        if p not in announced and size >= MIN_LOG_BYTES and not young:
             say(f"VR SESSION: {game} is recording for {t['name']}"); announced.add(p)
             if not rec_on and start_recording(head, game, loaded):   # 0.80.0: any tool's log starts it
                 rec_on = True

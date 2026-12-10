@@ -25,6 +25,13 @@ game: `## The Darkness (DRK) <!-- the-darkness-vr -->`.
     python featureid.py ticks <list.txt> [--quote "<words>"]       close every row ticked with an x in that list
     python featureid.py weekly done                                the list was gone over: the reminder stops
     python featureid.py setup                                      add the weekly list to the regular jobs
+    python featureid.py tidy [<project> ... | --recent]            the board tidy a save runs (0.134.0): rows that
+                                                                   look answered, too many tests on one game, rows
+                                                                   with no ID; rebuilds the live headset list.
+                                                                   Exit 1 when a named project needs tidying
+    python featureid.py hold <project> "<why>"                     a game on hold: its tests leave the list (they
+            [--row N]   only open row N (or 3,5 or 34-60)          stay on the board, nothing is closed)
+    python featureid.py unhold <project> [--row N]                 back on the list
 
 Common options: --no-push (commit only), --no-commit (write the files only), --board <path>.
 
@@ -37,8 +44,16 @@ THE RULES IT KEEPS (Tefa, 2026-11-18, PREFERENCES "HEADSET ROWS COME OFF THE BOA
     IDs are ticked.
   - A closed row leaves the OPEN block and goes, whole and dated, to status/closed/<project>.md (outside the files the
     gate board reads), newest first.
-Writes only: status/<project>.md, status/closed/<project>.md, feature-ids.md, test-queue/<date>-headset-list.txt, and
-the Keeper's jobs list (setup). Each change is one commit; `git revert` puts it back.
+THE LIST STAYS SHORT (Tefa, 2026-12-10, after a list of 425 lines of which 47 were real: "we need a system where this
+sort of a huge list cannot happen"):
+  - One line per feature: only the NEWEST test row of each ID is listed; its older rows close with it anyway.
+  - A game on hold (a `⏸️ HOLD:` or `⏸️ PAUSED` line above its OPEN line, written by `hold`) and a row on hold
+    (`⏸️ HOLD (...)` in it) are left out and counted at the bottom; they stay on the board.
+  - `tidy` runs at every save (the close-out and the light line): a row that reads as answered in the person's own
+    words, more than CAP tests on one game, or a test row with no ID is named, and the live list
+    test-queue/headset-list.txt is rebuilt, so the list is never older than the last save.
+Writes only: status/<project>.md, status/closed/<project>.md, feature-ids.md, test-queue/<date>-headset-list.txt,
+test-queue/headset-list.txt (the live list), and the Keeper's jobs list (setup). Each change is one commit; `git revert` puts it back.
 On or off: `feature_ids`.
 """
 import hashlib
@@ -61,6 +76,13 @@ HEAD_RE = re.compile(r"^## (.+?) \(([A-Z0-9]+)\)(?:\s*<!--\s*([^>]*?)\s*-->)?\s*
 ENTRY_RE = re.compile(r"^- ([A-Z0-9]+)-(\d+)\b")
 BUILD_RE = re.compile(r"\bb(\d{2,4})\b")
 KEY_RE = re.compile(r"\{([a-z0-9][a-z0-9._-]*)#([0-9a-f]{8})\}\s*$")
+CAP = 8                                # more headset tests than this on one game: the tidy says trim it (0.134.0)
+GAME_HOLD_RE = re.compile(r"^\s*(?:⏸️?)?\s*\**\s*(?:ON )?(?:HOLD|PAUSED)\b\s*\**\s*[:(—-]?\s*(.*)$", re.I)
+ROW_HOLD_RE = re.compile(r"⏸️ ?HOLD\b|\[HOLD\]")
+# a row that reads as already answered (the person's words in it, or a word that says so): the tidy names it
+ANSWER_RE = re.compile(r"\b(?:ANSWERED|MOVED ON|REPLACED by|PARKED by|Ticked done|DONE ON [A-Z]+'S WORD|"
+                       r"this was done already)\b|^\W*✅|\bWORN\b[^.\n]{0,90}?\b%s\s*:\s*[\"*_]")
+LIVE = "headset-list.txt"
 JOB = ("headsetlist", "7", "the weekly headset list",
        "the weekly headset tick list: every test waiting for you, one line each with its feature ID; put an x on "
        "the ones that are done")
@@ -124,7 +146,9 @@ class Row:
         return max(nums) if nums else None
 
     def key(self):
-        return hashlib.sha1(self.lines[0].strip().encode("utf-8")).hexdigest()[:8]
+        # 0.134.0: a hold written into the row never changes its key (a ticked list from before the hold still finds it)
+        first = re.sub(r" ?⏸️ ?HOLD(?: \([^)]*\))?:", "", self.lines[0], count=1)
+        return hashlib.sha1(first.strip().encode("utf-8")).hexdigest()[:8]
 
     def plain(self, width=170):
         t = ID_RE.sub("", self.text.split("]", 1)[1] if "]" in self.text else self.text)
@@ -247,12 +271,14 @@ def save(b, paths, message, args):
     if hidden.run(git + ["commit", "-q", "-m", message, "--"] + rel, capture_output=True).returncode != 0:
         return
     if "--no-push" in args:
-        print("featureid: committed (not pushed: --no-push)")
+        if "--quiet" not in args:
+            print("featureid: committed (not pushed: --no-push)")
         return
     for _ in range(2):
         hidden.run(git + ["pull", "-q", "--rebase", "--autostash"], capture_output=True)
         if hidden.run(git + ["push", "-q"], capture_output=True).returncode == 0:
-            print("featureid: saved and pushed")
+            if "--quiet" not in args:
+                print("featureid: saved and pushed")
             return
     print("featureid: committed but NOT pushed (git -C <board> push by hand)")
 
@@ -303,7 +329,8 @@ def close_rows(b, project, lines, rows, picks, quote, label, args):
     head = 4 if len(closed) >= 4 else len(closed)
     closed[head:head] = new
     write(cpath, closed)
-    save(b, [path, cpath], "Board %s: %s closed on %s's word (\"%s\")%s" % (
+    live, _, changed = write_live(b, args, commit=False)      # the live list goes in the same commit (0.134.0)
+    save(b, [path, cpath] + ([live] if changed else []), "Board %s: %s closed on %s's word (\"%s\")%s" % (
         project, label, person(), quote[:80], "" if not gone else ", %d row(s) off" % len(gone)), args)
     return said
 
@@ -454,32 +481,242 @@ def cmd_new(b, project, what, args):
     return 0
 
 
-def cmd_weekly(b, args):
+def game_hold(lines, at):
+    """the reason a game is on hold (a HOLD / PAUSED line above its OPEN line), or None"""
+    for l in lines[:at] if at is not None else []:
+        m = GAME_HOLD_RE.match(l)
+        if m and (l.lstrip().startswith("⏸") or "HOLD" in l.upper()[:12]):
+            return re.sub(r"[\u23f8\ufe0f*]", "", l).strip() or "on hold"
+    return None
+
+
+def newest_rows(rows):
+    """{ID: the newest open test row carrying it}, the same choice `close` makes"""
+    out = {}
+    for r in rows:
+        if r.gate not in TEST_GATES:
+            continue
+        for i in r.ids():
+            cur = out.get(i)
+            if cur is None or older(r, cur, rows):
+                out[i] = r
+    return out
+
+
+def projects(b):
     sdir = os.path.join(b, "status")
-    stamp = date.today().isoformat()
-    out = ["# Headset tests waiting, %s" % stamp, "",
+    return [n[:-3] for n in sorted(os.listdir(sdir) if os.path.isdir(sdir) else [])
+            if n.endswith(".md") and not n.startswith("_")]
+
+
+def listing(b, project):
+    """what the list shows for one game: (shown rows, older copies left out, rows on hold, the game's hold reason)"""
+    lines = read(status_path(b, project)) or []
+    at, rows = open_block(lines)
+    why = game_hold(lines, at)
+    mine = [r for r in rows if r.gate in LIST_GATES]
+    if why:
+        return [], 0, len(mine), why
+    newest = newest_rows(rows)
+    shown, copies, held = [], 0, 0
+    for r in mine:
+        ids = r.ids()
+        if ROW_HOLD_RE.search(r.lines[0]):
+            held += 1
+        elif ids and not any(newest.get(i) is r for i in ids):
+            copies += 1
+        else:
+            shown.append(r)
+    return shown, copies, held, None
+
+
+def list_lines(b, title):
+    out = [title, "",
            "Put an x between the brackets of each test that is done: [x]. Leave the others. Save, then tell Claude",
            "\"headset list ticked\". Each line starts with its feature ID; the part in { } at the end is how Claude finds",
-           "the row again (leave it as it is). Nothing closes without your x.", ""]
-    n = 0
-    for name in sorted(os.listdir(sdir) if os.path.isdir(sdir) else []):
-        if not name.endswith(".md") or name.startswith("_"):
-            continue
-        project = name[:-3]
-        at, rows = open_block(read(os.path.join(sdir, name)) or [])
-        mine = [r for r in rows if r.gate in LIST_GATES]
-        if not mine:
+           "the row again (leave it as it is). Nothing closes without your x.",
+           "One line per feature: the newest build's test. Its older rows close with it.", ""]
+    n, copies, held, games = 0, 0, 0, []
+    for project in projects(b):
+        shown, c, h, why = listing(b, project)
+        copies += c
+        held += h
+        if why and h:
+            games.append("  %-30s %3d test(s)   %s" % (project, h, why[:90]))
+        if not shown:
             continue
         out += ["", "## %s" % project]
-        for r in mine:
+        for r in shown:
             ids = " + ".join(r.ids()) or "(no ID)"
             out.append("[ ] %-17s %s   {%s#%s}" % (ids, r.plain(150), project, r.key()))
             n += 1
+    out += ["", "-" * 80, "Left out: %d older copies of a listed feature, %d test(s) on hold." % (copies, held)]
+    if games:
+        out += ["Games on hold (`featureid.py unhold <game>` puts one back):"] + games
+    return out + [""], n
+
+
+def write_live(b, args, quiet=False, commit=True):
+    """rebuild test-queue/headset-list.txt; written (and saved) only when a test came or went, never for the date"""
+    path = os.path.join(b, "test-queue", LIVE)
+    out, n = list_lines(b, "# Headset tests waiting (the live list, rebuilt %s)" % date.today().isoformat())
+    old = read(path) or []
+    if old[1:] == out[1:]:
+        return path, n, False
+    write(path, out)
+    if commit:
+        save(b, [path], "Headset list: %d test(s) waiting" % n, args + (["--quiet"] if quiet else []))
+    return path, n, True
+
+
+def cmd_weekly(b, args):
+    stamp = date.today().isoformat()
+    out, n = list_lines(b, "# Headset tests waiting, %s" % stamp)
     qdir = os.path.join(b, "test-queue")
     path = os.path.join(qdir, "%s-headset-list.txt" % stamp)
-    write(path, out + [""])
-    save(b, [path], "Headset tick list %s (%d tests)" % (stamp, n), args)
+    write(path, out)
+    write(os.path.join(qdir, LIVE), ["# Headset tests waiting (the live list, rebuilt %s)" % stamp] + out[1:])
+    save(b, [path, os.path.join(qdir, LIVE)], "Headset tick list %s (%d tests)" % (stamp, n), args)
     print("featureid: %d tests in the list: %s" % (n, path))
+    return 0
+
+
+def tidy_notes(b, project):
+    """what one board needs before a save is done: [line, ...] (empty = tidy), and the game's hold reason"""
+    answer = re.compile(ANSWER_RE.pattern % re.escape(person()), re.M)
+    shown, copies, held, why = listing(b, project)
+    notes = []
+    for r in shown:
+        head = r.text.split("]", 1)[1] if "]" in r.text else r.text
+        head = ID_RE.sub("", head)[:320]
+        if answer.search(head):
+            notes.append("READS AS ANSWERED: %s %s  -> close it with the words (`close %s <ID> --quote ...`) or write "
+                         "what is still open" % (" ".join(r.ids()) or "(no ID)", r.plain(80), project))
+        if not r.ids():
+            notes.append("NO ID: %s  -> `tag %s`" % (r.plain(80), project))
+    if len(shown) > CAP:
+        notes.append("%d HEADSET TESTS (more than %d): close what was answered, put what waits on a later build on "
+                     "hold (`hold %s --row N \"<why>\"`)" % (len(shown), CAP, project))
+    return notes, len(shown), why
+
+
+def recent_projects(b, hours=12):
+    """the games whose board changed in the last `hours` (what a session that is saving has worked on)"""
+    r = hidden.run(["git", "-C", b, "log", "--since=%d hours ago" % hours, "--name-only", "--format=", "--",
+                    "status"], capture_output=True, text=True)
+    names = set()
+    for l in (r.stdout or "").splitlines():
+        m = re.match(r"^status/([^/]+)\.md$", l.strip())
+        if m and not m.group(1).startswith("_"):
+            names.add(m.group(1))
+    return sorted(n for n in names if os.path.isfile(status_path(b, n)))
+
+
+def save_check(b=None, hours=12):
+    """for the close-out box and the light line (0.134.0): (games to tidy [names], one line to print or "").
+    Rebuilds the live list too. Never raises."""
+    try:
+        b = b or board([])
+        if not b or not is_on():
+            return [], ""
+        need = [p for p in recent_projects(b, hours) if tidy_notes(b, p)[0]]
+        write_live(b, [], quiet=True)
+        if not need:
+            return [], ""
+        return need, "headset list: %d board(s) to tidy before this save is done: %s (`featureid.py tidy %s`)" % (
+            len(need), ", ".join(need), " ".join(need))
+    except Exception:  # noqa: BLE001 - a check that cannot run never stops a save
+        return [], ""
+
+
+def cmd_tidy(b, names, args):
+    """the board tidy a save runs: name what needs a hand, rebuild the live list"""
+    named = bool(names)
+    if "--recent" in args:
+        names, named = recent_projects(b), True
+    need = 0
+    for project in names or projects(b):
+        if not os.path.isfile(status_path(b, project)):
+            continue
+        notes, n, why = tidy_notes(b, project)
+        if notes:
+            need += 1
+            print("  %s:" % project)
+            print("\n".join("    " + x for x in notes))
+        elif named:
+            print("  %s: tidy (%d headset test(s)%s)" % (project, n, ", on hold" if why else ""))
+    path, n, changed = write_live(b, args, quiet=True)
+    print("featureid: the live headset list holds %d test(s)%s" % (n, " (rebuilt)" if changed else ""))
+    if need:
+        print("featureid: %d board(s) to tidy before this save is done" % need)
+    return 1 if need and named else 0
+
+
+def cmd_hold(b, project, args, on):
+    path = status_path(b, project)
+    lines = read(path)
+    if lines is None:
+        print("featureid: no board file status/%s.md" % project)
+        return 2
+    at, rows = open_block(lines)
+    if at is None:
+        print("featureid: %s has no OPEN block" % project)
+        return 2
+    pos = [a for i, a in enumerate(args) if not a.startswith("--") and args[i - 1] not in ("--row", "--board")]
+    why = (pos[2] if len(pos) > 2 else "").strip()
+    stamp = date.today().isoformat()
+    if "--row" in args:
+        nums = set()
+        for part in args[args.index("--row") + 1].split(","):      # 7 / 3,5 / 34-60
+            lo, _, hi = part.partition("-")
+            nums.update(range(int(lo), int(hi or lo) + 1))
+        bad = [n for n in nums if not 1 <= n <= len(rows)]
+        if bad:
+            print("featureid: there is no open row %s (see `show %s`)" % (bad[0], project))
+            return 2
+        done = 0
+        for n in sorted(nums):
+            r = rows[n - 1]
+            first = lines[r.start]
+            if on:
+                if ROW_HOLD_RE.search(first):
+                    continue
+                tag_end = first.index("]") + 1
+                m = re.match(r"(\s*`?\[ID [^\]]+\]`?)+", first[tag_end:])
+                cut = tag_end + (m.end() if m else 0)
+                lines[r.start] = first[:cut] + " ⏸️ HOLD (%s, %s):" % (why or "waits", stamp) + first[cut:]
+            else:
+                lines[r.start] = re.sub(r" ?⏸️ ?HOLD(?: \([^)]*\))?:?|\[HOLD\] ?", "", first, count=1)
+            done += lines[r.start] != first
+        if not done:
+            print("featureid: nothing to change (already %s)" % ("on hold" if on else "on the list"))
+            return 0
+        label = "%d row(s) %s" % (done, "on hold" if on else "back on the list")
+    else:
+        have = [k for k in range(at) if GAME_HOLD_RE.match(lines[k]) and
+                (lines[k].lstrip().startswith("⏸") or "HOLD" in lines[k].upper()[:12])]
+        if on:
+            if have:
+                print("featureid: %s is already on hold: %s" % (project, lines[have[0]].strip()))
+                return 0
+            if not why:
+                print("featureid: say why: hold %s \"<why>\"" % project)
+                return 2
+            lines[at:at] = ["⏸️ HOLD: %s (%s)" % (why, stamp), ""]
+        else:
+            if not have:
+                print("featureid: %s is not on hold" % project)
+                return 0
+            for k in sorted(have, reverse=True):
+                del lines[k]
+                if k < len(lines) and not lines[k].strip() and k and not lines[k - 1].strip():
+                    del lines[k]
+        label = "on hold" if on else "back on the list"
+    write(path, lines)
+    live, _, changed = write_live(b, args, commit=False)
+    save(b, [path] + ([live] if changed else []),
+         "Board %s: %s%s" % (project, label, (": " + why[:80]) if on and why else ""), args)
+    print("featureid: %s %s" % (project, label))
     return 0
 
 
@@ -537,6 +774,9 @@ def main(argv):
         print("featureid: no board (lanes.conf `board =`, or --board <path>)")
         return 2
     pos = [a for i, a in enumerate(args) if not a.startswith("--") and not (i and args[i - 1] in ("--quote", "--board", "--row"))]
+    if not pos:
+        print(__doc__)
+        return 2
     cmd = pos[0]
     if cmd == "weekly" and pos[1:2] == ["done"]:
         return hidden.run([sys.executable, keeper_tool(), "done", JOB[0]]).returncode
@@ -546,10 +786,14 @@ def main(argv):
         return cmd_setup(b)
     if cmd == "ticks" and len(pos) >= 2:
         return cmd_ticks(b, pos[1], args)
+    if cmd == "tidy":
+        return cmd_tidy(b, pos[1:], args)
     if len(pos) < 2:
         print(__doc__)
         return 2
     project = pos[1]
+    if cmd in ("hold", "unhold"):
+        return cmd_hold(b, project, args, cmd == "hold")
     if cmd == "show":
         return cmd_show(b, project, pos[2] if len(pos) > 2 else None)
     if cmd == "tag":

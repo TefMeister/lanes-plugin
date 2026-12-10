@@ -42,12 +42,14 @@ RIDER_FRESH_S = 30         # the rider writes its state every 5 s; older than th
 ADOPT_AFTER_S = 5          # no NEW process after this long: take one already running (armed after the launch)
 END_WAIT_S = 25            # after the game ends, how long to wait for the Collector's last word on the card
 DIALOG_CLASS = "#32770"    # a Windows dialog box (MessageBox, error box)
+BUSY_CPU_S = 0.3           # 0.134.0: the game used at least this much CPU time between two looks = it is working
 
 
 # ---- the decision step (pure: tested with made-up observations) ------------------------------------------------
 
 def new_state():
-    return {"said": {}, "hung_since": None, "engaged": False, "done": False, "health": None, "died": False}
+    return {"said": {}, "hung_since": None, "engaged": False, "done": False, "health": None, "died": False,
+            "had_window": False, "window_gone": False}
 
 
 def step(state, obs, now):
@@ -63,15 +65,32 @@ def step(state, obs, now):
             said[key] = value
             out.append(line)
 
+    # 0.134.0: has the game's window gone? (a quit closes the window first; a crash box after that is a crash on the
+    # way out, not in play)
+    if obs.get("has_window"):
+        state["had_window"] = True
+    elif state["had_window"] and obs.get("has_window") is False:
+        state["window_gone"] = True
     for pid, title, text in obs.get("dialogs", []):
+        if state["window_gone"] and title == "Windows crash reporter":
+            say("dialog:%s:%s" % (pid, title), "note", "DIALOG note pid %s: Windows reports a crash AFTER the game's "
+                "window closed (a crash on the way out of a quit, not in play)" % pid)
+            continue
         say("dialog:%s:%s" % (pid, title), "FAIL", 'DIALOG FAIL pid %s "%s"%s' % (pid, title, (": " + text) if text else ""))
-    if obs.get("hung"):
+    if obs.get("hung") and obs.get("busy"):
+        # 0.134.0 (FAULTS 2026-12-10): Silent Hill 2 under UEVR: the flat window went quiet while the game drew every
+        # frame; "HUNG FAIL" came over and over. Working = not hung; said once, as a note.
+        state["hung_since"] = None
+        say("hung", "busy", "HUNG note: the game's window does not answer, but the game is working (normal under a VR "
+                            "layer or during a heavy load); not counted as a hang")
+    elif obs.get("hung"):
         state["hung_since"] = state["hung_since"] or now
         if now - state["hung_since"] >= HUNG_S:
-            say("hung", "FAIL", "HUNG FAIL: the game's window has not answered for %d s" % HUNG_S)
+            say("hung", "FAIL", "HUNG FAIL: the game's window has not answered for %d s and the game is doing nothing"
+                % HUNG_S)
     else:
         state["hung_since"] = None
-        if said.get("hung") == "FAIL":
+        if said.get("hung") in ("FAIL", "busy"):
             say("hung", "ok", "HUNG ok: the game's window answers again")
     for key, ok, fail_line in (
             ("rider", obs.get("rider_ok"), "RIDER FAIL: the BeG0nE rider is not running, so this run's logs and "
@@ -81,11 +100,17 @@ def step(state, obs, now):
             ("log", obs.get("log_ok"), "LOG FAIL: the game's own log has not been written since launch")):
         if ok is None:
             continue
+        miss = state.setdefault("miss", {})
         if ok:
+            miss[key] = 0
             if said.get(key) == "FAIL":
                 say(key, "ok", "%s ok: working now" % key.upper())
-        elif age >= GRACE_S or (key == "rider" and age >= 0):
-            say(key, "FAIL", fail_line)
+        else:
+            miss[key] = miss.get(key, 0) + 1
+            # 0.134.0 (FAULTS 2026-12-10): "RIDER FAIL" and "COLLECTOR FAIL" for the first minute of every run, with
+            # both running: the rider too waits out the grace time, and one missed look is never a FAIL
+            if age >= GRACE_S and miss[key] >= 2:
+                say(key, "FAIL", fail_line)
     # 0.133.0: the player (obs["player"]: {"health", "before", "died"} from player_signs.py, or None when the game has
     # no player.json). Every drop is said (a run being measured is spoiled by the first hit), a death once, in capitals.
     pl = obs.get("player")
@@ -111,6 +136,8 @@ def step(state, obs, now):
     if end and not state["done"]:
         state["done"] = True
         how = end.get("ended") or "ended"
+        if how == "crashed" and state["window_gone"]:
+            how = "closed, then crashed on the way out (the window closed first: a quit, not a crash in play),"
         code = end.get("exit_code")
         n = end.get("logs_n")
         if n is None and end.get("logs") is not None:
@@ -282,6 +309,28 @@ def crash_reporter(pids):
     return out
 
 
+def cpu_seconds(pids):
+    """the game's CPU time so far (user + system), or None"""
+    try:
+        import psutil
+        t = 0.0
+        for p in pids:
+            c = psutil.Process(p).cpu_times()
+            t += c.user + c.system
+        return t
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def has_window(pids):
+    """True when the game shows a window, False when it has none, None when it cannot be read"""
+    try:
+        import collector
+        return any(collector.window_state(pid)[2] for pid in pids)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def hung_now(pids):
     try:
         import collector
@@ -348,6 +397,7 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
     except Exception:  # noqa: BLE001
         player_cfg = None
     gone_at = None
+    cpu_was = None       # 0.134.0: the game's CPU time at the last look (working = it moved)
     seen = None          # the folder name of the last card seen: when it leaves the waiting list, it was filed
     while True:
         now = time.time()
@@ -361,7 +411,11 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         obs = {"started": started, "alive": bool(live), "rider_ok": rider_ok(), "collector_ok": card is not None,
                "log_ok": log_written(places, started) if places else None,
                "dialogs": (dialogs_of(set(live)) + crash_reporter(live)) if live else [],
-               "hung": hung_now(live) if live else False, "ended": None}
+               "hung": hung_now(live) if live else False, "ended": None,
+               "has_window": has_window(live) if live else None}
+        cpu = cpu_seconds(live) if live else None
+        obs["busy"] = cpu is not None and cpu_was is not None and cpu - cpu_was >= BUSY_CPU_S
+        cpu_was = cpu
         if player_cfg and live:
             try:
                 sign = player_signs.read(player_cfg, player_at)

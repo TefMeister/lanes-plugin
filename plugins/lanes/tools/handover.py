@@ -998,12 +998,25 @@ def close_box(conf, session):
     lines.append("| 🔍 Inspector | %s |" % cell)
     m = re.search(r"(\d+) unanswered", cell)
     unanswered = int(m.group(1)) if m else 0
+    # 0.134.0 (Tefa 2026-12-10, after a headset list of 425 lines of which 47 were real: "these things have to get
+    # done after every time something gets pushed and committed and saved"): a board worked on lately with a test
+    # answered but open, more than 8 tests, or a test with no ID is named, and the save is not done until it is tidy
+    try:
+        import featureid
+        tidy_need, tidy_line = featureid.save_check(board)
+    except Exception:  # noqa: BLE001 - a check that cannot run never stops the box
+        tidy_need, tidy_line = [], ""
+    if tidy_line:
+        lines.append("| 🧪 Headset list | ⚠️ %s |" % tidy_line)
     if green and roots and unanswered:
         # 0.105.0 (audit P8, 2026-11-06): the Inspector's hold sits on `git push`, and with inspector_notes_local the
         # notes never go to GitHub, so nothing held; verdicts were given in 3 of 96 home sessions. The work is on
         # GitHub (the board still says SAVED), but the headline is the signal Tefa reads, so it says what is left.
         lines[0] = "| 🔦 **NOT SAVED** | **%s UNANSWERED: ANSWER THEM, THEN END** |" % plural(
             unanswered, "INSPECTOR NOTE", "INSPECTOR NOTES")
+    elif green and roots and tidy_need:
+        lines[0] = "| 🔦 **NOT SAVED** | **%s TO TIDY: CLOSE WHAT WAS ANSWERED, THEN END** |" % plural(
+            len(tidy_need), "HEADSET BOARD", "HEADSET BOARDS")
     has_board = bool(board) and os.path.isdir(board)
     fetched = fetch_board(board)[0] if has_board else False
     held = claims_held(board, me) if has_board else []

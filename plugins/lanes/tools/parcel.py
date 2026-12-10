@@ -420,8 +420,15 @@ def light():
         parts.append("\u23F3 waiting for the Keeper: " + ", ".join(waiting))
     if loose:
         parts.append("\u270F\uFE0F changes in no saved step yet: " + ", ".join(loose))
+    try:            # 0.134.0: the headset-list tidy (featureid.save_check): a save is not done while a board needs it
+        import featureid
+        tidy_need, tidy_line = featureid.save_check()
+    except Exception:  # noqa: BLE001 - never fails the line
+        tidy_need, tidy_line = [], ""
+    if tidy_line:
+        parts.append("\U0001F9EA " + tidy_line)
     print("\U0001F4E6 " + (" \u00B7 ".join(parts) if parts else "everything this PC saved is on GitHub"))
-    return 1 if refused or unsent else 0
+    return 1 if refused or unsent or tidy_need else 0
 
 
 # ----- the Keeper PC -----

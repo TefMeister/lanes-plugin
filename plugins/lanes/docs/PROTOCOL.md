@@ -2049,10 +2049,21 @@ written into rows while their tag stayed open, so a headset list of 339 tests he
   gate board reads. A close with no words is refused.
 - **Printed first:** the gate board (`gate-scan.sh`) puts a row's open IDs at its front; every test printed for the
   person starts with its ID.
-- **The weekly tick list:** `featureid.py weekly` writes `test-queue/<date>-headset-list.txt`: every `[VR USER]` and
-  `[USER]` row of every game, its ID first and a key at the end. The person puts an x on what is done;
+- **The weekly tick list:** `featureid.py weekly` writes `test-queue/<date>-headset-list.txt`: the `[VR USER]` and
+  `[USER]` tests of every game, its ID first and a key at the end. The person puts an x on what is done;
   `featureid.py ticks <file>` closes those rows the same way, then `weekly done`. `featureid.py setup` makes it a
   regular job (every 7 days), so it is reminded at session start until gone over.
+- **The list stays short (0.134.0, 2026-12-10).** Tefa, after a list of 425 lines of which 47 were real tests: *"we
+  need a system where this sort of a huge list cannot happen"*. (1) **One line per feature:** only the newest test row
+  of each ID is listed (the older ones close with it). (2) **On hold:** `featureid.py hold <game> "<why>"` writes a
+  `⏸️ HOLD: <why> (<date>)` line above the game's OPEN line; `hold <game> --row N "<why>"` (or `3,5`, `34-60`) marks
+  rows; a game's `⏸️ PAUSED` line counts the same. Held tests stay on the board and leave the list (counted at its
+  bottom); `unhold` puts them back. Nothing is closed by a hold. (3) **The tidy at every save:** the close-out box and
+  the light line run `featureid.save_check()` on the boards changed in the last 12 hours: a test that reads as answered
+  (ANSWERED, MOVED ON, REPLACED by, "WORN ... <person>: "...") but is still open, more than 8 headset tests on one game,
+  or a test with no ID is named (`🧪 Headset list`), and the box's headline says NOT SAVED until it is tidy
+  (`featureid.py tidy <game>` shows what). (4) **The live list** `test-queue/headset-list.txt` is rebuilt by every
+  close, hold and save, so it is never older than the last save.
 - **The session-start rule** (`hooks/featureid-rule`) tells every session the above.
 - On or off: the extra `feature_ids` (set "Everyday helpers").
 

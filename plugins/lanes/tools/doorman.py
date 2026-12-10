@@ -240,13 +240,17 @@ def terminal_windows():
     return found
 
 
-def minimize_new(before):
+def minimize_new(before, background=False, front=0):
     """0.113.0, asked for by the person 2026-11-11: a window Lanes opens by itself starts out of the way. Starting the
     terminal "minimized" does not work (it came up visible, tried 2026-11-11), so the NEW terminal window is minimised
-    once it is there; with the terminal's tray switch on it then sits by the clock. Returns how many were minimised."""
+    once it is there; with the terminal's tray switch on it then sits by the clock. Returns how many were minimised.
+    background (0.134.0): the Keeper's wake window, whatever doorman_minimized says: minimised on the taskbar at once
+    (polled every 0.1 s, so it is in front for a moment at most) and the window that was in front before (`front`, the
+    game in the headset) is given the front back."""
     # 0.131.0: off unless switched on (Tefa, 2026-12-07: new windows started out of sight, by the clock, and he had
     # no overview of them)
-    if os.name != "nt" or conf().get("doorman_minimized", "off").strip().lower() not in ("on", "yes", "1", "true"):
+    if os.name != "nt" or (not background and conf().get("doorman_minimized", "off").strip().lower()
+                           not in ("on", "yes", "1", "true")):
         return 0
     u = ctypes.WinDLL("user32", use_last_error=True)
     deadline = time.time() + MINIMIZE_WAIT_S
@@ -255,8 +259,10 @@ def minimize_new(before):
         if new:
             for h in new:
                 u.ShowWindow(W.HWND(h), SW_SHOWMINNOACTIVE)
+            if background and front and u.IsWindow(W.HWND(front)):
+                u.SetForegroundWindow(W.HWND(front))
             return len(new)
-        time.sleep(0.5)
+        time.sleep(0.1 if background else 0.5)
     return 0                  # it opened as a tab in a window that was already there: nothing new to minimise
 
 
@@ -300,9 +306,10 @@ def keeper_folder():
     return folder
 
 
-def open_session(name="", first=""):
+def open_session(name="", first="", background=False):
     """first: only ROUND_TEXT (the Keeper's round) or a hand-on pointer to a prompt file Lanes wrote (0.118.0,
-    handon.first_allowed) is ever passed on as the new window's first message; anything else is dropped"""
+    handon.first_allowed) is ever passed on as the new window's first message; anything else is dropped.
+    background (0.134.0): open it behind what is in front, minimised on the taskbar (the Keeper's wake)."""
     if first != ROUND_TEXT:
         try:
             import handon
@@ -328,6 +335,7 @@ def open_session(name="", first=""):
     name = clean_name(name) or clean_name(c.get("doorman_name", DEFAULT_NAME))
     before = set(session_pids())
     windows_before = terminal_windows()
+    front = ctypes.WinDLL("user32").GetForegroundWindow() if (background and os.name == "nt") else 0
     target, args = sc.get("target", ""), (sc.get("args", "") or "").strip()
     named = False
     taken = {v.get("name") for k, v in read_state().get("opened", {}).items() if int(k) in before}
@@ -346,6 +354,8 @@ def open_session(name="", first=""):
             cmd += ' "%s"' % first
         hidden.Popen(cmd, cwd=sc.get("dir") or None, creationflags=DETACHED_PROCESS)
         named = True
+        if background:
+            minimize_new(windows_before, True, front)
     else:
         os.startfile(lnk)                                 # an icon of another shape: start it exactly as it is  # window-ok: a Claude window icon, meant to be seen
     deadline = time.time() + OPEN_WAIT_S
@@ -362,7 +372,7 @@ def open_session(name="", first=""):
             st = read_state()
             st.setdefault("opened", {})[str(pid)] = {"name": name if named else "", "at": time.strftime("%Y-%m-%d %H:%M")}
             write_state(st)
-            minimised = minimize_new(windows_before)   # not `hidden`: that is the module this function starts with
+            minimised = minimize_new(windows_before, background, front)   # not `hidden`: the module of that name
             log("opened pid %d name %r%s" % (pid, name if named else "", ", minimised" if minimised else ""))
             return {"ok": True, "pid": pid, "name": name if named else "", "named": named,
                     "minimized": bool(minimised)}
@@ -603,7 +613,9 @@ def wake_locked(pull):
             how = "could not type the round into pid %d: %s" % (mine[0]["pid"], (p.stdout + p.stderr).strip())
     else:
         one_pc = conf().get("keeper_mode", "other_pc").split("#")[0].strip() == "this_pc"
-        r = open_session("Keeper" if one_pc else "", first=ROUND_TEXT)   # keeper.LOCAL_SESSION_NAME on one PC
+        # 0.134.0: behind the game, on the taskbar (Tefa 2026-12-10, in the headset: "the keeper window has to open
+        # on the background, or even the taskbar")
+        r = open_session("Keeper" if one_pc else "", first=ROUND_TEXT, background=True)   # keeper.LOCAL_SESSION_NAME
         ok = bool(r.get("ok"))
         how = "opened pid %s with the round" % r.get("pid") if ok else "could not open a window: %s" % r.get("error")
     log("wake: %d thing(s) wait for a round; %s" % (count, how))

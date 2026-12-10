@@ -4,7 +4,8 @@ In a temp folder: a pretend board (a git repo with status/ and feature-ids.md) h
 work row with the same ID, a row with two IDs and a row with none. Checks: a close needs the person's words; the newest
 test row closes and every older one with the ID is crossed off into status/closed/; the work row stays; a two-ID row is
 only ticked; new hands out the next number; tag writes IDs; the weekly list carries the IDs and its ticks close rows;
-the gate board prints the IDs first. Nothing is pushed. Exit 0 = pass."""
+the gate board prints the IDs first; 0.134.0: one line per feature, games and rows on hold left out, the tidy, the
+live list. Nothing is pushed. Exit 0 = pass."""
 import os
 import subprocess
 import sys
@@ -197,6 +198,87 @@ _at, _rows = FIDMOD.open_block(["OPEN (2026-12-05):", "  <!-- a note from an ear
                                 "  [FLAT] watch it", "", "## more"])
 check(_at == 0 and [r.tag for r in _rows] == ["VR USER", "FLAT"] and _rows[0].ids() == ["MM-003"],
       "notes before the first row are skipped, and the rows after them are read (%s)" % [r.tag for r in _rows])
+
+# 0.134.0: the list stays short (Tefa 2026-12-10: 425 lines, 47 real). A fresh board for it.
+B2 = os.path.join(T, "board2")
+os.makedirs(os.path.join(B2, "status"))
+LONG = "\n".join("  [VR USER] `[ID GY-%03d]` WEAR b0%02d: feature %d." % (k, 20 + k, k) for k in range(10, 20))
+with open(os.path.join(B2, "status", "game-y.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("## Game Y\n\nOPEN (2026-12-10):\n"
+            "  [VR USER] `[ID GY-001]` WEAR b015: the reload, newest.\n"
+            "  [VR USER] `[ID GY-001]` WEAR b014: the reload, older.\n"
+            "  [VR USER] `[ID GY-001]` WEAR b013: the reload, oldest.\n"
+            "  [VR USER] `[ID GY-002]` (ANSWERED 2026-12-09: the cause was the game's own) the legs.\n"
+            "  [VR USER] `[ID GY-003]` b012 WORN 2026-12-09, Tefa: \"the doors are great\".\n"
+            "  [VR USER] a row with no ID.\n" + LONG + "\n\n## Log\n")
+with open(os.path.join(B2, "status", "game-z.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("## Game Z\n\n\u23f8\ufe0f **PAUSED 2026-11-04 \u2014 Tefa's decision.**\n\nOPEN (2026-11-04):\n"
+            "  [VR USER] `[ID GZ-001]` WEAR b003: never worn.\n\n")
+with open(os.path.join(B2, "feature-ids.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("# Feature IDs\n\n## Game Y (GY) <!-- game-y -->\n- GY-001 x\n")
+sh(["git", "-C", B2, "init", "-q"])
+sh(["git", "-C", B2, "add", "-A"])
+sh(["git", "-C", B2, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "start"])
+
+
+def fid2(args):
+    return sh([sys.executable, FID] + args + ["--board", B2, "--no-push"], env=ENV)
+
+
+def read2(*parts):
+    with open(os.path.join(B2, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+rc, out = fid2(["weekly"])
+wk = [f for f in os.listdir(os.path.join(B2, "test-queue")) if f != "headset-list.txt"][0]
+text = read2("test-queue", wk)
+check(rc == 0 and text.count("GY-001") == 1 and "the reload, newest" in text and "oldest" not in text,
+      "one line per feature: only the newest row of GY-001 is listed")
+check("GZ-001" not in text and "game-z" in text and "PAUSED" in text,
+      "a paused game's tests are left out and named at the bottom")
+check("2 older copies" in text, "the older copies are counted at the bottom (%s)" % [l for l in text.splitlines() if "Left out" in l])
+check(os.path.isfile(os.path.join(B2, "test-queue", "headset-list.txt")), "weekly also writes the live list")
+
+rc, out = fid2(["tidy", "game-y"])
+check(rc == 1, "tidy exits 1 when a named board needs a hand (%s)" % out[-120:])
+check("READS AS ANSWERED" in out and "the legs" in out, "an ANSWERED row is named")
+check("the doors are great" in out or out.count("READS AS ANSWERED") >= 2, "a WORN row with the person's words is named")
+check("NO ID" in out and "more than 8" in out, "a row with no ID and more than 8 tests are named")
+rc, out = fid2(["tidy", "game-z"])
+check(rc == 0 and "on hold" in out, "a paused game is tidy (%s)" % out[-120:])
+
+rc, out = fid2(["hold", "game-y", "--row", "7", "waits for the next build"])
+board = read2("status", "game-y.md")
+check(rc == 0 and "\u23f8\ufe0f HOLD (waits for the next build" in board and "`[ID GY-010]` \u23f8" in board,
+      "hold --row puts the row on hold after its ID")
+live = read2("test-queue", "headset-list.txt")
+check("GY-010" not in live and "GY-011" in live, "... and the live list loses it at once")
+rc, out = fid2(["unhold", "game-y", "--row", "7"])
+check("HOLD" not in read2("status", "game-y.md").split("OPEN")[1].split("## Log")[0], "unhold --row takes it off again")
+rc, out = fid2(["hold", "game-y", "--row", "8-9,11", "a range"])
+check(rc == 0 and read2("status", "game-y.md").count("HOLD (a range") == 3, "hold --row takes a list and a range")
+fid2(["unhold", "game-y", "--row", "1-16"])
+rc, out = fid2(["hold", "game-y", "RE-style restart from zero"])
+board = read2("status", "game-y.md")
+check(rc == 0 and board.index("\u23f8\ufe0f HOLD: RE-style restart") < board.index("OPEN (") and "GY-001" not in read2("test-queue", "headset-list.txt"),
+      "hold puts the whole game on hold above its OPEN line, and the live list drops it")
+rc, out = fid2(["hold", "game-y"])
+check(rc == 0 and "already on hold" in out, "a second hold says so")
+rc, out = fid2(["unhold", "game-y"])
+check(rc == 0 and "HOLD:" not in read2("status", "game-y.md") and "GY-001" in read2("test-queue", "headset-list.txt"),
+      "unhold puts the game back on the list")
+rc, out = fid2(["close", "game-y", "GY-001", "--quote", "reload works"])
+rc2, log = sh(["git", "-C", B2, "show", "--stat", "--oneline", "HEAD"])
+check("headset-list.txt" in log and "closed on Tefa's word" in log, "a close rebuilds the live list in the same commit")
+
+rc, out = fid2(["tidy", "--recent"])
+check(rc == 1 and "game-y:" in out and "game-z" not in out.split("featureid:")[0].replace("game-z: tidy", ""),
+      "tidy --recent looks at the boards changed lately and names what needs a hand (%s)" % out[:120].replace("\n", " | "))
+
+_a = FIDMOD.Row(0, ["  [VR USER] `[ID GY-001]` WEAR b015: the reload."])
+_b = FIDMOD.Row(0, ["  [VR USER] `[ID GY-001]` \u23f8\ufe0f HOLD (waits, 2026-12-10): WEAR b015: the reload."])
+check(_a.key() == _b.key(), "a hold never changes a row's key (a list ticked before the hold still finds the row)")
 
 print("%d failure(s)" % fails)
 sys.exit(1 if fails else 0)

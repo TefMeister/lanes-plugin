@@ -43,12 +43,34 @@ check("a Collector late by a few seconds is not a fault", not any(l.startswith("
 check("the end names the crash and its code", "DONE: crashed 0xC0000005 after 99 s, 0 log(s) kept" in crash)
 check("no ENGAGED while the log is not written", not any(l.startswith("ENGAGED") for l in crash))
 rider = run([(3, {"rider_ok": False}), (6, {"rider_ok": False}), (9, {"rider_ok": True})])
-check("a rider that is not running is said at once, once, and its return too",
+check("0.134.0: a rider missing in the first seconds (its stamp lags while a game starts) is no FAIL",
+      not any(l.startswith("RIDER FAIL") for l in rider))
+rider = run([(31, {"rider_ok": False}), (34, {"rider_ok": False}), (37, {"rider_ok": False}), (40, {"rider_ok": True})])
+check("a rider still missing after the grace time is said once (two looks in a row), and its return too",
       [l.split(":")[0] for l in rider] == ["RIDER FAIL", "RIDER ok", "ENGAGED ok"])
+blip = run([(31, {"rider_ok": False}), (34, {"rider_ok": True}), (37, {"collector_ok": False}), (40, {})])
+check("0.134.0: one missed look is never a FAIL", not any("FAIL" in l for l in blip))
 hung = run([(3, {"hung": True}), (8, {"hung": True}), (14, {"hung": True}), (20, {"hung": False})])
 check("a window not answering for 10 s is a hang, said once; its recovery too",
-      [l for l in hung if l.startswith("HUNG")] == ["HUNG FAIL: the game's window has not answered for 10 s",
-                                                    "HUNG ok: the game's window answers again"])
+      [l for l in hung if l.startswith("HUNG")] == [
+          "HUNG FAIL: the game's window has not answered for 10 s and the game is doing nothing",
+          "HUNG ok: the game's window answers again"])
+vr = run([(3, {"hung": True, "busy": True}), (8, {"hung": True, "busy": True}), (14, {"hung": True, "busy": True}),
+          (30, {"hung": True, "busy": True})])
+check("0.134.0: a quiet window while the game works (UEVR's flat window) is one note, never a FAIL",
+      [l.split(":")[0] for l in vr if l.startswith("HUNG")] == ["HUNG note"])
+stop = run([(3, {"hung": True, "busy": True}), (6, {"hung": True}), (12, {"hung": True}), (17, {"hung": True})])
+check("... and a game that then stops working is a hang after 10 s",
+      [l.split(":")[0] for l in stop if l.startswith("HUNG")] == ["HUNG note", "HUNG FAIL"])
+quit_ = run([(3, {"has_window": True}), (40, {"has_window": False}),
+             (43, {"has_window": False, "dialogs": [(500, "Windows crash reporter", "the game crashed")]}),
+             (60, {"alive": False, "ended": {"ended": "crashed", "exit_code": "0xC0000005", "seconds": 60, "logs": []}})])
+check("0.134.0: a crash box after the window closed (a quit) is a note, not a FAIL",
+      any(l.startswith("DIALOG note pid 500") for l in quit_) and not any(l.startswith("DIALOG FAIL") for l in quit_))
+check("... and the end says it closed first, then crashed on the way out",
+      any(l.startswith("DONE: closed, then crashed on the way out") for l in quit_))
+play = run([(3, {"has_window": True}), (20, {"has_window": True, "dialogs": [(9, "Windows crash reporter", "x")]})])
+check("a crash box while the window is still there stays a FAIL", any(l.startswith("DIALOG FAIL pid 9") for l in play))
 short = run([(3, {"hung": True}), (6, {"hung": False})])
 check("a 3-second stall (loading) is not a hang", not any(l.startswith("HUNG") for l in short))
 nolog = run([(3, {"log_ok": None})])
