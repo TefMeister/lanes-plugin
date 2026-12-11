@@ -90,6 +90,7 @@ CRASH_CODE_MIN = 0xC0000000        # exit codes from here up are Windows excepti
 TEMP_LOGGER = "librehardwaremonitor.exe"   # the temperature logger (Run 5 D10): its own CSV log holds the readings
 TEMP_LOG_GLOB = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages",
                              "LibreHardwareMonitor.LibreHardwareMonitor_*", "LibreHardwareMonitorLog-*.csv")
+TEMP_LOG_FRESH_S = 120           # F-124: the logger writes every second or two; this long with no line = stopped
 TEMP_LOG_MAX_MB = 20               # the most of the logger's lines copied for one run
 LOG_WINDOW_S = 30               # a log changed this long after the end still belongs to the run
 LOG_WALK_CAP = 25000            # at most this many files are looked at under a game folder
@@ -339,6 +340,11 @@ def _refresh_running(now):
             names = set()
         _vr_rt["on"] = bool(names & VR_RUNTIMES)
         _vr_rt["temp"] = TEMP_LOGGER in names
+        if _vr_rt["temp"]:
+            try:   # F-124: running is not enough; a logger that writes no new line counts as stopped
+                _vr_rt["temp"] = temp_log_fresh(now) is not False
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def vr_runtime_running(now):
@@ -351,17 +357,58 @@ def temp_logger_running(now):
     return _vr_rt.get("temp", False)
 
 
+def _temp_log_files(first_day, last_day):
+    """the logger's CSV files of these days only: it starts a new small file every half minute or so (56,000 files on
+    the Build PC by 2026-12-11), so a listing of all of them is slow; its names carry the day (...Log-YYYY-MM-DD-N.csv)"""
+    import glob
+    pattern = conf("temp_log_glob", TEMP_LOG_GLOB) or TEMP_LOG_GLOB
+    if "LibreHardwareMonitorLog-*" not in pattern:
+        return glob.glob(pattern)
+    files, day = [], first_day
+    while day <= last_day:
+        files += glob.glob(pattern.replace("LibreHardwareMonitorLog-*", "LibreHardwareMonitorLog-%s*" % day.isoformat()))
+        day += datetime.timedelta(days=1)
+    return files
+
+
+def temp_logger_used():
+    """True on a PC where the logger keeps its files (its folder exists): only there is a stopped logger worth a word"""
+    pattern = conf("temp_log_glob", TEMP_LOG_GLOB) or TEMP_LOG_GLOB
+    return os.path.isdir(os.path.dirname(pattern))
+
+
+def temp_log_fresh(now, within_s=TEMP_LOG_FRESH_S):
+    """F-124: is the logger still WRITING? Its program can run (or have crashed) while no new line comes; True when its
+    newest file of today was written in the last within_s seconds, False when not, None when it keeps no files here"""
+    day = datetime.date.fromtimestamp(now)
+    files = _temp_log_files(day - datetime.timedelta(days=1), day)
+    newest = 0.0
+    for f in files:
+        try:
+            newest = max(newest, os.path.getmtime(f))
+        except OSError:
+            continue
+    if not newest:
+        return None
+    return now - newest <= within_s
+
+
 def copy_temperatures(run, end_ts):
     """the temperature logger's lines that fall inside the run, from its own CSV log -> temperature.csv"""
-    import glob
     start = datetime.datetime.fromtimestamp(run["_start_ts"])
     end = datetime.datetime.fromtimestamp(end_ts)
-    pattern = conf("temp_log_glob", TEMP_LOG_GLOB) or TEMP_LOG_GLOB
-    files = [f for f in glob.glob(pattern) if os.path.getmtime(f) >= run["_start_ts"]]
+    files = []
+    for f in _temp_log_files(start.date(), end.date()):
+        try:
+            m = os.path.getmtime(f)
+        except OSError:      # F-070: gone between the listing and the look (a tidy-up, a virus scanner)
+            continue
+        if m >= run["_start_ts"]:
+            files.append((m, f))
     if not files:
         return
     out, header, size = [], None, 0
-    for f in sorted(files, key=os.path.getmtime):
+    for _, f in sorted(files):
         try:
             with open(f, encoding="utf-8", errors="replace") as fh:
                 for i, line in enumerate(fh):
@@ -530,7 +577,7 @@ def sample(run, now, sys_cpu, gpu, vr_names):
     temp_on = temp_logger_running(now)
     if temp_on != run.get("_temp_on", temp_on):
         run["_temp_on"] = temp_on
-        what = "temperature logger started" if temp_on else "temperature logger STOPPED"
+        what = "temperature logger started" if temp_on else "temperature logger STOPPED (gone, or no new line for 2 minutes)"
         event(run, what, "LibreHardwareMonitor")
         run["notes"].append(f"{what} at {stamp(now)[11:]}")
     if vr_from_runtime(run, now):

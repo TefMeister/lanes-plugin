@@ -81,6 +81,9 @@ def backup_dir():
     return os.path.join(os.path.expanduser("~"), "Lanes code health backups")
 
 
+CORRECTIONS_TIMEOUT_S = 600     # the corrections check over every clone on the PC (F-362: 131 clones on the Workshop)
+
+
 def run(cmd, cwd=None, timeout=TOOL_TIMEOUT_S):
     try:
         p = hidden.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -237,21 +240,71 @@ def rule_reach():
             "unfindable": [fmt(e) for e in faults.get("unfindable", [])]}
 
 
+def correction_clones():
+    """F-362 (2026-12-11, the Workshop: 26 clones looked at of 131 in 7 folders): every clone in every clone root on
+    this PC (the board's folder, the lane roots beside it, `root` / `lane_roots`), plus our own repos."""
+    roots = []
+    try:
+        import handover
+        roots = handover.roots_from(handover.read_conf())
+    except Exception:  # noqa: BLE001 - the old way still works without it
+        board = (gu.conf_values("board") or [""])[-1]
+        if board:
+            roots = [os.path.dirname(board.rstrip("/\\"))]
+    clones = []
+    for root in roots:
+        if os.path.isdir(os.path.join(root, ".git")):
+            cands = [root]
+        else:
+            cands = sorted(glob.glob(os.path.join(root, "*"))) if os.path.isdir(root) else []
+        for p in cands:
+            if os.path.isdir(os.path.join(p, ".git")) and os.path.normcase(os.path.abspath(p)) not in \
+                    {os.path.normcase(os.path.abspath(c)) for c in clones}:
+                clones.append(p)
+    clones += [r for r in repos() if r not in clones]
+    return clones
+
+
+def read_scanner(rc, out, err, timed_out):
+    """F-110 (2026-11-11 'did not answer'; the Workshop found the likely cause 2026-12-11): the answer is read from the
+    scanner's own output only (a warning on its error output after the results made the old reader find nothing),
+    and a failure says which of three it was. (result, None) or (None, why)."""
+    if timed_out:
+        return None, f"the corrections check took longer than {CORRECTIONS_TIMEOUT_S} s and was stopped"
+    j = None
+    if "{" in out:
+        try:
+            j, _end = json.JSONDecoder().raw_decode(out[out.index("{"):])
+        except ValueError:
+            j = None
+    if isinstance(j, dict):
+        return j, None
+    tail = (err.strip().splitlines() or [""])[-1][:160]
+    if rc not in (0, None):
+        return None, f"the corrections check stopped with an error (exit {rc}): {tail or 'no message'}"
+    first = (out.strip().splitlines() or [""])[0][:120]
+    return None, f"the corrections check gave no result it could read ({first or 'nothing at all'})"
+
+
 def corrections_live():
     """0.105.0 (audit P9): inbox-correction-scan.py, run by nothing since 0.16.0. A correction whose false sentence
-    is still in its target file is a live falsehood. Looks in every clone beside the board (the game repos)."""
-    board = (gu.conf_values("board") or [""])[-1]
-    root = os.path.dirname(board.rstrip("/\\")) if board else ""
-    clones = sorted(p for p in glob.glob(os.path.join(root, "*")) if os.path.isdir(os.path.join(p, ".git"))) \
-        if root and os.path.isdir(root) else []
-    clones += [r for r in repos() if r not in clones]
+    is still in its target file is a live falsehood. Looks in every clone on this PC (0.135.12, F-362)."""
+    clones = correction_clones()
     if not clones:
         return None
-    _rc, out = run([sys.executable, os.path.join(HERE, "inbox-correction-scan.py")] + clones + ["--json"])
-    j = _json_of(out)
+    try:
+        p = hidden.run([sys.executable, os.path.join(HERE, "inbox-correction-scan.py")] + clones + ["--json"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=CORRECTIONS_TIMEOUT_S)
+        j, why = read_scanner(p.returncode, p.stdout or "", p.stderr or "", False)
+    except subprocess.TimeoutExpired:
+        j, why = read_scanner(None, "", "", True)
+    except OSError as e:
+        j, why = None, f"the corrections check could not be started ({e})"
     if j is None:
-        return {"error": "the corrections check did not answer"}
-    return {"live": [f"{e.get('repo')}/{e.get('target')}: {e.get('drop', '')}" for e in j.get("live", [])]}
+        return {"error": why}
+    return {"live": [f"{e.get('repo')}/{e.get('target')}: {e.get('drop', '')}" for e in j.get("live", [])],
+            "clones": len(clones)}
 
 
 def scan():
@@ -313,7 +366,8 @@ def show(report):
         if corr.get("error"):
             lines.append(f"\n== corrections: {corr['error']}")
         else:
-            lines.append(f"\n== corrections whose false sentence is still there: {len(corr['live']) or 'none'}")
+            seen = f" ({corr['clones']} clones looked at)" if corr.get("clones") else ""
+            lines.append(f"\n== corrections whose false sentence is still there: {len(corr['live']) or 'none'}{seen}")
             lines += ["    " + i for i in corr["live"]]
     return "\n".join(lines)
 

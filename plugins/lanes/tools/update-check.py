@@ -39,7 +39,7 @@ CHECK_EVERY_H = 6          # fetch from GitHub at most this often
 # The update question, word for word, on its own line with its own icon (2026-09-21).
 ASK_LINE = "\U0001f514 **New plugin update available! Would you like to install it now?**"
 GIT_TIMEOUT_S = 15
-MAX_CHANGES_SHOWN = 8
+HEADLINE_MAX = 140            # one version's line in the update note (its changelog headline, cut)
 CHANGELOG_LINE_RE = re.compile(r"^- \*\*(\d+\.\d+(?:\.\d+|\.x)?)\*\*\s*(?:\([^)]*\))?\s*[:—-]*\s*(.*)$")
 
 HOME = os.path.expanduser("~")
@@ -261,6 +261,19 @@ def fetch_latest(clone):
     return latest, changes
 
 
+def headline(summary):
+    """The changelog line's own headline (its first bold part), cut to HEADLINE_MAX letters: one short line a version."""
+    m = re.match(r"\*\*(.+?)\*\*", summary.strip())
+    text = (m.group(1) if m else summary).strip().rstrip(".:")
+    return text if len(text) <= HEADLINE_MAX else text[:HEADLINE_MAX - 3].rstrip() + "..."
+
+
+def changes_text(missed):
+    """F-363 (2026-12-11, the Workshop: 8 of 15 versions told, 'seven earlier versions ... weren't shown'): every
+    version in between, newest first, one short line each."""
+    return "\n".join(f"  {v}: {headline(s)}" for v, s in missed)
+
+
 def read_hold():
     """The active update hold (tools/hold.py), or None. Never raises."""
     try:
@@ -336,11 +349,10 @@ def main():
               f"plain line; do not offer or run the update while the hold is on.")
         return 0
     if newer and not snoozed:
-        shown = "; ".join(f"{v}: {s.rstrip('.')}" for v, s in missed[:MAX_CHANGES_SHOWN])
-        more = f" (+{len(missed) - MAX_CHANGES_SHOWN} more)" if len(missed) > MAX_CHANGES_SHOWN else ""
         print(f"A NEW VERSION of the {PLUGIN_NAME} plugin is available: {latest} (this machine has {installed}). "
-              f"What changed: {shown}{more}. "
-              f"Tell the user in one or two plain sentences (what it means for them, not the version list), and "
+              f"What changed, every version in between:\n{changes_text(missed)}\n"
+              f"Tell the user in plain words: one short line per version above on what it means for them (never "
+              f"'and N more': the rule is a line for every version, F-363), and "
               f"ASK whether you may update it now: end that with this question, exactly, on a line of its own with its bell icon and nothing else on the line: " + ASK_LINE + f" Only if they say yes, run: {' && '.join(update_cmds)} - then tell "
               f"them the new version takes effect after they restart Claude Code. If they say not now, run: "
               f"python \"${{CLAUDE_PLUGIN_ROOT}}/tools/update-check.py\" --dismiss  (this version is not offered again).")

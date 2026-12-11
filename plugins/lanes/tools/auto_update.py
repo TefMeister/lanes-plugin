@@ -28,6 +28,7 @@ Test overrides: AUTO_UPDATE_TEST_CHECK (a file standing in for update-check.py -
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -47,7 +48,7 @@ RUN_STALE_MIN = 30              # a running.lock older than this was left by a r
 COMMAND_TIMEOUT_S = 300         # each update command gets this long
 CHECK_TIMEOUT_S = 60
 BLOCKING_JOBS = ("live", "bench", "release", "update")
-CHANGES_SHOWN = 8
+HEADLINE_MAX = 140            # one version's line in the update note (its changelog headline, cut; F-363)
 CREATE_NO_WINDOW = 0x08000000
 DETACHED_PROCESS = 0x00000008
 
@@ -127,9 +128,13 @@ def running_now():
 
 
 def changes_text(info):
-    lines = ["%s: %s" % (v, s.rstrip(".")) for v, s in (info.get("changes") or [])[:CHANGES_SHOWN]]
-    more = len(info.get("changes") or []) - CHANGES_SHOWN
-    return "; ".join(lines) + (" (+%d more)" % more if more > 0 else "")
+    """every version in between, one short line each (F-363, 2026-12-11: never '(+N more)'); the changelog headline"""
+    out = []
+    for v, s in (info.get("changes") or []):
+        m = re.match(r"\*\*(.+?)\*\*", s.strip())
+        t = (m.group(1) if m else s).strip().rstrip(".:")
+        out.append("%s: %s" % (v, t if len(t) <= HEADLINE_MAX else t[:HEADLINE_MAX - 3].rstrip() + "..."))
+    return "; ".join(out)
 
 
 def installed_plugins_version(market=None):

@@ -166,7 +166,17 @@ def collector_lines():
                 f"({last['seconds']} s, {last['ended']}, {last['vr']})")
         if waiting:
             line += f"; {waiting} waiting for the shelves (collector.py shelve)"
-        return [line + "."]
+        out = [line + "."]
+        # F-124 (2026-12-11): the temperature logger crashed once and nothing said so; say it at the session start
+        import time as _t
+        now = _t.time()
+        if collector.temp_logger_used() and not collector.temp_logger_running(now):
+            fresh = collector.temp_log_fresh(now)
+            why = ("it runs but has written no new line for 2 minutes" if fresh is False
+                   else "it is not running")
+            out.append(f"Collector: ⚠️ the temperature logger (LibreHardwareMonitor): {why}, so runs get no CPU "
+                       "temperature. Start it again (it asks for a Yes click), or say if it is meant to be off.")
+        return out
     except Exception:
         return []
 

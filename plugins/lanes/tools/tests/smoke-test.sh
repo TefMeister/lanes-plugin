@@ -1179,6 +1179,30 @@ else
   fail "collector_test.py failed"
 fi
 
+echo "collector temperatures - the logger's lines copied even when a file vanishes, only the run's days, a stalled logger noticed (0.135.12, F-070, F-124)"
+if out=$("$PY" "$HERE/collector_temperature_test.py" 2>&1); then
+  ok "$(printf '%s\n' "$out" | tail -n 1)"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "collector_temperature_test.py failed"
+fi
+
+echo "ch.py corrections - the scanner's answer from its own output, which failure it was, every clone root (0.135.12, F-110, F-362)"
+if out=$("$PY" "$HERE/ch_corrections_test.py" 2>&1); then
+  ok "$(printf '%s\n' "$out" | tail -n 1)"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "ch_corrections_test.py failed"
+fi
+
+echo "update-check.py - the update note names every version in between, one short line each (0.135.12, F-363)"
+if out=$("$PY" "$HERE/update_lines_test.py" 2>&1); then
+  ok "$(printf '%s\n' "$out" | tail -n 1)"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "update_lines_test.py failed"
+fi
+
 echo "backstage.py - a game window goes behind yours from the moment it appears, your click brings it up, the kept pad, the flash log (0.125.0)"
 if out=$("$PY" "$HERE/backstage_test.py" 2>&1); then
   ok "$(printf '%s
