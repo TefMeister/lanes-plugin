@@ -345,8 +345,11 @@ check("the number-pad dot key is in the key table",
 
 # 0.135.1 (F-096): a turn to the left ("-300,0") is a value, not an option
 import subprocess as _sp  # noqa: E402
-_r = _sp.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "move_o_matic.py"), "turn",
-              "NoSuchWindowForTheTest", "-300,0"], capture_output=True, text=True)
+# 0.135.7: a scratch state folder, so a game session running on this PC (its clash lock) does not answer instead
+with tempfile.TemporaryDirectory() as _sd:
+    _r = _sp.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "move_o_matic.py"), "turn",
+                  "NoSuchWindowForTheTest", "-300,0"], capture_output=True, text=True,
+                 env=dict(os.environ, LANES_STATE_DIR=_sd))
 check("turn takes a negative number pair (a left turn) as its value",
       "no visible window" in (_r.stdout + _r.stderr) and "unrecognized" not in (_r.stdout + _r.stderr))
 
