@@ -32,7 +32,7 @@ FROZEN_RECHECK_S = 5.0     # a "frozen" verdict is only given if a second look t
 ROUTES_LOOK_UP = 4         # how many folders up the clone root is looked for (copies of the routes repo)
 # F-090 (2026-11-22): a Silent Hill 2 batch was timed on a paused picture (a "controller disconnected" box, then the
 # pause menu) and had to be redone. `watch --measure` answers whether frames may be timed now: only these verdicts.
-MEASURABLE = ("gameplay", "moving")
+MEASURABLE = ("gameplay", "moving", "vr")
 WATCH_SPARE_S = 15.0       # a watch that has not finished this long after its looks should have: the game is frozen
                            # (Run 5 D4, 2026-11-06: a suspended game made watch wait until it ran again)
 
@@ -177,6 +177,11 @@ def observe(hwnd, seconds, states=None, poke=None, _second=False):
             after.append(W.capture(hwnd))
         signs["poke_answer"] = round(S.motion(after)[0] - avg, 3)
     state, why = S.judge(signs)
+    if state in ("frozen", "still") and not signs.get("hung"):
+        alive, alive_why = vr_alive(states)
+        if alive:      # F-120: the desktop window stands still, the headset gets the frames
+            signs["vr_alive"] = alive_why
+            return "vr", "the desktop window stands still but the game runs in VR: " + alive_why, signs
     if state == "frozen" and not signs.get("hung") and not _second:
         # a load can sit still for a moment with the processor busy and no disk (RE2 2026-11-02 said "frozen" right at
         # the end of a load): look again a few seconds later and only call it frozen if nothing changed in between
@@ -189,6 +194,27 @@ def observe(hwnd, seconds, states=None, poke=None, _second=False):
             return "busy (not frozen)", "it looked stuck, but the picture or the signs moved on within a few seconds (loading or thinking)", signs
         why += f"; still the same {FROZEN_RECHECK_S:.0f} s later"
     return state, why, signs
+
+
+HEARTBEAT_FRESH_S = 10.0    # a heartbeat log written this recently means the game runs
+
+
+def vr_alive(states=None):
+    """(alive, why): the game still runs although its desktop window stands still. F-120 (2026-11-06): Silent Hill 2 in
+    VR was called frozen while the headset got every frame. The sign: a heartbeat log the game's states.json names
+    (`"alive_log": "<file>"`, e.g. a UEVR plugin's log written every few seconds) written in the last HEARTBEAT_FRESH_S
+    seconds. Checked 2026-12-11 and NOT usable: the pretend headset's runtime_status.json (written once, at the start)."""
+    hb = (states or {}).get("alive_log")
+    if not hb:
+        return False, ""
+    path = os.path.expandvars(os.path.expanduser(hb))
+    try:
+        age = time.time() - os.path.getmtime(path)
+    except OSError:
+        return False, ""
+    if age <= HEARTBEAT_FRESH_S:
+        return True, "the game's heartbeat log was written %.0f s ago (%s)" % (age, os.path.basename(path))
+    return False, ""
 
 
 def ok_to_measure(state, signs=None):

@@ -127,5 +127,19 @@ check("a hit that is the first line the watcher sees is still said (compared wit
       "PLAYER FAIL: the player is being hurt: health 82 (was 100)" in first_hit)
 first_load = run([(3, {"player": {"health": 100, "before": 0, "died": False}})])
 check("a run's opening line (health 100, was 0) is no fault and no news", not any("PLAYER" in l for l in first_load))
+# F-360 (2026-12-11): The Darkness started from a numbered test copy (build-test-b084) got "LOG FAIL: not written since
+# launch" because only the installed copy's log folder was watched; the running program's own folder is watched too
+import tempfile  # noqa: E402
+_d = tempfile.mkdtemp()
+_inst, _test = os.path.join(_d, "build-home-xr"), os.path.join(_d, "build-test-b084")
+for _f in (_inst, _test):
+    os.makedirs(os.path.join(_f, "logs"))
+_src = [os.path.join(_inst, "logs", "recomp_*.log").replace("\\", "/")]
+_start = _t.time()
+open(os.path.join(_test, "logs", "recomp_001.log"), "w").write("running\n")
+_places = L.with_running_copy(_src, os.path.join(_test, "recomp.exe"))
+check("a numbered test copy's own log counts as the game's log (F-360)", L.log_written(_places, _start))
+check("the installed copy's log place is still watched", _src[0] in _places)
+check("no running program: the places stay as they were", L.with_running_copy(_src, "") == _src)
 print("livecheck_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

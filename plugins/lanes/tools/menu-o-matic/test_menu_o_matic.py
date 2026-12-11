@@ -300,6 +300,16 @@ check("measure: a still picture may not (a paused game looks still)", not SOM.ok
 check("measure: a pause menu or box may not", not SOM.ok_to_measure("dialog")[0] and not SOM.ok_to_measure("menu or loading screen")[0])
 check("measure: the game's log saying paused wins over a moving picture",
       not SOM.ok_to_measure("moving", {"paused": True})[0])
+# F-120 (2026-11-06): in VR the desktop window can stand still while the headset gets every frame; a frozen or still
+# verdict first asks for a heartbeat log the game's states.json names
+with tempfile.TemporaryDirectory() as _hd:
+    _hb = os.path.join(_hd, "heartbeat.log")
+    open(_hb, "w").write("alive: 15.2 ms avg\n")
+    alive, why = SOM.vr_alive({"alive_log": _hb})
+    check("vr: a fresh heartbeat log named in states.json means alive", alive and "heartbeat" in why)
+    os.utime(_hb, (1, 1))
+    check("vr: an old heartbeat log does not", not SOM.vr_alive({"alive_log": _hb})[0])
+    check("vr: no heartbeat named: no sign", not SOM.vr_alive({})[0])
 for _tool in ("menu_o_matic.py", "state_o_matic.py", "move_o_matic.py"):
     _code = ("import sys, runpy\nsys.argv = ['x', '--help']\nsys.path.insert(0, %r)\n"
              "try:\n    runpy.run_path(%r, run_name='__main__')\nexcept SystemExit:\n    pass\n"

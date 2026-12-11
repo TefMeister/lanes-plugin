@@ -19,6 +19,7 @@ RULES = [
     ("F-048", "commands/setup.md", "That list never\n   expires"),
     ("F-049", "commands/gu.md", "Git and uv come as **CLOSE-FIRST**"),
     ("F-090", "commands/lm.md", "Ask State-o-matiC before every batch of frame timing"),
+    ("F-120", "docs/PROTOCOL.md", "A VR game's `states.json` names its heartbeat"),
     ("F-121", "commands/menu.md", "check it before believing a mod result"),
     ("F-121", "docs/PROTOCOL.md", "**Launch** says which program build and which of our files a launch loads"),
 ]

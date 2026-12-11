@@ -246,6 +246,38 @@ def log_places(project):
         return []
 
 
+def with_running_copy(places, exe_path):
+    """The log places, plus each one moved onto the running program's own folder: a game started from a numbered test
+    copy (The Darkness build-test-b084) writes its log there, not in the installed copy the places name (F-360,
+    2026-12-11: "LOG FAIL" while the game was logging fine). The tail of each place (its last one to three parts:
+    `logs/darknessrecomp_*.log`) is looked for beside the program."""
+    run_dir = os.path.dirname(exe_path or "")
+    if not run_dir:
+        return list(places)
+    out = list(places)
+    for g in places:
+        parts = g.replace("\\", "/").split("/")
+        for k in (1, 2, 3):
+            if len(parts) > k:
+                cand = "/".join([run_dir.replace("\\", "/")] + parts[-k:])
+                if cand not in out:
+                    out.append(cand)
+    return out
+
+
+def exe_of(pids):
+    try:
+        import psutil
+        for p in pids:
+            try:
+                return psutil.Process(p).exe()
+            except Exception:  # noqa: BLE001
+                continue
+    except ImportError:
+        pass
+    return ""
+
+
 def log_written(places, since):
     import gd
     for g in places:
@@ -373,7 +405,7 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         emit("ARMED FAIL: no process of %s within %d s (did it start? give --exe <program name> if it runs from "
              "outside its game folder)" % (project, wait_s))
         return 1
-    places = log_places(project)
+    places = with_running_copy(log_places(project), exe_of(pids))
     started = armed
     if older:
         try:
