@@ -97,7 +97,8 @@ def run_tool(args):
     if DRY_TOOLS:
         return True, "(test: not run) " + " ".join(os.path.basename(a) for a in args)
     try:
-        r = hidden.run([sys.executable] + args, capture_output=True, text=True, timeout=TOOL_TIMEOUT_S)
+        r = hidden.run([sys.executable] + args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env=dict(os.environ, PYTHONIOENCODING="utf-8"), timeout=TOOL_TIMEOUT_S)
         out = (r.stdout + r.stderr).strip().splitlines()
         return r.returncode == 0, out[-1] if out else ""
     except (OSError, subprocess.SubprocessError) as e:
@@ -112,7 +113,9 @@ def run_claude(args):
     if not exe:
         return False, "Claude Code's command line was not found; type /plugin uninstall %s instead" % PLUGIN_ID
     try:
-        r = hidden.run([exe] + args, capture_output=True, text=True, timeout=TOOL_TIMEOUT_S)
+        # 0.135.6 (F-133): Claude Code prints UTF-8 (its tick came out garbled read as the Windows code page)
+        r = hidden.run([exe] + args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=TOOL_TIMEOUT_S)
         out = (r.stdout + r.stderr).strip().splitlines()
         return r.returncode == 0, out[-1] if out else ""
     except (OSError, subprocess.SubprocessError) as e:
@@ -160,7 +163,9 @@ def plugin_leftovers():
 def conf_backups():
     try:
         return sorted(os.path.join(CLAUDE_HOME, n) for n in os.listdir(CLAUDE_HOME)
-                      if n.startswith("lanes.conf.bak"))
+                      if n.startswith("lanes.conf.bak")
+                      # 0.135.6 (F-133): the backups Lanes made of Claude Code's own settings.json stayed behind
+                      or n == "settings.json.lanes-before-remote-control" or n.startswith("settings.json.bak-lanes-"))
     except OSError:
         return []
 
@@ -174,6 +179,28 @@ def folder_mb(path):
             except OSError:
                 pass
     return total // (1024 * 1024)
+
+
+def vrbench():
+    """0.135.6 (F-355): VR Bench's pieces on this PC: (its settings module or None, the layer's OpenXR entries)"""
+    try:
+        sys.path.insert(0, os.path.join(HERE, "vrbench"))
+        import vb_layer
+        import vb_settings
+        return vb_settings, vb_layer.registered()
+    except Exception:  # noqa: BLE001 - VR Bench not shipped or its registry unreadable: nothing to take off
+        return None, []
+
+
+VRBENCH_SCRATCH = ("input.json", "enabled", "layer.log")   # the rest of its folder (runs, learned profiles) stays
+
+
+def vrbench_present():
+    S, entries = vrbench()
+    if S is None:
+        return False
+    return bool(entries) or os.path.isdir(S.LAYER_DIR) or any(
+        os.path.exists(os.path.join(S.STATE_DIR, n)) for n in VRBENCH_SCRATCH)
 
 
 def look_left():
@@ -219,6 +246,8 @@ def items():
          "git's hook setting goes back to how it was"),
         ("state", os.path.isdir(STATE_DIR), "Lanes' own state folder (%s)" % STATE_DIR,
          "deleted, except your private word lists (%s), which stay for a reinstall" % ", ".join(KEEP_IN_STATE)),
+        ("vrbench", vrbench_present(), "VR Bench (the layer in Programs\\VRBench, its OpenXR entries, its log)",
+         "deleted and unregistered; its run reports and learned game profiles stay in the VRBench folder"),
         ("readerlog", os.path.isfile(READER_LOG), "the reader guard's log", "deleted"),
         ("inspector", os.path.isdir(DEFAULT_INSPECTOR) and (not insp or os.path.normcase(os.path.abspath(insp))
                                                          == os.path.normcase(os.path.abspath(DEFAULT_INSPECTOR))),
@@ -235,10 +264,14 @@ def setup_tools():
 
 def plan():
     say("LANES UNINSTALL - what Lanes put on this PC:")
-    for key, present, what, does in items():
-        say("  %s  %s%s" % ("yes" if present else " - ", what, (" -> " + does) if present else " (not here)"))
     custom = conf_get("inspector_home")
-    if custom and os.path.normcase(os.path.abspath(custom)) != os.path.normcase(os.path.abspath(DEFAULT_INSPECTOR)):
+    own_inspector = bool(custom) and os.path.normcase(os.path.abspath(custom)) != os.path.normcase(
+        os.path.abspath(DEFAULT_INSPECTOR))
+    for key, present, what, does in items():
+        if key == "inspector" and own_inspector and not present:
+            continue                       # 0.135.6 (F-133): said once, below, as the folder the person chose
+        say("  %s  %s%s" % ("yes" if present else " - ", what, (" -> " + does) if present else " (not here)"))
+    if own_inspector:
         say("  kept  the Inspector folder you chose (%s): it is yours; delete it by hand if you want" % custom)
     tools = setup_tools()
     if tools:
@@ -282,7 +315,11 @@ def do(keep_settings, keep_plugin):
     if present["doorman"]:
         step("doorman stopped and out of Startup", *run_tool([os.path.join(HERE, "doorman.py"), "uninstall"]))
     if present["quiet"]:
-        step("quiet-install task taken off", *run_tool([os.path.join(HERE, "quiet_install.py"), "uninstall"]))
+        ok, line = run_tool([os.path.join(HERE, "quiet_install.py"), "uninstall"])
+        if not ok:
+            line = (line + "; " if line else "") + ("Windows asks one Yes click for this: run the uninstall again with "
+                                                    "someone at the PC to click Yes")   # 0.135.6 (F-133)
+        step("quiet-install task taken off", ok, line)
     if present["sessions"]:
         try:
             for n in SESSION_FILES:
@@ -314,6 +351,20 @@ def do(keep_settings, keep_plugin):
                                                             if os.path.isdir(STATE_DIR) else ""))
         except OSError as e:
             step("state folder emptied", False, str(e))
+    if present["vrbench"]:
+        S, _ = vrbench()
+        try:
+            import vb_layer
+            vb_layer.unregister_all()
+            if os.path.isdir(S.LAYER_DIR):
+                shutil.rmtree(S.LAYER_DIR)
+            for n in VRBENCH_SCRATCH:
+                f = os.path.join(S.STATE_DIR, n)
+                if os.path.isfile(f):
+                    os.remove(f)
+            step("VR Bench taken off", True, "its run reports stay in " + S.STATE_DIR)
+        except (OSError, ImportError) as e:
+            step("VR Bench taken off", False, str(e))
     if present["readerlog"]:
         try:
             os.remove(READER_LOG)
@@ -342,7 +393,7 @@ def do(keep_settings, keep_plugin):
             step("settings backups put aside", True, aside)
         except OSError as e:
             step("settings backups put aside", False, str(e))
-    elif present["conf"]:
+    if present["conf"] and keep_settings:   # 0.135.6 (F-133): was an elif of the backups step, said without the flag
         say("  kept  lanes.conf (--keep-settings)")
     if keep_plugin:
         say("  kept  the plugin in Claude Code (--keep-plugin); its next session start puts the look back.")

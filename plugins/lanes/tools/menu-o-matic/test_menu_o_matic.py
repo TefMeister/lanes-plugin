@@ -215,6 +215,18 @@ with tempfile.TemporaryDirectory() as rt, tempfile.TemporaryDirectory() as here:
     os.makedirs("old-game")
     open(os.path.join("old-game", "KNOWN.md"), "w").close()
     check("known: ...unless it already is a route folder here", K.resolve("old-game") == "old-game")
+    # 0.135.7 (F-023, F-142): routes and KNOWN.md go to GitHub only from the person's own repo
+    import subprocess as _sp
+    _sp.run(["git", "init", "-q", os.path.join(here, "prof")], capture_output=True)
+    _sp.run(["git", "-C", os.path.join(here, "prof"), "remote", "add", "origin",
+             "https://github.com/SomeoneElse/ai-game-control-profiles.git"], capture_output=True)
+    os.environ["LANES_GH_USER"] = "Newcomer"
+    ok, why = K.share(os.path.join(here, "prof"))
+    check("share: a copy of someone else's repo keeps routes on this PC", not ok and "SomeoneElse" in why)
+    os.environ["LANES_GH_USER"] = "someoneelse"
+    check("share: the person's own repo may be pushed", K.share(os.path.join(here, "prof"))[0])
+    check("share: a plain folder keeps routes on this PC", not K.share(here)[0])
+    os.environ.pop("LANES_GH_USER")
     # 0.135.2 (F-029): `routes =` naming a side root's copy (<root>-gu) gives way to the clone root's copy
     for r in ("gb", "gb-gu"):
         os.makedirs(os.path.join(here, r, "profiles", "routes"))

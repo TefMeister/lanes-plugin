@@ -98,7 +98,11 @@ Use the Agent tool, background, general-purpose. Build its brief from these part
    code in the project's staging area.
 3. **What it must never do:** launch the app or attach anything to it; deploy or replace any file
    the app loads; edit the curated notes; edit `<board>/status/*.md`. Say that a hook refuses the
-   last one, so it is not a judgement call.
+   last one, so it is not a judgement call. **And no heavy work while you time frames** (0.135.6, F-345): no
+   whole-program disassembly or decompile, no big build, nothing that holds a full processor core, while the session
+   measures frame times. A reader that ran such an analysis for an hour made every frame time of that hour read about
+   35 % high (Silent Hill 2, 2026-12-10). Tell it when a timing starts and when it ends; if it is in the middle of
+   heavy work, wait for its report before you time anything.
 4. **How it hands work back:** in its report, and as **new, uniquely named files** in the
    project's `inbox/` — never by editing a file it does not own.
 5. **How to report:** plain English, findings tagged with how well they are known, and the
@@ -414,7 +418,7 @@ itself was missing something, improve it. Each run should leave the app easier t
 4. **Commit only your own lane's paths.** Never `git add -A` in a shared repo. `git pull --rebase`
    before pushing.
 5. **Release the claim.**
-6. **Update the public front page** if this estate has one — see below.
+6. **Update the public front page** if this estate has one — see below. **With the Keeper extra on (`keeper = on`), the front page is not yours** (0.135.6, F-353): do not write the project's row, the activity line or the index yourself; one writer per file, and that writer is the Keeper. Hand the sentence over instead: `parcel.py send <project> --note "<one sentence>"` when it moved forward, a plain `parcel.py send <project>` otherwise (the Keeper still brings the row's date up to the day of the work).
 7. **Report**, and end with what the next step requires — in capitals, unprompted. Either there is a
    cheaper item, or there is a named wall. Both are answers; trailing off is not.
 8. **Name the model the NEXT step needs** in one line beside the gate: `MODEL: STRONGEST`,

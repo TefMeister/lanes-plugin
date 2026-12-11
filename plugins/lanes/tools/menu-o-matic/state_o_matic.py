@@ -235,6 +235,12 @@ def cmd_watch(a):
             if sign["died"]:
                 why = "the game's log says the player died (%s); the picture looked like: %s" % (sign["line"][-80:], state)
                 state = "died"
+            elif sign.get("paused") is not None:   # 0.136.0: the game's own word on paused / in play
+                signs["paused"] = sign["paused"]
+                if sign["paused"] and state not in ("crashed", "gone", "minimised"):
+                    why = "the game's log says it is paused or a menu is up (%s); the picture looked like: %s" % (
+                        sign["paused_line"][-80:], state)
+                    state = "paused"
     except Exception:  # noqa: BLE001 - never spoils the picture's verdict
         pass
     say(event="state", state=state, why=why, signs=signs, states=states_file or NO_STATES % a.window)

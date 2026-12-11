@@ -113,6 +113,17 @@ def home():
     return d
 
 
+def tool(name, *args, timeout=None):
+    """0.135.6 (F-347, F-348, F-352, F-354): run one of Lanes' own Python helpers and read what it prints as UTF-8.
+    The four calls below read it with Windows' default (cp1252), so an emoji in a fault row (byte 0x8f) killed the
+    reader thread with a UnicodeDecodeError traceback and the helper's lines were lost or garbled. The child is told
+    to write UTF-8 too (PYTHONIOENCODING), and a byte that still does not fit becomes a replacement mark, never a
+    traceback."""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    return hidden.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), name)] + list(args),
+                      capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
+
+
 def git(args):
     """0.135.2 (F-066): a git step cut off by its time limit (drive D: 100% busy, a fetch of 2 s took 1 min 44 s) said so
     in a Python traceback and ended the round; now one plain line, and the round carries on with what this PC has"""
@@ -302,8 +313,7 @@ def cmd_brief():
         # 0.135.0: the Lanes fix round is never started by itself; the person is reminded at every start until then
         tools = os.path.dirname(os.path.abspath(__file__))
         try:
-            r = hidden.run([sys.executable, os.path.join(tools, "faults.py"), "remind"], capture_output=True,
-                           text=True, timeout=30)
+            r = tool("faults.py", "remind", timeout=30)
             if (r.stdout or "").strip():
                 lines.append(r.stdout.strip() + ". Say this in your first reply, every session until it is done "
                              "(Tefa 2026-12-10: \"keep reminding me that it need doing, instead of doing it "
@@ -323,6 +333,26 @@ def cmd_brief():
 # ----- jobs handed to the Keeper session -----
 def keeper_session_name():
     return LOCAL_SESSION_NAME if mode() == "this_pc" else D.clean_name(conf().get("doorman_name", D.DEFAULT_NAME))
+
+
+def reach_local_keeper():
+    """0.135.7 (F-020, F-271): one PC. The asker was told to message the session named "Keeper", which no session
+    could reach ("No agent named 'Keeper' is reachable"; and an account can list two of that name), while typing the
+    round into the window the doorman's way worked. So the ask does that itself: types the round into the Keeper
+    window Lanes opened, or opens one that starts with it. (rc, what happened)"""
+    mine = [s for s in D.list_sessions() if s["by_doorman"] and s["name"].startswith(LOCAL_SESSION_NAME)]
+    if mine:
+        pid = mine[0]["pid"]
+        p = hidden.run([sys.executable, os.path.abspath(D.__file__), "_type", str(pid), "round"], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+        if p.returncode == 0:
+            return 0, "typed the Keeper's round into its window (pid %d)" % pid
+        return 1, ('could not type into the Keeper window (pid %d): %s; type %s in the window titled "%s"'
+                   % (pid, ((p.stdout or "") + (p.stderr or "")).strip()[-120:], D.ROUND_TEXT, mine[0]["name"]))
+    o = D.open_session(LOCAL_SESSION_NAME, first=D.ROUND_TEXT, background=True)
+    if not o.get("ok"):
+        return 1, "a Keeper window could not be opened: %s" % o.get("error")
+    return 0, "opened a Keeper window that starts with its round (pid %s, on the taskbar)" % o.get("pid")
 
 
 def cmd_ask(args):
@@ -345,16 +375,9 @@ def cmd_ask(args):
     keep([path], "Keeper queue: " + job[:60])
     name = keeper_session_name()
     if mode() == "this_pc":
-        mine = [s for s in D.list_sessions() if s["by_doorman"] and s["name"].startswith(LOCAL_SESSION_NAME)]
-        if mine:
-            name = mine[0]["name"]
-        else:
-            o = D.open_session(LOCAL_SESSION_NAME)
-            if not o.get("ok"):
-                print("keeper: the job is queued (%s) but a Keeper session could not be opened: %s" % (
-                    os.path.basename(path), o.get("error")))
-                return 1
-            name = o.get("name") or name
+        rc, how = reach_local_keeper()
+        print("keeper: job queued (%s); %s." % (os.path.basename(path), how))
+        return rc
     else:
         r = D.call("/status")
         if not r.get("ok"):
@@ -401,8 +424,7 @@ def cmd_tofault(name, quiet=False):
     asked = re.search(r"^Asked:\s*(\S+)", text, re.M)
     what = "Keeper job of %s, moved to the fix queue (a Keeper writes no code): %s (the whole job: keeper/queue/done/%s)" % (
         asked.group(1) if asked else "?", re.sub(r"^#+\s*", "", " ".join(body))[:400], os.path.basename(src))
-    r = hidden.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "faults.py"), "add",
-                    "lanes", what], capture_output=True, text=True)
+    r = tool("faults.py", "add", "lanes", what)
     if r.returncode != 0:
         print("keeper: could not file it as a fault: " + (r.stdout + r.stderr).strip()[-200:])
         return 1
@@ -517,15 +539,13 @@ def cmd_round(mark):
         # by evidence and counts every pile; both run here, nothing for the window to decide
         tools = os.path.dirname(os.path.abspath(__file__))
         print("\n5. Faults: written fixes with no sign of the fault for two weeks are checked and closed:")
-        r = hidden.run([sys.executable, os.path.join(tools, "faults.py"), "check", "--close"], capture_output=True,
-                       text=True)
+        r = tool("faults.py", "check", "--close")
         print("   " + "\n   ".join(((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-6:] or ["(nothing)"]))
-        r = hidden.run([sys.executable, os.path.join(tools, "faults.py"), "remind"], capture_output=True, text=True)
+        r = tool("faults.py", "remind")
         if (r.stdout or "").strip():
             print("   " + r.stdout.strip() + "   (say it in the report; never start the fix round yourself)")
         print("\n6. Piles over their limit (say them in the report, one line each):")
-        r = hidden.run([sys.executable, os.path.join(tools, "piles.py"), "--slow"], capture_output=True, text=True,
-                       timeout=400)
+        r = tool("piles.py", "--slow", timeout=400)
         print("   " + "\n   ".join(((r.stdout or "").strip().splitlines()[1:]) or ["(none)"]))
     if mark:
         st["last_round"] = time.strftime("%Y-%m-%d %H:%M:%S")

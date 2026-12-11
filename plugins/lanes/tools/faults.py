@@ -17,6 +17,8 @@ on the board.
     python faults.py gone F-NNN "<why>"                      closed without a fix (the build is gone, not wanted)
     python faults.py wait F-NNN "<what it waits for>"        stays in the queue, marked: needs the game, the headset or
                                                              the person (0.135.2); the fix round passes it by
+    python faults.py note F-NNN "<what was decided>"         adds a dated line (the person's answer) and ends the wait,
+                                                             so the next fix round takes it (0.135.5)
     python faults.py list [queue|written|games|outside]      the open rows
     python faults.py count                                   one line: how many in each group
     python faults.py remind                                  the reminder line while Lanes faults wait ('' when none)
@@ -258,6 +260,21 @@ def cmd_wait(b, fid, what, args):
     return 0
 
 
+def cmd_note(b, fid, what, args):
+    """0.135.5: the person answered what a row waited for: their words go on the row, dated, and the ⏳ marker goes, so
+    the next fix round works it"""
+    book = load(b)
+    k, i = book.find(fid)
+    if k is None:
+        print("faults: no open row %s" % fid)
+        return 1
+    book.rows[k][i] = "%s · 📝 %s: %s" % (WAIT_RE.sub("", book.rows[k][i]), date.today().isoformat(), what.strip())
+    store(b, book)
+    save(b, [path_of(b)], "Fault %s: %s" % (fid, what[:70]), args)
+    print("faults: %s noted%s" % (fid, " (no longer waiting)" if k == "queue" else ""))
+    return 0
+
+
 def counts(b):
     book = load(b)
     c = {k: len(v) for k, v in book.rows.items()}
@@ -408,6 +425,8 @@ def main(argv):
         return cmd_number(b, args)
     if cmd == "add" and len(pos) >= 3:
         return cmd_add(b, pos[1], pos[2], args)
+    if cmd == "note" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
+        return cmd_note(b, pos[1], pos[2], args)
     if cmd == "wait" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return cmd_wait(b, pos[1], pos[2], args)
     if cmd in ("written", "fixed", "gone") and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):

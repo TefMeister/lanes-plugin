@@ -211,7 +211,7 @@ nothing to do. Name anything it `SKIPPED` or `FAILED` in the write-up.
 8. **Commit only your own lane's paths.** Never `git add -A` in a shared repo. `git pull --rebase`
    before pushing.
 9. **Release every claim you took.**
-10. **Update the public front page** if this estate has one — see below.
+10. **Update the public front page** if this estate has one — see below. **With the Keeper extra on (`keeper = on`), the front page is not yours** (0.135.6, F-353): do not write the project's row, the activity line or the index yourself; one writer per file, and that writer is the Keeper. Hand the sentence over instead: `parcel.py send <project> --note "<one sentence>"` when it moved forward, a plain `parcel.py send <project>` otherwise (the Keeper still brings the row's date up to the day of the work).
 11. **Report**, and end with what the next step requires — in capitals, unprompted.
 12. **Name the model the NEXT step needs** in one line beside the gate: `MODEL: STRONGEST`,
     `STANDARD` or `LIGHT`, and why. Round up when it is close; never spend the strongest on routine

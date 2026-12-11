@@ -641,7 +641,7 @@ def brief(session=None):
         waiting = [i for i in blocking(rec) if session is None or i.get("session", "") != session]
         if waiting:
             out.append(f"  {project_name(repo, prefix)}{copy_label(repo, read_conf("inspector_root"))}: {len(waiting)} note(s) in "
-                       f"{rel_to(repo, rec.path)}/")
+                       f"{rel_to(os.path.dirname(os.path.normpath(repo)), rec.path)}/")   # 0.135.6 (F-081): from the clone root
     if not out:
         return ""
     return ("INSPECTOR: an earlier session ended with notes unanswered, so they carried over. Answer them "

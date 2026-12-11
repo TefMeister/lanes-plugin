@@ -69,5 +69,13 @@ check("read() from that size sees only what came since: the death", later["died"
 check("nothing new since: no line", P.read(cfg, later["size"])["line"] == "")
 check("a missing log: no sign, no crash", P.read(dict(CFG, log=os.path.join(t, "gone.txt")))["health"] is None)
 
+# 0.136.0: paused / resumed (a timing tool's own Enter paused Silent Hill 2 and nobody noticed, 2026-12-10)
+PCFG = dict(CFG, paused="alive: .*paused yes|menu layer changed: .*true -> false", resumed="alive: .*paused no|menu layer changed: .*false -> true")
+check("no paused line in the text: paused is None, not False", P.judge(PCFG, START)["paused"] is None)
+check("a game without the two patterns: None", P.judge(CFG, "alive: frame 1, paused yes\n")["paused"] is None)
+check("the newest line says paused", P.judge(PCFG, "alive: frame 1, paused no\nalive: frame 2, paused yes\n")["paused"] is True)
+check("the newest line says back in play", P.judge(PCFG, "menu layer changed: follows the head true -> false\nmenu layer changed: follows the head false -> true\n")["paused"] is False)
+check("paused does not disturb the health sign", P.judge(PCFG, START + HITS + "alive: frame 2, paused yes\n")["health"] == 64)
+
 print("\n%s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

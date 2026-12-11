@@ -34,7 +34,8 @@ example to change the plugin itself: that session shows a short plan and waits f
    - **Uploaded since the last round:** for each project, look at what was uploaded (`git log` of those steps) and
      its note ("moved forward: ..."). With a note: refresh the project's front-page row (one sentence, "where it
      stands"), its stage in the machine-readable index, and add ONE dated line to the activity log. Without a note
-     nothing moved forward: touch nothing (a tidy-up or a test is not news). Then check its download: is the
+     nothing moved forward: no activity line and no new sentence, but the row's date moves to the day of the
+     uploaded work (reword the sentence slightly), so a row never stands a day behind its project (0.135.6, F-353). Then check its download: is the
      published one older than the program now on GitHub? Say so (or run `/lanes:od` when that extra is on).
    - **Refused hand-overs:** nothing to do here but mention them in the report.
    - **Regular jobs due:** run each (it names the exact command), then `keeper.py done <job>`. A long one (the

@@ -217,11 +217,39 @@ def side_branch_commits(repo):
             continue
         up = "origin/" + b
         if not git(["rev-parse", "-q", "--verify", up], repo)[0]:
-            up = "HEAD"
+            # 0.135.6 (F-349): a branch with no GitHub copy of its own was compared with HEAD only, so a change GitHub
+            # holds on another branch (main, a merged feature branch) counted as unsaved: 9 side folders "held" up to
+            # 391 commits on 2026-12-10, a fresh look found 2
+            total += len(not_on_any_remote(repo, b, int(n)))
+            continue
         ok, cherry = git(["cherry", up, b], repo)
         new = sum(1 for l in cherry.splitlines() if l.startswith("+")) if ok else int(n)
         total += new
     return total
+
+
+MAX_REMOTE_REFS = 40   # a repo with more remote branches than this is compared with its first 40 (by newest commit)
+
+
+def not_on_any_remote(repo, branch, n):
+    """the commits of `branch` that no remote branch holds, neither itself nor as an equal change (git cherry against
+    each remote branch; a commit cherry does not list is in that branch's history already). n = the plain count, the
+    answer when nothing can be compared."""
+    ok, refs = git(["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/remotes"], repo)
+    refs = [r for r in refs.splitlines() if r and not r.endswith("/HEAD")][:MAX_REMOTE_REFS] if ok else []
+    ok, mine = git(["rev-list", "--no-merges", branch, "--not", "--remotes"], repo)
+    left = set(mine.split()) if ok else set()
+    if not refs or not ok:
+        return ["?"] * n
+    for r in refs:
+        if not left:
+            break
+        cok, cherry = git(["cherry", r, branch], repo)
+        if not cok:
+            continue
+        plus = {l[2:].strip() for l in cherry.splitlines() if l.startswith("+")}
+        left &= plus
+    return sorted(left)
 
 
 OLD_HISTORY_MARK = "on the old history from before a GitHub clean-up"
@@ -1087,6 +1115,22 @@ def profile_rows(page):
     return out
 
 
+def keeper_owns_front_page(conf):
+    """True when the Keeper extra is on (in the lanes.conf this box reads) and no Keeper round runs in this session:
+    the front page, the activity log and the index are then the Keeper's files, not the building session's
+    (0.135.6, F-353)"""
+    if (conf.get("keeper") or "").split("#")[0].strip().lower() not in ("on", "yes", "true", "1"):
+        return False
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import keeper
+        holder = keeper.round_lock_holder()
+    except Exception:  # noqa: BLE001 - a lock that cannot be read: no Keeper round is known to run here
+        holder = ""
+    me = os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+    return not (holder and me and holder == me)
+
+
 def profile_cell(conf, pushed, snap):
     """The close-out box's front-page row (0.94.2): a repo this session pushed real work to, whose front-page row is
     not dated today. The rule says to refresh the row after any commit; nothing checked it, a check at session END
@@ -1095,6 +1139,10 @@ def profile_cell(conf, pushed, snap):
     page = os.environ.get("LANES_FRONTPAGE") or conf.get("frontpage", "")
     if not page or not pushed:
         return ""
+    if keeper_owns_front_page(conf):
+        # 0.135.6 (F-353): with the Keeper extra on, the Keeper is the one writer of the front page; this row told the
+        # session that builds to write it, and it did (Silent Hill 2 /lm, 2026-12-11)
+        return "the Keeper writes it: hand it over with `parcel.py send <project> --note \"<one sentence>\"`"
     folder = page if os.path.isdir(page) else os.path.dirname(page)
     rows = profile_rows(os.path.join(folder, "README.md"))
     if not rows:

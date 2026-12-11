@@ -14,7 +14,9 @@ A game says how in ONE small file in its routes folder, `routes/<game>/player.js
      "log": "%APPDATA%/UnrealVRMod/SHProto-Win64-Shipping/log.txt",    environment names and ~ are filled in
      "health": "watch: health (\\d+) \\(was (\\d+)\\)",   a line with the health now (group 1) [and before (group 2)]
      "died": "optional: a line that means the player died",
-     "alive": "optional: a line that means the player is back (a load, a respawn)"}
+     "alive": "optional: a line that means the player is back (a load, a respawn)",
+     "paused": "optional: a line that means the game is paused or a menu is up (0.136.0)",
+     "resumed": "optional: a line that means it is back in play"}
 
     python player_signs.py show <project or game folder name>      what the log says right now, one JSON line
 
@@ -85,12 +87,21 @@ def tail(path, start=0):
 
 
 def judge(cfg, text):
-    """The newest sign in this text: {"health": N or None, "before": M or None, "died": bool, "line": str}.
+    """The newest sign in this text: {"health": N or None, "before": M or None, "died": bool, "line": str,
+    "paused": True / False / None, "paused_line": str}.
     Died = the newest health line reads 0, or a `died` line came after the last health above 0 and no `alive` line
-    came after it. No sign at all: health None, died False."""
-    out = {"health": None, "before": None, "died": False, "line": ""}
-    pats = {k: re.compile(cfg[k]) for k in ("health", "died", "alive") if cfg.get(k)}
+    came after it. No sign at all: health None, died False.
+    Paused (0.136.0) = the newest of the `paused` / `resumed` lines is a `paused` one; None when neither is in the
+    text (so a game whose mod repeats the sign every few seconds is the only kind that is never None for long).
+    Why: Silent Hill 2, 2026-12-10: a timing tool's own Enter opened the pause menu and five minutes of frame times
+    were taken of a paused game; Tefa: "State-o-matic is for this sort of things exactly!"."""
+    out = {"health": None, "before": None, "died": False, "line": "", "paused": None, "paused_line": ""}
+    pats = {k: re.compile(cfg[k]) for k in ("health", "died", "alive", "paused", "resumed") if cfg.get(k)}
     for line in text.splitlines():
+        if "paused" in pats and pats["paused"].search(line):
+            out["paused"], out["paused_line"] = True, line.strip()
+        elif "resumed" in pats and pats["resumed"].search(line):
+            out["paused"], out["paused_line"] = False, line.strip()
         m = pats["health"].search(line) if "health" in pats else None
         if m:
             try:

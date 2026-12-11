@@ -168,6 +168,10 @@ assert_contains "| 🪧 Front page | ⚠️ this session's work is not on its ro
 sed -i "s/| $OLD |/| $(date +%m-%d) |/" "$T/A/profile/README.md"
 out=$(LANES_CONFIG="$TP/A/lanes-fp.conf" "$PY" "$TOOL" close --no-write --session=fixture-fp 2>&1)
 assert_contains "| 🪧 Front page | 1 row up to date |" "$out" "a row dated today is fine"
+# 0.135.6 (F-353): with the Keeper extra on, the session that builds is told to hand the row over, not to write it
+cp "$T/A/lanes-fp.conf" "$T/A/lanes-fpk.conf"; printf 'keeper = on\nkeeper_mode = this_pc\n' >> "$T/A/lanes-fpk.conf"
+out=$(LANES_CONFIG="$TP/A/lanes-fpk.conf" "$PY" "$TOOL" close --no-write --session=fixture-fp 2>&1)
+assert_contains "| 🪧 Front page | the Keeper writes it" "$out" "with the Keeper on, the front-page row is handed to the Keeper"
 # 0.107.0: a session that runs past midnight. Its work and its row are both dated yesterday; the row is right.
 YDAY=$("$PY" -c "import datetime; print((datetime.date.today() - datetime.timedelta(days=1)).isoformat())")
 mkdir -p "$T/midnight/demo-late" "$T/midnight/profile"
@@ -304,6 +308,11 @@ echo "0.95.0: the -gu root is read, a side branch's unpushed work counts, an old
 mkdir -p "$T/A/clones-gu"; q git clone -q "$T/remote-clean" "$T/A/clones-gu/demo-clean"
 ( cd "$T/A/clones-gu/demo-clean" && q git checkout -q -b side && echo s > s.txt && q git add s.txt \
   && q git commit -q -m "side work" && q git checkout -q main )
+# 0.135.6 (F-349): a branch with no GitHub copy of its own, whose change GitHub holds on ANOTHER branch under a new
+# id (cherry-picked there), is nothing to save; only the side work above counts
+( cd "$T/A/clones-gu/demo-clean" && q git checkout -q -b landed main && echo l > l.txt && q git add l.txt \
+  && q git commit -q -m "landed elsewhere" && q git checkout -q -b elsewhere main && q git cherry-pick -x landed \
+  && q git push -q origin elsewhere && q git checkout -q main && q git branch -q -D elsewhere )
 ( cd "$T/A/clones/demo-clean" && q git checkout -q -b oldcopy && q git commit -q --amend -m "seed, as before a rewrite" \
   && q git checkout -q main )
 out=$(LANES_CONFIG="$TP/A/lanes.conf" "$PY" "$TOOL" check 2>&1)

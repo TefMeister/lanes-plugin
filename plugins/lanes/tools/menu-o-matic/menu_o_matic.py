@@ -24,6 +24,8 @@ For any person or AI that can run a command and (only when needed) look at a pic
     A route's "key_input" says how the game takes keys: "sendinput" (default), "post" (window messages, for
     games SendInput never reaches) or "both".
     routes FOLDER                                              the map: every route of a game, start -> end
+    share                                                      may routes and KNOWN.md go to GitHub from here?
+                                                               only from the person's own repo (exit 0 = yes)
     known  FOLDER [--add SECTION "TEXT"]                       what the game has taught us (KNOWN.md beside the
                                                                routes): read it before every launch; add what
                                                                you learn the same session (mom_known.py)
@@ -409,6 +411,14 @@ def cmd_routes(a):
     say(event="routes", folder=a.folder, routes=rows)
 
 
+def cmd_share(a):
+    """0.135.7 (F-023, F-142): say whether routes and KNOWN.md may be committed and pushed from this PC"""
+    import mom_known as K
+    ok, why = K.share()
+    print(("SHARE: " if ok else "KEEP LOCAL: ") + why, flush=True)
+    sys.exit(0 if ok else 1)
+
+
 def cmd_known(a):
     """Print what this game has taught us and its route map, or add one dated line to it."""
     import mom_known as K
@@ -426,7 +436,8 @@ def cmd_known(a):
         new_lines = [l for l in after.split("\n") if l not in before.split("\n")]
         print(("ADDED under %s: %s" % (K.match_section(a.add[0]), new_lines[-1])) if new_lines
               else "ALREADY THERE: the same line is in that section; nothing added", flush=True)
-        say(event="known", folder=a.folder, file=K.path_of(a.folder), added=bool(new_lines))
+        ok, why = K.share()
+        say(event="known", folder=a.folder, file=K.path_of(a.folder), added=bool(new_lines), share=ok, save=why)
         return
     print(K.ensure(a.folder), flush=True)
     say(event="known", folder=a.folder, file=K.path_of(a.folder), added=False)
@@ -505,6 +516,8 @@ def register_common(sub):
     g.add_argument("--button"); g.add_argument("--key"); s.add_argument("--dialog", default="")
     s.set_defaults(f=cmd_add)
     s = sub.add_parser("routes"); s.add_argument("folder"); s.set_defaults(f=cmd_routes)
+    s = sub.add_parser("share")   # 0.135.7 (F-023): may routes and KNOWN.md go to GitHub from here? exit 0 = yes
+    s.set_defaults(f=cmd_share)
     s = sub.add_parser("known"); s.add_argument("folder"); s.add_argument("--add", nargs=2, metavar=("SECTION", "TEXT"))
     s.set_defaults(f=cmd_known)
     s = sub.add_parser("record"); s.add_argument("window"); s.add_argument("route"); s.add_argument("--frames")

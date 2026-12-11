@@ -780,6 +780,14 @@ else
   fail "session_name_test.py failed"
 fi
 
+echo "doc_rules - rules that live only in the plugin's own instructions, one per fault fixed (0.135.6)"
+if out=$("$PY" "$HERE/doc_rules_test.py" 2>&1); then
+  ok "doc_rules_test.py: all passed"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "doc_rules_test.py failed"
+fi
+
 echo "setup_run - setup's recommended way: everything that needs nobody, then one list for the person (0.121.0)"
 if out=$("$PY" "$HERE/setup_run_test.py" 2>&1); then
   ok "setup_run_test.py: all passed"

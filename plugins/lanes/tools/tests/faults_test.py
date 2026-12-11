@@ -141,6 +141,10 @@ check(rc == 0 and "⏳ waits for (%s): a run with the headset" % NEW in read("FA
 rc, out = f(["wait", "F-006", "Tefa's word"])
 q = read("FAULTS.md").split("### 🟡")[0]
 check(q.count("⏳ waits for") == 1 and "Tefa's word" in q, "... said again, the marker is replaced, not doubled")
+rc, out = f(["note", "F-006", "Tefa: their own repo"])
+q = read("FAULTS.md").split("### 🟡")[0]
+check(rc == 0 and "⏳ waits for" not in q and "📝 %s: Tefa: their own repo" % NEW in q,
+      "note puts the answer on the row, dated, and ends the wait")
 rc, out = f(["add", "no-such-game", "x"])
 check(rc == 2, "an owner with no board is refused")
 

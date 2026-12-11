@@ -117,7 +117,7 @@ Take as long as the work needs between their turns. During their turn, do nothin
 - **Release the claim last:** `bash "${CLAUDE_PLUGIN_ROOT}/tools/lane-claim.sh" release /ms <project>`.
 - Commit only this lane's paths, never `git add -A`, with the trailer `Lane: /ms <project>`.
   `git pull --rebase` before pushing.
-- **Update the public front page** if this estate has one, the same as `/lm` §6 step 6: the project's row after
+- **Update the public front page** if this estate has one, the same as `/lm` §6 step 6 (with the Keeper extra on, hand the sentence to the Keeper with `parcel.py send <project> --note`, never write it yourself; F-353): the project's row after
   any commit of work, the dated activity line only for real progress (0.94.2; this lane had no such step, and the
   evening headset sessions it runs left their rows days behind). A manual session often stops when the person walks
   away, so refresh the row after the push that closes each piece of work, not only at the very end.

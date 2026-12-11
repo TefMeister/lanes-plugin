@@ -444,6 +444,48 @@ except _sp.TimeoutExpired:
 finally:
     K.hidden.run = _real_run
 
+# 0.135.6 (F-347, F-348, F-352, F-354): a helper that prints an emoji (UTF-8 byte 0x8f) is read whole, never a
+# UnicodeDecodeError traceback from a reader thread
+_probe = os.path.join(T, "emoji_probe.py")
+with open(_probe, "w", encoding="utf-8") as _f:
+    _f.write("import sys\nsys.stdout.buffer.write('\\U0001f534 Lanes: 3 faults wait\\n'.encode('utf-8'))\n")
+_buf = _io.StringIO()
+_err = _io.StringIO()
+_stub = K.hidden.run
+K.hidden.run = lambda *a, **k: _sp.run(*a, **K.hidden.flags(k))  # an earlier check left a stub here
+try:
+    with _cl.redirect_stdout(_buf), _cl.redirect_stderr(_err):
+        _r = K.tool(os.path.relpath(_probe, TOOLS))
+    check("\U0001f534 Lanes: 3 faults wait" in (_r.stdout or "") and "UnicodeDecodeError" not in _err.getvalue(),
+          "a helper's UTF-8 output (an emoji in a fault row) reaches the Keeper whole")
+except Exception as _e:  # noqa: BLE001
+    check(False, "a helper's UTF-8 output (an emoji in a fault row) reaches the Keeper whole (%s)" % _e)
+finally:
+    K.hidden.run = _stub
+
+# 0.135.7 (F-020, F-271): one PC, the ask wakes the Keeper window itself; nobody is told to message a session by name
+_saved = (D.list_sessions, D.open_session, K.hidden.run)
+_typed, _opened = [], []
+
+
+class _Done:
+    returncode, stdout, stderr = 0, "", ""
+
+
+D.list_sessions = lambda: [{"pid": 4242, "name": "Keeper", "by_doorman": True, "started": 0}]
+K.hidden.run = lambda args, **kw: (_typed.append(args[-3:]), _Done())[1]
+_rc, _how = K.reach_local_keeper()
+check(_rc == 0 and _typed == [["_type", "4242", "round"]] and "typed" in _how,
+      "one PC: an ask types the round into the Keeper window Lanes opened")
+D.list_sessions = lambda: []
+D.open_session = lambda name="", first="", background=False: (_opened.append((name, first, background)),
+                                                               {"ok": True, "pid": 77})[1]
+_rc, _how = K.reach_local_keeper()
+check(_rc == 0 and _opened == [("Keeper", D.ROUND_TEXT, True)],
+      "one PC: with no Keeper window, the ask opens one that starts with its round, on the taskbar")
+check("message the session" not in _how, "and nobody is told to message a session by name")
+D.list_sessions, D.open_session, K.hidden.run = _saved
+
 print()
 print("keeper_test.py: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

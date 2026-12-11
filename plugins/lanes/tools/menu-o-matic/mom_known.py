@@ -20,6 +20,7 @@ Only game facts belong here: route folders are often shared publicly.
 import datetime
 import re
 import os
+import sys
 
 SECTIONS = ["Menus", "Controls", "Save spot", "Hazards", "What failed", "Tool ideas"]
 FILE_NAME = "KNOWN.md"
@@ -74,6 +75,52 @@ def routes_root():
         return os.environ["LANES_ROUTES"]
     value = conf_value("routes")
     return main_root_copy(value) if value else ""
+
+
+def repo_owner(folder):
+    """the GitHub account a folder's clone belongs to (origin's owner), '' when it is no clone or not on GitHub"""
+    import subprocess
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import hidden   # the one way Lanes starts a program: never a black window
+    try:
+        r = hidden.run(["git", "-C", folder, "remote", "get-url", "origin"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    m = re.search(r"github\.com[:/]+([^/]+)/", (r.stdout or "").strip()) if r.returncode == 0 else None
+    return m.group(1) if m else ""
+
+
+def me():
+    """the GitHub account signed in on this PC (LANES_GH_USER for a test), '' when none"""
+    if "LANES_GH_USER" in os.environ:
+        return os.environ["LANES_GH_USER"]
+    import subprocess
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import hidden
+    try:
+        r = hidden.run(["gh", "api", "user", "-q", ".login"], capture_output=True, text=True, timeout=30)
+        return (r.stdout or "").strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def share(folder=""):
+    """0.135.7 (F-023, F-142, F-009): may a saved route or KNOWN.md line go to GitHub? Only when the routes folder is a
+    clone of the person's own repo. Tefa, 2026-12-10: a newcomer's routes and KNOWN.md go in their own repo if they
+    choose to set one up, otherwise they stay on their PC only; never into someone else's repo (the Workshop's copy of
+    Tefa's profiles repo held 9 commits it could never push, and its close-out box still said SAVED).
+    (yes, why) - why is one plain line."""
+    folder = folder or routes_root()
+    if not folder or not os.path.isdir(folder):
+        return False, "no routes folder: routes and KNOWN.md stay on this PC"
+    owner, who = repo_owner(folder), me()
+    if not owner:
+        return False, "the routes folder is not a GitHub clone: routes and KNOWN.md stay on this PC (commit nothing)"
+    if not who or owner.lower() != who.lower():
+        return False, ("the routes folder is a copy of %s's repo, not yours: keep routes and KNOWN.md on this PC, "
+                       "commit nothing there (set up your own repo for them if you want them on GitHub)" % owner)
+    return True, "the routes folder is your own repo (%s): commit and push routes and KNOWN.md" % owner
 
 
 def resolve(folder):

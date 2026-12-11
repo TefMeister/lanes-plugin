@@ -97,7 +97,7 @@ half-size one about 300; the patch around a menu often under 100. So:
    - Take a bigger picture again only when the patches stop making sense (a new screen, a pop-up).
    - If a key is sometimes ignored because a screen is still fading in, add `"repress": 4` to the wait step after
      it in the route file: the tool presses that key again every 4 seconds until the screen arrives.
-5. **Save the route** with the project's control profile (`routes/<project>/<route>.json`) and commit it. A route
+5. **Save the route** with the project's control profile (`routes/<project>/<route>.json`) and commit it, **only when `menu_o_matic.py share` says SHARE** (the routes folder is the person's own repo; 0.135.7, F-023: a newcomer's routes and KNOWN.md stay on their PC unless they set up their own repo, never in someone else's). A route
    holds fingerprints only, never a picture of the app, so it is safe to publish. **Never commit the screenshots.**
 
 ## Report

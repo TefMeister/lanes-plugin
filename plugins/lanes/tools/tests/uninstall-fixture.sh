@@ -26,6 +26,8 @@ export LANES_STATE_DIR="$T/pc/.claude/lanes" LANES_CONFIG="$T/pc/.claude/lanes.c
 export LANES_INSPECTOR_HOME="$T/pc/.claude/lanes-inspector" LANES_UNINSTALL_DRY_TOOLS=1
 # 0.120.0: the PC-wide pieces are looked for in scratch places, never this PC's own
 export APPDATA="$T/appdata" LANES_QUIET_ROOT="$T/programdata/LanesQuietInstall" LANES_UNINSTALL_FAKE_LOOK=0
+# 0.135.6 (F-355): VR Bench's folders and registry entries are scratch ones too, never this PC's
+export LANES_VRBENCH_DIR="$T/local/VRBench" LANES_VRBENCH_LAYER_DIR="$T/local/Programs/VRBench" LANES_VRBENCH_FAKEREG="$T/fakereg.json"
 
 make_pc
 out="$("$PY" "$TOOL" plan)"
@@ -41,9 +43,36 @@ check "state folder gone" '[ ! -d "$LANES_STATE_DIR" ]'
 check "reader log gone" '[ ! -f "$T/pc/.claude/lanes-reader-refusals.log" ]'
 check "default Inspector folder gone" '[ ! -d "$LANES_INSPECTOR_HOME" ]'
 check "settings not read any more" '[ ! -f "$LANES_CONFIG" ]'
+check "no 'kept lanes.conf' line without --keep-settings (F-133)" '! printf "%s" "$out" | grep -q "kept  lanes.conf"'
 check "settings put aside, not deleted" 'ls "$T/pc/.claude/" | grep -q "^lanes.conf.uninstalled-"'
 check "the plugin removal is the last step" 'printf "%s" "$out" | grep -q "claude plugin uninstall lanes@lanes-plugin"'
 check "the person's own notes untouched" '[ "$(cat "$T/pc/work/repo/notes.md")" = "my notes" ]'
+
+# 0.135.6 (F-355): VR Bench is taken off: the layer, its OpenXR entry and its scratch files; its run reports stay
+make_pc
+mkdir -p "$LANES_VRBENCH_LAYER_DIR" "$LANES_VRBENCH_DIR/runs"
+echo dll > "$LANES_VRBENCH_LAYER_DIR/vrbench_layer.dll"; echo log > "$LANES_VRBENCH_DIR/layer.log"; echo r > "$LANES_VRBENCH_DIR/runs/r1.json"
+printf '{"%s/vrbench_layer.json": 0, "C:/other/their_layer.json": 0}' "$LANES_VRBENCH_LAYER_DIR" > "$LANES_VRBENCH_FAKEREG"
+out="$("$PY" "$TOOL" plan)"
+check "plan lists VR Bench" 'printf "%s" "$out" | grep -F "VR Bench" | grep -q "yes"'
+out="$("$PY" "$TOOL" do)"
+check "VR Bench's layer folder and log are gone" '[ ! -e "$LANES_VRBENCH_LAYER_DIR" ] && [ ! -e "$LANES_VRBENCH_DIR/layer.log" ]'
+check "VR Bench's OpenXR entry is gone, another maker's stays" '! grep -q vrbench_layer "$LANES_VRBENCH_FAKEREG" && grep -q their_layer "$LANES_VRBENCH_FAKEREG"'
+check "VR Bench's run reports stay" '[ -f "$LANES_VRBENCH_DIR/runs/r1.json" ]'
+rm -rf "$T/local" "$LANES_VRBENCH_FAKEREG"
+
+# 0.135.6 (F-133): an Inspector folder the person chose is named once, as kept, never also "not here"
+make_pc
+printf 'inspector_home = %s\n' "$T/pc/my-inspector" >> "$LANES_CONFIG"; mkdir -p "$T/pc/my-inspector"; rm -rf "$LANES_INSPECTOR_HOME"
+out="$("$PY" "$TOOL" plan)"
+check "a chosen Inspector folder is said once, as kept" 'printf "%s" "$out" | grep -q "kept  the Inspector folder you chose" && ! printf "%s" "$out" | grep -q "Inspector.s session folder"'
+
+# 0.135.6 (F-133): the backups Lanes made of Claude Code's settings.json are put aside too; the person's own stay
+make_pc
+echo s > "$T/pc/.claude/settings.json.lanes-before-remote-control"; echo s > "$T/pc/.claude/settings.json.bak-lanes-1"
+echo mine > "$T/pc/.claude/settings.json.bak-mine"
+"$PY" "$TOOL" do >/dev/null
+check "Lanes' settings.json backups put aside, the person's own left" '[ ! -e "$T/pc/.claude/settings.json.lanes-before-remote-control" ] && [ ! -e "$T/pc/.claude/settings.json.bak-lanes-1" ] && [ -f "$T/pc/.claude/settings.json.bak-mine" ] && ls "$T/pc/.claude/"lanes.conf-backups.uninstalled-*/ | grep -q settings.json.bak-lanes-1'
 
 # 0.99.0: the person's own private word lists survive an uninstall, so a reinstall's privacy guard still knows them
 make_pc

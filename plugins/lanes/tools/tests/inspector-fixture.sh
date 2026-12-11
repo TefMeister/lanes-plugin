@@ -187,6 +187,9 @@ commit_hook Bash "$GN" "git commit -m \\\"end of session. inspector: carry over\
 git -C "$G" commit -qm "end of session. inspector: carry over"
 out=$("$PY" "$TOOL" brief)
 case "$out" in *carried*game*) ok "and the next session is told about them first" ;; *) fail "brief said nothing ($out)" ;; esac
+# 0.135.6 (F-081): the line names the folder from the clone root, so a note in staging/<project>/ is not looked for in
+# <project>/ (the copy in the /pd root, 2026-12-03 and 2026-12-11)
+case "$out" in *"in $(basename "$G")/dev-archive/inspector/"*) ok "the brief names the notes' folder from the clone root" ;; *) fail "the brief's folder is not from the clone root ($out)" ;; esac
 verdict "$DUP" "keep: the two games genuinely share this helper on purpose"
 git -C "$G" add dev-archive/inspector; git -C "$G" commit -qm verdicts
 out=$("$PY" "$TOOL" brief)
