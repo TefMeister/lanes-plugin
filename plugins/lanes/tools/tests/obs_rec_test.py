@@ -122,5 +122,10 @@ R.apply_options(["--size", "native"])
 check((R.VIDEO_W, R.VIDEO_H) == (2560, 1440), "--size native takes the screen's real size")
 
 print()
+# F-004 (2026-12-11): the second recording keeps one size; a placeholder size is never locked (NVENC refused 100x100)
+check(getattr(R, "fixed_size", None) is not None and R.fixed_size(1279, 721) == (1278, 720),
+      "F-004: the second recording's fixed size is the source's own, even numbers")
+check(getattr(R, "fixed_size", None) is not None and R.fixed_size(100, 100) == R.SECOND_FALLBACK,
+      "F-004: the headset view's 100x100 placeholder gives the fallback size, never 100x100")
 print("obs_rec_test.py: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

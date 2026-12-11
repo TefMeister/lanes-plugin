@@ -171,6 +171,24 @@ check("ordinary way" in out and "ok   install Good.App" in out, "not set up: ins
 check(rc == 1 and "SKIPPED" in out and "FOR THE PERSON" in out and "Slow.App" in out,
       "an install that would sit at a Yes click is stopped, skipped and listed for the person")
 
+# ----- F-056 (2026-12-11): a program installed for this user only is refused by the admin task; done as the user -----
+import contextlib  # noqa: E402
+import io as _io  # noqa: E402
+saved = (Q.ready, Q.order, Q.run_direct, Q.in_use)
+direct = []
+Q.ready = lambda: (True, "")
+Q.order = lambda items, wait_min=0: ({"items": [dict(it, status="ran", exit=-1978335107, tail="not permitted from an "
+                                                   "administrator context") for it in items]}, "")
+Q.run_direct = lambda items, limit_min=0: direct.extend(items) or [dict(it, status="ran", exit=0) for it in items]
+Q.in_use = lambda pkg: []
+buf = _io.StringIO()
+with contextlib.redirect_stdout(buf):
+    rc = Q.run(["winget:Some.UserApp", "--upgrade"])
+Q.ready, Q.order, Q.run_direct, Q.in_use = saved
+said = buf.getvalue()
+check(rc == 0 and [d["package"] for d in direct] == ["Some.UserApp"] and "ok   upgrade Some.UserApp" in said
+      and "as the user" in said, "F-056: a user-scope program refused by the admin task is done again as the user")
+
 shutil.rmtree(T, ignore_errors=True)
 print("quiet_install_test: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

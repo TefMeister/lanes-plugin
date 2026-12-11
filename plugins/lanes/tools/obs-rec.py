@@ -161,6 +161,9 @@ DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP = 0x00000008, 0x00000200
 NO_WINDOW = 0x08000000   # tasklist/taskkill from the windowless guard flashed a console every poll (2026-10-17)
 SRC_VIDEO, SRC_AUDIO = "game window", "game sound"
 SRC_SECOND, SECOND_FILTER = "second window", "record second window"
+SECOND_MIN_SIDE = 160          # smaller is a placeholder (the headset view's 100x100 with no picture), and NVENC refuses it
+SECOND_FALLBACK = (1280, 720)  # the second recording's size when only a placeholder showed (the headset view's own size)
+SIZE_FILTER = "keep one size"   # F-004: a scaling filter ahead of Source Record, so a size change starts no new file
 OFF_CANVAS_X = 50000   # the second window sits in the game scene but far off the picture: drawn, never seen
 SR_RECORD_WHILE_RECORDING, SR_OFF = 3, 0          # Source Record's record_mode values
 SR_ENCODER = "obs_nvenc_h264_soft"   # 2026-10-17: the _tex one crashed OBS inside Source Record (nvenc_create_base)
@@ -399,15 +402,22 @@ def point_second(cl, spec, folder, label, kind="window_capture"):
     cl.set_scene_item_enabled(SCENE, item, True)
     # a window capture with no picture yet is 0x0, and Source Record starting NVENC on it divides by zero inside
     # obs-nvenc (crashes 2026-10-17 18:20 and 18:47, both at the simulator window's start): wait for a size first
-    t_end = time.time() + SR_SIZE_WAIT_S
+    # the size filter of an earlier run is off while the source's own size is read (its reading includes filters)
+    if SIZE_FILTER in [f["filterName"] for f in cl.get_source_filter_list(SRC_SECOND).filters]:
+        cl.set_source_filter_enabled(SRC_SECOND, SIZE_FILTER, False)
+    t_end, placeholder = time.time() + SR_SIZE_WAIT_S, None
     while time.time() < t_end:
         tr = cl.get_scene_item_transform(SCENE, item).scene_item_transform
-        if tr.get("sourceWidth", 0) > 0 and tr.get("sourceHeight", 0) > 0: break
+        if tr.get("sourceWidth", 0) >= SECOND_MIN_SIDE and tr.get("sourceHeight", 0) >= SECOND_MIN_SIDE: break
+        if kind != "window_capture" and tr.get("sourceWidth", 0) > 0: placeholder = tr
         time.sleep(0.5)
     else:
-        print(f"second recording skipped: {SRC_SECOND} showed no picture in {SR_SIZE_WAIT_S} s")
-        cl.set_scene_item_enabled(SCENE, item, False)
-        return False
+        if not placeholder:
+            print(f"second recording skipped: {SRC_SECOND} showed no picture in {SR_SIZE_WAIT_S} s")
+            cl.set_scene_item_enabled(SCENE, item, False)
+            return False
+        tr = placeholder    # the headset view before its first picture (100x100): recorded at SECOND_FALLBACK
+    fix_second_size(cl, tr)
     rec = {"record_mode": SR_RECORD_WHILE_RECORDING, "path": folder, "rec_format": "mp4", "encoder": SR_ENCODER,
            "filename_formatting": f"{label}_second_%CCYY-%MM-%DD_%hh-%mm-%ss"}
     if SECOND_FILTER in [f["filterName"] for f in cl.get_source_filter_list(SRC_SECOND).filters]:
@@ -415,6 +425,32 @@ def point_second(cl, spec, folder, label, kind="window_capture"):
     else:
         cl.create_source_filter(SRC_SECOND, SECOND_FILTER, "source_record_filter", rec)
     return True
+
+def fixed_size(w, h):
+    """the size the second recording keeps for its whole run: the source's size at the start, even numbers (NVENC);
+    a placeholder size (the headset view shows 100x100 while it has no picture, 2026-12-11) gives SECOND_FALLBACK"""
+    w, h = int(w or 0), int(h or 0)
+    if w < SECOND_MIN_SIDE or h < SECOND_MIN_SIDE:
+        return SECOND_FALLBACK
+    return w // 2 * 2, h // 2 * 2
+
+
+def fix_second_size(cl, tr):
+    """F-004 (2026-12-10/11): Source Record restarts its file whenever its source changes size (the headset view at a
+    cutscene, a window being sized), losing the seconds in between, and on 2026-12-11 that restart crashed OBS
+    ("Cannot set the scaled resolution while the encoder is active", then a crash in end_data_capture_thread). A
+    scaling filter AHEAD of Source Record keeps what it is given at one size for the whole recording."""
+    w, h = fixed_size(tr.get("sourceWidth", 0), tr.get("sourceHeight", 0))
+    want = {"resolution": f"{w}x{h}", "sampling": "bicubic", "undistort": False}
+    names = [f["filterName"] for f in cl.get_source_filter_list(SRC_SECOND).filters]
+    if SIZE_FILTER in names:
+        cl.set_source_filter_settings(SRC_SECOND, SIZE_FILTER, want, True)
+    else:
+        cl.create_source_filter(SRC_SECOND, SIZE_FILTER, "scale_filter", want)
+    cl.set_source_filter_enabled(SRC_SECOND, SIZE_FILTER, True)
+    cl.set_source_filter_index(SRC_SECOND, SIZE_FILTER, 0)      # first: Source Record sees the fixed size
+    return w, h
+
 
 def split_target(t):
     exe, _, want = t.partition(":")

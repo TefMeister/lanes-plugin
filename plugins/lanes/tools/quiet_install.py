@@ -63,6 +63,10 @@ SAID_CHARS = 200             # how much of an installer's or a tool's own words 
 SETUP_WAIT_S = 300           # how long setup waits for the Yes click and the few seconds of work after it
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # winget's own "nothing to do" answers: the program is there already, or no newer version exists
+# F-056 (2026-12-11): winget run as administrator refuses a program installed for this user only ("not permitted from
+# an administrator context on packages installed within the user scope"); such a program needs no Yes click, so it is
+# done again the ordinary way, as the user (LLVM-MinGW: 34 s that way, 2026-12-11)
+WINGET_USER_SCOPE = {-1978335107, 2316632189}
 WINGET_NOTHING_TO_DO = {-1978335189: "already up to date", -1978335135: "already installed",
                         2316632107: "already up to date", 2316632161: "already installed"}
 
@@ -360,6 +364,14 @@ def run(argv):
             return 1
         answers = answer.get("items") or []
         how = "no Yes click"
+        mine = [a for a in answers if a.get("status") == "ran" and a.get("exit") in WINGET_USER_SCOPE]
+        if mine:
+            print("QUIET INSTALLS: %s %s installed for this user only: done as the user (no Yes click needed)."
+                  % (", ".join(a.get("package", "?") for a in mine), "is" if len(mine) == 1 else "are"))
+            again = run_direct([{k: a[k] for k in ("action", "package", "version", "force") if k in a} for a in mine],
+                               limit_min)
+            answers = [a for a in answers if a not in mine] + again
+            how = "no Yes click; %d as the user" % len(mine)
     else:
         print("QUIET INSTALLS: %s. Installing the ordinary way; anything that waits for a Yes click is skipped." % why)
         answers = run_direct(items, limit_min)
