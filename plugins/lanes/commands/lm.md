@@ -320,6 +320,11 @@ or registry key before changing it.
   deal with what is hurting the player (or start from a calmer save) before measuring again. A game with no
   `player.json` yet and a mod or game log that shows health: write the file the same session. No such line anywhere:
   read the player's health through the game's connector between batches.
+- **Ask State-o-matiC before every batch of frame timing** (0.135.10, F-090): `state_o_matic.py watch <window>
+  --measure` exits 0 only while the game is in play; exit 3 (paused, a menu or a box up, loading, a still picture)
+  means put the game back in play first. A Silent Hill 2 batch timed on a pause menu had to be done again. In VR,
+  where the desktop window can stand still while the headset plays (F-120), the game's own paused line
+  (`player.json`) or its connector decides instead of the picture.
 - **Arm the live checker the moment the game is launched** (0.127.0, extra `livecheck`, on by default): start
   `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" watch <project>` under the Monitor tool (add `--exe <name>` when
   the game runs from outside its game folder). It prints a line only when something changes. **Every FAIL line is

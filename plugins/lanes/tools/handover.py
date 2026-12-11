@@ -523,7 +523,13 @@ def level_report(conf):
 def scan_roots(roots):
     """One dict per clone in every root. The clones are read in parallel: 60 clones one after another
     took 63 s on 2026-10-01, far past a session-start hook's patience."""
-    jobs = [(root, repo) for root in roots for repo in repos_in(root)]
+    jobs, seen = [], set()
+    for root in roots:
+        for repo in repos_in(root):
+            key = os.path.normcase(os.path.realpath(repo))
+            if key not in seen:     # one clone reached two ways (`builds =` inside the root) is read once (F-025)
+                seen.add(key)
+                jobs.append((root, repo))
     with ThreadPoolExecutor(max_workers=STATUS_WORKERS) as pool:
         states = list(pool.map(lambda j: repo_state(j[1]), jobs))
     rows = []

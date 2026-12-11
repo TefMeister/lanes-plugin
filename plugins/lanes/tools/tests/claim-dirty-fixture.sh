@@ -71,6 +71,18 @@ unset LANES_STATE_DIR
 echo "the claim's own file being edited still refuses"
 git -C "$T/pc" checkout -q -- status/other.md
 git -C "$T/pc" pull -q --rebase 2>/dev/null
+
+echo "another Lanes save busy in the same clone for a moment (F-025, Workshop 2026-11-24)"
+git -C "$T/look" pull -q; printf 'note\n' > "$T/look/notes.txt"
+git -C "$T/look" add notes.txt && git -C "$T/look" commit -qm "another PC's save" && git -C "$T/look" push -q 2>/dev/null
+touch "$T/pc/.git/index.lock"
+( sleep 2; rm -f "$T/pc/.git/index.lock" ) &
+out=$(claim take /pd other); rc=$?
+wait
+[ $rc -eq 0 ] && echo "$out" | grep -q "CLAIMED" && ok "a claim waits a moment for the other save and goes through" \
+  || fail "refused while another save held the clone for 2 s: rc=$rc $out"
+claim release /pd other >/dev/null
+
 printf 'an edit\n' >> "$T/pc/status/demo.md"
 out=$(claim take /pd demo --force); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q "uncommitted changes" && ok "refused: another session is editing that game's board" || fail "rc=$rc $out"

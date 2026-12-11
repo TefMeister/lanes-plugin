@@ -265,6 +265,7 @@ grep -q '"custom:robco"' "$TH/claude/settings.json" && ok "Claude Code's theme i
 [ -f "$TH/claude/themes/robco.json" ] && ok "the RobCo theme file is in place" || fail "no robco.json"
 [ -f "$TH/state/theme/green-monitor-lanes/lanes.png" ] && ok "the style's files were copied to a folder that survives updates" || fail "style not copied"
 assert_not_contains "$THP" "$out" "no path in what the user is told"
+grep -q '"startingDirectory"' "$TH/wt/settings.json" && ok "the profile the look went on now opens on the Desktop (F-129)" || fail "the themed profile has no start folder (F-129)"
 out=$(bash "$HERE/../../hooks/theme-apply" 2>&1)
 [ -z "$out" ] && ok "once applied, the hook is silent" || fail "the hook repeats itself: $out"
 out=$("$PY" "$HERE/../../tools/theme.py" motion animated 2>&1)
@@ -277,6 +278,7 @@ grep -q 'green-monitor-lanes/lanes-still.hlsl' "$TH/wt/settings.json" && ok "mot
 out=$("$PY" "$HERE/../../tools/theme.py" restore 2>&1)
 assert_contains "back as they were" "$out" "restore says so"
 grep -q 'green-monitor-lanes/' "$TH/wt/settings.json" && fail "the shader path is still there after restore" || ok "the profile is back to plain"
+grep -q '"startingDirectory"' "$TH/wt/settings.json" && fail "restore left the start folder behind" || ok "restore takes the start folder off again"
 grep -q '"colorScheme": "Campbell"' "$TH/wt/settings.json" && ok "its old scheme is back" || fail "the old scheme did not come back"
 grep -q '"theme": "dark"' "$TH/claude/settings.json" && ok "Claude Code's old theme is back" || fail "Claude Code's theme did not come back"
 [ -f "$TH/state/theme-state.json" ] && fail "the state file survived restore" || ok "restore cleared the state, so a later apply works again"

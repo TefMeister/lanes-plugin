@@ -1230,8 +1230,9 @@ each game's menus and gameplay, keep what they learn per game, and improve the t
 
 - **Drive with routes first.** `/lm` uses the app's recorded routes (`/lanes:menu`); driving by hand is the fallback
   where no route exists yet, and that is the moment to record one.
-- **One `KNOWN.md` per app, beside its routes**, with fixed sections: Menus, Controls, Save spot, Hazards, What
-  failed, Tool ideas. `mom known <folder>` prints it and the route map (making it from a template the first time);
+- **One `KNOWN.md` per app, beside its routes**, with fixed sections: Launch, Menus, Controls, Save spot, Hazards,
+  What failed, Tool ideas. **Launch** says which program build and which of our files a launch loads, and the log line
+  that shows it: check it before believing a mod result (0.135.8, F-121: three Run 5 launches ran the stock engine). `mom known <folder>` prints it and the route map (making it from a template the first time);
   `--add <Section> "..."` adds a dated line. Only app facts: no paths, machine names or people.
 - **Read it in pre-flight** (`/lm` §4 step 8), so the session already knows how to reach the work.
 - **Add the same session** anything new: a screen, a key that works, a route that broke after a patch.

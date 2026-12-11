@@ -222,5 +222,13 @@ check "the copy points at GitHub, not at the local clone" '[ "$(git -C "$T/clone
 out=$("$PY" "$TOOL" clone no-such-game 2>&1); rc=$?
 check "a game with no clone at all is said plainly (exit 1)" '[ $rc -eq 1 ] && printf "%s" "$out" | grep -q "no clone named"'
 
+# F-128 (2026-11-05): a big framework log named each shelf word a few times and was cross-listed on 8-12 shelves
+for i in $(seq 1 300); do echo "frame $i begin present swapchain submit ok"; done > "$T/game/framework_log.txt"
+for w in gun hand camera menu hud sound enemy crash; do for i in 1 2 3 4 5 6; do echo "note $w seen" >> "$T/game/framework_log.txt"; done; done
+old "$T/game/framework_log.txt"
+"$PY" "$TOOL" add fw-vr "$T/game/framework_log.txt" >/dev/null
+FWALSO=$(grep framework_log "$T/mega/Gold Digger/fw-vr"/INDEX-*.tsv | cut -f5)
+check "a big log that names every shelf a few times is not cross-listed everywhere (F-128): [$FWALSO]" '[ "$(printf "%s" "$FWALSO" | tr "," "\n" | grep -c .)" -le 3 ]'
+
 echo "gd-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

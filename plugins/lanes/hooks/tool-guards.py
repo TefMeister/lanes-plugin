@@ -19,7 +19,8 @@ def guards_for(data):
         out.append(("reader-guard.py", []))
     if tool in SHELLS:
         out += [("inspector-hook.py", []), ("repo-guard.py", []), ("update-hold-guard.py", []),
-                ("privacy-hook.py", []), ("switch-off-guard.py", [])]   # 0.112.0: no bare shutdown
+                ("privacy-hook.py", []), ("switch-off-guard.py", []),   # 0.112.0: no bare shutdown
+                ("project-guard.py", [])]   # 0.135.10 (F-088): a shell commit into a game another session holds
     if tool in EDITS:
         out.append(("project-guard.py", []))   # one session edits a game's files at a time (0.106.1)
     if tool in ("Read", "Grep") or tool in SHELLS:

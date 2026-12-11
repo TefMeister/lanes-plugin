@@ -1,6 +1,7 @@
 """State-o-matiC - what is the game doing right now: main menu, cutscene, gameplay, or loading?
 
-    watch <window> [--seconds 2] [--states FILE] [--game G] [--poke KEY]   look for a moment and give a verdict
+    watch <window> [--seconds 2] [--states FILE] [--game G] [--poke KEY] [--measure]   look for a moment and give a
+                                                                verdict; --measure: may frames be timed now (exit 3: no)
                                                                 with reasons; the game's taught screens are found
                                                                 in the routes folder by themselves (lanes.conf routes)
     teach <window> FILE STATE --region x,y,w,h [--note ..]      store a screen the person names ("main_menu",
@@ -29,6 +30,9 @@ LOOKS = 6                  # small captures per watch
 POKE_LOOKS = 4             # captures after the poke key
 FROZEN_RECHECK_S = 5.0     # a "frozen" verdict is only given if a second look this much later agrees
 ROUTES_LOOK_UP = 4         # how many folders up the clone root is looked for (copies of the routes repo)
+# F-090 (2026-11-22): a Silent Hill 2 batch was timed on a paused picture (a "controller disconnected" box, then the
+# pause menu) and had to be redone. `watch --measure` answers whether frames may be timed now: only these verdicts.
+MEASURABLE = ("gameplay", "moving")
 WATCH_SPARE_S = 15.0       # a watch that has not finished this long after its looks should have: the game is frozen
                            # (Run 5 D4, 2026-11-06: a suspended game made watch wait until it ran again)
 
@@ -187,6 +191,17 @@ def observe(hwnd, seconds, states=None, poke=None, _second=False):
     return state, why, signs
 
 
+def ok_to_measure(state, signs=None):
+    """(ok, why) for `watch --measure`: frames may be timed only while the game is in play, never on a paused,
+    menu, box, loading, still or frozen picture (F-090)."""
+    signs = signs or {}
+    if signs.get("paused"):
+        return False, "the game's own log says it is paused or a menu is up"
+    if state in MEASURABLE:
+        return True, "the game is in play"
+    return False, "the game is not in play (%s): time frames only once it is" % state
+
+
 def cmd_watch(a):
     import menu_o_matic as M
     states_file = a.states or find_states(a.window, a.game)
@@ -243,6 +258,11 @@ def cmd_watch(a):
                     state = "paused"
     except Exception:  # noqa: BLE001 - never spoils the picture's verdict
         pass
+    if getattr(a, "measure", False):
+        ok, ok_why = ok_to_measure(state, signs)
+        say(event="state", state=state, why=why, signs=signs, states=states_file or NO_STATES % a.window,
+            ok_to_measure=ok, measure_why=ok_why)
+        sys.exit(0 if ok else 3)
     say(event="state", state=state, why=why, signs=signs, states=states_file or NO_STATES % a.window)
 
 
@@ -268,6 +288,8 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("watch"); s.add_argument("window"); s.add_argument("--seconds", type=float, default=2.0)
     s.add_argument("--states"); s.add_argument("--poke"); s.add_argument("--game")
+    s.add_argument("--measure", action="store_true",
+                   help="also answer ok_to_measure; exit 3 when frames must not be timed now (F-090)")
     s.set_defaults(f=cmd_watch)
     s = sub.add_parser("teach"); s.add_argument("window"); s.add_argument("file"); s.add_argument("state")
     s.add_argument("--region", required=True); s.add_argument("--note", default=""); s.add_argument("--game")

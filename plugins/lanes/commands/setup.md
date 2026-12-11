@@ -41,14 +41,18 @@ more than 0: a recommended run was made already, so go through its list instead 
 3. *"Can a real VR headset be used on this PC?"*: **"Yes"** / **"No, the pretend headset only"**; write
    `bench_headset = real` or `bench_headset = none`. Nothing on the PC can tell this reliably.
 
-Then the two names in ONE plain chat message (§0.5 and §0.6 together), and save them.
+Then the two names in ONE plain chat message (§0.5 and §0.6 together), and save them. **On the recommended way, that
+message ends with: *"Please stay for one Windows Yes click, coming straight after this; then you can leave the PC."***
+(F-048, Tefa 2026-11-21: *"should say to stay for the windows prompt after typing my(user) name, then it's ok to leave
+the pc unattended until the final installs that need the user, which should not expire at all."*)
 
 **The recommended way**, from there on, asks nothing more:
 1. **While they are still at the PC:** `python "${CLAUDE_PLUGIN_ROOT}/tools/setup_run.py" start`, the ONE Windows
    Yes click (it sets up the no-click installer). Say it first: *"One Windows Yes click now, then nothing else needs
    you."* If it fails or is refused, carry on: any install that would wait at a Yes goes on their list.
-2. Say in one line that they can go, about how long it takes (an hour or more; Visual Studio and the compiler are the
-   long ones), and that the steps needing them will be in one list at the end.
+2. Say in one line that they can go, about how long it takes (the first line of `setup_run.py plan` says it, from what
+   this PC still lacks: a few minutes on a PC that has most things, an hour or more when the compiler is missing;
+   F-132), and that the steps needing them will be in one list at the end.
 3. `python "${CLAUDE_PLUGIN_ROOT}/tools/setup_run.py" run`, **in the background** (`run_in_background`), as ONE
    command, so Claude Code asks permission once, not at every step while nobody is there. It switches on every extra
    marked recommended (all but full conversation logs, the session hand-on, Remote Control, the rest reminder and
@@ -58,7 +62,9 @@ Then the two names in ONE plain chat message (§0.5 and §0.6 together), and sav
    the recommended answers of §0.7 to §0.14, and, when GitHub is signed in already, makes the GitHub setup (§0.6.5, all
    private; Tefa: "by itself unless needs to be created first"). It can be run again: only what is left or failed runs.
 4. When it ends: `setup_run.py todo` and print **"What needs you"** as the reply's last section, one numbered row
-   per step, with what it gives and how. Failed steps are at the top. Then the restart line.
+   per step, with what it gives and how. Failed steps are at the top. Then the restart line. **That list never
+   expires:** it waits however long the person is away, and a step done with them there (a maker's installer, a Yes
+   click) is waited on as long as it takes, never stopped by a timer (F-048).
 Do NOT walk §0.6.2 to §5 in this way: the run covers them.
 
 **Coming back** (the next session, or "finish my setup"): the session start says how many steps wait. Go through

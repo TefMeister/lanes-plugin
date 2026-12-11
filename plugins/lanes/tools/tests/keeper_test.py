@@ -245,6 +245,18 @@ for n in os.listdir(p("board", "keeper", "queue")):
 rc, out = tool(KEEPER, ["round"], DEV)
 check("refresh the front page row of proj" in out and "Uploaded since the last round" in out, "the round lists the queued job")
 check("the menu opens in the headset" in out, "the round shows each upload's note")
+check("No front page on this account" in out, "no front page: the round says there is nothing to refresh (issue #15, F-271)")
+os.makedirs(p("fp"), exist_ok=True)
+open(p("fp", "README.md"), "w").write("| projects |\n")
+with open(DEV["LANES_CONFIG"], "a", encoding="utf-8") as f:
+    f.write("frontpage = %s\n" % p("fp", "README.md"))
+rc, fp_out = tool(KEEPER, ["round"], DEV)
+check("No front page" not in fp_out and "Uploaded since the last round" in fp_out,
+      "with a front page, the round does not say there is none")
+with open(DEV["LANES_CONFIG"], encoding="utf-8") as f:
+    kept = [l for l in f if not l.startswith("frontpage =")]
+with open(DEV["LANES_CONFIG"], "w", encoding="utf-8") as f:
+    f.writelines(kept)
 rc, out = tool(KEEPER, ["wanted"], DEV)
 check(rc == 0 and "1 queued job(s)" in out and "0 upload(s)" not in out and not out.startswith("0"),
       "what waits for a round is counted: the queued job and the uploads with a sentence")

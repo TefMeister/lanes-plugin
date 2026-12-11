@@ -15,6 +15,12 @@ RULES = [
     ("F-353", "commands/ms.md", "never write it yourself; F-353"),
     ("F-353", "commands/keeper.md", "the row's date moves to the"),
     ("F-023", "commands/menu.md", "only when `menu_o_matic.py share` says SHARE"),
+    ("F-048", "commands/setup.md", "Please stay for one Windows Yes click, coming straight after this"),
+    ("F-048", "commands/setup.md", "That list never\n   expires"),
+    ("F-049", "commands/gu.md", "Git and uv come as **CLOSE-FIRST**"),
+    ("F-090", "commands/lm.md", "Ask State-o-matiC before every batch of frame timing"),
+    ("F-121", "commands/menu.md", "check it before believing a mod result"),
+    ("F-121", "docs/PROTOCOL.md", "**Launch** says which program build and which of our files a launch loads"),
 ]
 
 

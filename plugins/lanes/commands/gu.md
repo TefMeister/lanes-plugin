@@ -95,6 +95,8 @@ Five sections (the fifth only points at `/lanes:od`). If one is empty because no
    list` gives programs (winget) and Python packages (pip) together, each marked BUILD-CRITICAL or low, and leaves
    out, naming why, what `gu_hold =` in lanes.conf holds back (an update known to break: add one there with its
    reason whenever an update is put back, so it is not offered again) and what another package's pin keeps back.
+   Git and uv come as **CLOSE-FIRST** (F-049): Claude Code's own shell and connectors keep them open, so they are never
+   ticked here; the write-up gives the person the one line to run in a plain terminal with every Claude window closed.
    The update guard import-tests every Python MCP server in `~/.claude.json` before and after by itself
    (`imports: <name>` checks), and the quiet installer leaves out a program whose own processes are running.
    From that list, update the

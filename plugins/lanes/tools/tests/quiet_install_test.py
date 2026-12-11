@@ -46,6 +46,7 @@ with open(FAKE, "w", encoding="ascii") as f:        # a pretend winget: writes d
             "echo %* | findstr /C:\"Broken.App\" >nul && exit /b 5\r\n"
             "echo %* | findstr /C:\"Slow.App\" >nul && (ping -n 30 127.0.0.1 >nul & exit /b 0)\r\n"
             "echo %* | findstr /C:\"Same.App\" >nul && exit /b -1978335189\r\n"
+            "echo %* | findstr /C:\"Pause.App\" >nul && (ping -n 2 127.0.0.1 >nul & exit /b 0)\r\n"
             "exit /b 0\r\n")
 
 
@@ -135,6 +136,23 @@ with open(os.path.join(ROOT, "queue", "run-me.json"), "w") as f:
 hand_order([])
 check(os.path.isfile(os.path.join(ROOT, "queue", "run-me.json")), "by hand: a file with another kind of name is not read")
 os.remove(os.path.join(ROOT, "queue", "run-me.json"))
+
+# ----- two runners at once take an order once (F-102, 2026-11-11: the probe's runner, still looking at the queue,
+# and the one started for the next order both took it; the second one's answer could replace the first's) -----
+race = "fedcba9876543210fedcba9876543210"
+with open(os.path.join(ROOT, "queue", race + ".json"), "w", encoding="utf-8") as f:
+    json.dump({"id": race, "items": [{"action": "install", "package": "Pause.App"}] * 3}, f)
+runners = [subprocess.Popen([Q.POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                             os.path.join(ROOT, "runner.ps1"), "-TestRoot", ROOT, "-TestWinget", FAKE],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(4)]
+for p in runners:
+    p.wait(timeout=120)
+r = Q.read_json(os.path.join(ROOT, "results", race + ".json")) or {}
+taken = asked().count("Pause.App")
+check(taken == 3 and len(r.get("items", [])) == 3 and not r.get("error"),
+      "four runners started together: the order is done once, by one of them (%d calls, %d items, error %r)"
+      % (taken, len(r.get("items", [])), r.get("error")))
+check(not os.listdir(os.path.join(ROOT, "queue")), "and nothing is left in the queue")
 
 # ----- a runner that changed with a Lanes update needs setup again -----
 with open(os.path.join(ROOT, "runner.ps1"), "rb") as f:

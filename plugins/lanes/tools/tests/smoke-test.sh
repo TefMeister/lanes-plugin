@@ -788,6 +788,22 @@ else
   fail "doc_rules_test.py failed"
 fi
 
+echo "handover_roots - the close-out box reads each clone once (0.135.10, F-025)"
+if out=$("$PY" "$HERE/handover_roots_test.py" 2>&1); then
+  ok "handover_roots_test.py: all passed"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "handover_roots_test.py failed"
+fi
+
+echo "setup_scan - a connector whose file is gone is named (0.135.10, F-022)"
+if out=$("$PY" "$HERE/setup_scan_test.py" 2>&1); then
+  ok "setup_scan_test.py: all passed"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "setup_scan_test.py failed"
+fi
+
 echo "setup_run - setup's recommended way: everything that needs nobody, then one list for the person (0.121.0)"
 if out=$("$PY" "$HERE/setup_run_test.py" 2>&1); then
   ok "setup_run_test.py: all passed"

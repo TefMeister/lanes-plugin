@@ -326,6 +326,35 @@ commit_hook Bash "$(native "$P")" "git push"
   && ok "unanswered local notes still hold the upload" || fail "local notes did not hold the push ($OUT)"
 MODE=each; setconf
 
+echo "a second clone of the same project is not copy-paste (F-126)"
+R2="$T/root2"; A="$R2/tool-a"; mkdir -p "$A/src"
+git -C "$A" init -q; git -C "$A" config user.email t@t; git -C "$A" config user.name t; git -C "$A" config core.autocrlf false
+for i in $(seq 1 14); do echo "int step_$i(int v) { return v * $i + $((i * 7)); }"; done > "$A/src/tool.cpp"
+git -C "$A" add -A; git -C "$A" commit -qm one
+git clone -q "$A" "$R2/tool-b"; git -C "$R2/tool-b" config core.autocrlf false
+setconf "inspector_root = $(native "$R2")"
+# a whole-file read (the way code health and the end-of-session pass read): the edit hook compares with the last
+# commit, which hides it; a scan does not (I-0024/25 on the Workshop)
+scan_dups() { "$PY" - "$HERE/.." "$(native "$A")" <<'EOF2'
+import sys, os
+sys.path.insert(0, sys.argv[1]); import inspector as I
+repo = sys.argv[2]
+idx = I.dup_index(repo)
+found = I.findings_for(repo, "src/tool.cpp", open(os.path.join(repo, "src", "tool.cpp")).read(), idx)
+print(" ".join(f.detail for f in found.values() if f.kind == "DUPLICATE"))
+EOF2
+}
+out=$(scan_dups)
+case "$out" in *tool-b*) fail "the other clone of the same project was called a copy ($out)" ;;
+               *) ok "the test copy and the public copy of one project are not called duplicates" ;; esac
+mkdir -p "$R2/stranger/src"; git -C "$R2/stranger" init -q; git -C "$R2/stranger" config user.email t@t
+git -C "$R2/stranger" config user.name t; cp "$A/src/tool.cpp" "$R2/stranger/src/borrowed.cpp"
+git -C "$R2/stranger" add -A; git -C "$R2/stranger" commit -qm borrowed
+out=$(scan_dups)
+case "$out" in *stranger*) ok "a real copy in another project is still caught" ;;
+               *) fail "a copy in another project was missed ($out)" ;; esac
+setconf
+
 echo "the eight faults from the first Village review"
 if out=$("$PY" "$HERE/inspector_faults_test.py" 2>&1); then ok "$(printf '%s\n' \"$out\" | tail -n 1)"
 else printf '%s\n' \"$out\" | grep FAIL; fail "inspector_faults_test.py failed"; fi

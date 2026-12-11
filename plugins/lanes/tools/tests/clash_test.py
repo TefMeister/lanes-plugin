@@ -314,6 +314,28 @@ def main():
     check(ok and not [x for x in C.local_locks() if x["job"] == "gr"]
           and not any(x["job"] == "gr" for x in C.remote_locks(c2["board"])),
           "giving back the full scan gives back its parts, here and on GitHub: " + line)
+    # F-339 (2026-11-14, Fallout /ms): a game started BY HAND took no one-game lock. The collector now takes `live` for
+    # it, tied to the game's own process; it stops only a game session for ANOTHER game
+    game = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        ok, line = C.take(c1, "live", "fallout", session="tool-%d" % game.pid, by="collector")
+        check(ok, "the collector holds 'a game session' for a game started by hand: " + line)
+        ok, line = C.take(c1, "live", "re8", session="S1")
+        check(not ok and "launched by hand" in line, "another game's session is refused while it runs: " + line)
+        ok, _ = C.take(c1, "menu", session="tool-999999")
+        check(ok, "Menu-o-matiC may still drive the game started by hand")
+        C.release(c1, "menu")
+        ok, line = C.take(c1, "live", "fallout", session="S2")
+        check(ok, "/ms or /lm on the same game takes it over: " + line)
+        C.release(c1, "live", "fallout")
+        C.take(c1, "live", "fallout", session="tool-%d" % game.pid, by="collector")
+    finally:
+        game.kill()
+        game.wait()
+    ok, line = C.take(c1, "live", "re8", session="S1")
+    check(ok, "once the game is closed its lock is over by itself: " + line)
+    C.release(c1, "live", "re8")
+    C.release(c1, "live", "fallout")
     check(not C.local_locks(), "nothing is left held")
 
     print("clash guard: %s" % ("all checks pass" if not fails else "%d check(s) FAILED" % fails))

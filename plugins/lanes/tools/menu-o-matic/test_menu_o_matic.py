@@ -215,6 +215,13 @@ with tempfile.TemporaryDirectory() as rt, tempfile.TemporaryDirectory() as here:
     os.makedirs("old-game")
     open(os.path.join("old-game", "KNOWN.md"), "w").close()
     check("known: ...unless it already is a route folder here", K.resolve("old-game") == "old-game")
+    # F-121 (Run 5, 2026-11-06): three Ashes launches ran the STOCK engine with none of our files and passed for a mod
+    # test; every KNOWN.md now starts with a Launch part saying which build and files a launch loads, and how to tell
+    t = K.template("Some Game")
+    check("known: a new KNOWN.md starts with a Launch part (which build, which of our files, the log line that shows it)",
+          "## Launch" in t and t.index("## Launch") < t.index("## Menus") and "log line" in t)
+    body = K.add("old-game", "Launch", "our build logs a version ending in -m")
+    check("known: --add Launch works on an older KNOWN.md without that part", "## Launch" in body and "-m" in body)
     # 0.135.7 (F-023, F-142): routes and KNOWN.md go to GitHub only from the person's own repo
     import subprocess as _sp
     _sp.run(["git", "init", "-q", os.path.join(here, "prof")], capture_output=True)
@@ -286,6 +293,13 @@ check("a real load (still picture, hard reads, no answer) is still loading",
 
 # 0.119.0: each tool sees real pixels at any display scaling (Developer PC at 200 %, 2026-11-19 / 20)
 _here = os.path.dirname(os.path.abspath(__file__))
+# F-090: frames are timed only while the game is in play, never on a paused or still picture
+import state_o_matic as SOM
+check("measure: gameplay may be timed", SOM.ok_to_measure("gameplay")[0])
+check("measure: a still picture may not (a paused game looks still)", not SOM.ok_to_measure("still")[0])
+check("measure: a pause menu or box may not", not SOM.ok_to_measure("dialog")[0] and not SOM.ok_to_measure("menu or loading screen")[0])
+check("measure: the game's log saying paused wins over a moving picture",
+      not SOM.ok_to_measure("moving", {"paused": True})[0])
 for _tool in ("menu_o_matic.py", "state_o_matic.py", "move_o_matic.py"):
     _code = ("import sys, runpy\nsys.argv = ['x', '--help']\nsys.path.insert(0, %r)\n"
              "try:\n    runpy.run_path(%r, run_name='__main__')\nexcept SystemExit:\n    pass\n"

@@ -13,6 +13,8 @@ lists every PC program with a newer version (`winget upgrade`) and every Python 
     HELD                   `gu_hold =` in lanes.conf says it breaks something: not offered
     PINNED                 another installed package requires a version the new one is not: it could never be
                            installed without breaking that package, so it is left out, naming the pin
+    CLOSE-FIRST            Git and uv: Claude Code keeps them open, so they are updated by hand with every Claude
+                           window closed (F-049); the line says how
     WITH                   0.131.1: pip's own dry run of an offered package moves it too (to the version named):
                            it goes up with that package's tick, never on its own
 An offered Python package is tried with `pip install --dry-run --report` (nothing is installed): if pip refuses, or the
@@ -31,6 +33,11 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window
 import gu_guard  # noqa: E402
 
+# F-049 (Workshop 2026-11-21): programs Claude Code itself keeps open (its shell runs Git; the connectors run through
+# uv). Their update fails inside a session, so they are listed with how to do it after closing every Claude window.
+IN_USE_BY_CLAUDE = {"git.git": "Git", "astral-sh.uv": "uv"}
+CLOSE_FIRST = ("close every Claude Code window first (Claude's own shell and its connectors keep %s open, so the "
+               "update cannot replace it), then in a plain terminal: winget upgrade --id %s")
 LIST_TIMEOUT_S = 180     # `winget upgrade` asks every source; a slow network takes a while
 DRYRUN_TIMEOUT_S = 240   # one `pip install --dry-run` resolves a whole family (angr: a dozen packages)
 
@@ -248,6 +255,9 @@ def collect():
             it.update(verdict="UNKNOWN", why="winget cannot read the installed version, so this is not a known update")
             continue
         kind, name, _, new = gu_guard.parse_item(it["item"])
+        if kind == "winget" and name.lower() in IN_USE_BY_CLAUDE:
+            it.update(verdict="CLOSE-FIRST", why=CLOSE_FIRST % (IN_USE_BY_CLAUDE[name.lower()], name))
+            continue
         pinned = pins(name, new) if kind == "pip" else []
         if pinned:
             it.update(verdict="PINNED", why="kept back by " + "; ".join(pinned))
@@ -271,7 +281,8 @@ def main(argv):
         print("   %s\t%s\t%s" % (i["verdict"], i["item"], i["why"]))
     for word, title in (("HELD", "Held back by gu_hold (not offered)"), ("PINNED", "Kept back by a pin (not offered)"),
                         ("WITH", "Updated together with an offered package (no tick of their own)"),
-                        ("UNKNOWN", "Installed version unknown to winget (not offered)")):
+                        ("UNKNOWN", "Installed version unknown to winget (not offered)"),
+                        ("CLOSE-FIRST", "Only with every Claude Code window closed (not offered here; say how)")):
         rows = [i for i in items if i["verdict"] == word]
         if rows:
             print("%s (%d):" % (title, len(rows)))

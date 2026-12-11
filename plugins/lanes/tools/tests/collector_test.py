@@ -35,7 +35,7 @@ def main():
     GAME_EXE = "game-%d.exe" % os.getpid()
     with open(conf, "w", encoding="utf-8") as f:
         f.write(f"machine_name = TESTPC\ngame_dir.pretend-game-vr = {game_dir}\ngame_exe.pretend-game-vr = {GAME_EXE}\n"
-                f"collect_skip = skipped-game\ncollect_unknown = no\n")   # never a real game running beside the test
+                f"collect_skip = skipped-game\ncollect_unknown = no\nclash_guard = on\n")   # never a real game running beside the test
     os.environ["LANES_CONFIG"] = conf
     os.environ["LANES_GD_DIR"] = shelves
     os.environ["LANES_STATE_DIR"] = os.path.join(t, "state")
@@ -78,6 +78,12 @@ def main():
         run = next(iter(C._runs.values()), None)
         check(run is not None and run["exe"].lower() == GAME_EXE and run["project"] == "pretend-game-vr",
               "the run names the program and the project")
+        # F-339: a game started by hand holds the one-game lock while it runs, tied to its own process
+        sys.path.insert(0, os.path.join(PLUGIN, "tools"))
+        import clash as CL
+        held = [r for r in CL.local_locks() if r["job"] == "live" and r["project"] == "pretend-game-vr"]
+        check(held and held[0].get("by") == "collector" and held[0].get("session") == "tool-%d" % p.pid,
+              "a game started by hand holds 'a game session' while it runs (F-339): %s" % held)
         time.sleep(0.6)
         C.tick(time.time())
         time.sleep(0.6)
@@ -90,6 +96,7 @@ def main():
         time.sleep(0.3)
         live = C.tick(time.time())
         check(not live and not C._runs, "the run ends when the game closes")
+        check(not [r for r in CL.local_locks() if r["job"] == "live"], "and gives it back when the game closes (F-339)")
         # shelved for Gold Digger
         sys.path.insert(0, os.path.join(PLUGIN, "tools"))
         import gd
@@ -192,6 +199,27 @@ def main():
     run = {"_vr_seen": False, "vr": False, "vr_dll": False, "pid": 1}
     check(not C.vr_from_runtime(run, 1000.0) and not run["vr"], "no runtime library in it: still flat")
     C.has_session_dll = real
+    # F-128 (2026-11-05): The Darkness runs its program from a build folder beside the game files, and every run card
+    # since listed no logs: the collector looked only in the game's folder. It now also looks beside the program that ran.
+    t2 = tempfile.mkdtemp()
+    try:
+        where, build = os.path.join(t2, "game-files"), os.path.join(t2, "build-test-b082")
+        os.makedirs(where)
+        os.makedirs(os.path.join(build, "logs"))
+        open(os.path.join(build, "logs", "recomp_001.log"), "w").write("started\n")
+        real_games = C.games
+        C.games = lambda *a, **k: {"pretend-game-vr": {"where": where}}
+        run = {"project": "pretend-game-vr", "game": "pretend-game-vr", "exe_path": os.path.join(build, "recomp.exe"),
+               "_start_ts": time.time() - 30, "folder": os.path.join(t2, "card"), "notes": [], "logs": [],
+               "logs_skipped": []}
+        try:
+            C.copy_logs(run, time.time())
+        finally:
+            C.games = real_games
+        check(any("recomp_001.log" in x for x in run["logs"]),
+              f"a log beside the program that ran (a build folder outside the game's folder) is kept: {run['logs']}")
+    finally:
+        shutil.rmtree(t2, ignore_errors=True)
     return 1 if fails else 0
 
 

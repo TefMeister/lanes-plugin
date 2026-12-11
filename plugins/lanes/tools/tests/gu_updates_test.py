@@ -103,5 +103,24 @@ check("0.131.0: the Quest's own PC program is build-critical, like Virtual Deskt
       items.get("winget:Meta.Oculus:1.103.0:1.115.0", {}).get("verdict") == "BUILD-CRITICAL")
 check("the plain list says what is offered and what is kept back",
       "Updates to offer (8)" in text and "Held back by gu_hold" in text and "Kept back by a pin" in text)
+# F-049 (Workshop 2026-11-21): Git and uv could not be updated: Claude Code's own shell and a connector held them open.
+# They are listed as "close every Claude Code window first", never ticked inside a session.
+winget2 = os.path.join(d, "winget2.txt")
+with open(winget2, "w", encoding="utf-8") as f:
+    f.write("Name    Id             Version  Available Source\n"
+            "------------------------------------------------\n"
+            "Git     Git.Git        2.47.0   2.48.1    winget\n"
+            "uv      astral-sh.uv   0.5.1    0.6.0     winget\n"
+            "2 upgrades available.\n")
+env2 = dict(env, LANES_GU_FAKE_WINGET=winget2, LANES_GU_FAKE_PIP=os.path.join(d, "nopip.json"))
+json.dump([], open(env2["LANES_GU_FAKE_PIP"], "w"))
+items2 = {i["item"]: i for i in json.loads(subprocess.run([sys.executable, TOOL, "list", "--json"], capture_output=True,
+                                                          text=True, env=env2).stdout or "[]")}
+check("F-049: Git and uv are not offered inside a session, they wait for every Claude window to be closed",
+      all(i.get("verdict") == "CLOSE-FIRST" and "close every Claude Code window" in i.get("why", "")
+          for i in items2.values()) and len(items2) == 2)
+text2 = subprocess.run([sys.executable, TOOL, "list"], capture_output=True, text=True, env=env2).stdout
+check("F-049: the plain list puts them in their own part, with how", "Updates to offer (0)" in text2
+      and "winget upgrade --id Git.Git" in text2)
 print("gu_updates_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

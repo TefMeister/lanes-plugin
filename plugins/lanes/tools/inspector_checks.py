@@ -493,12 +493,13 @@ def windows(text, ext):
     return out
 
 
-def check_duplicates(rel, text, index):
-    """index: {window hash: ['repo/path', ...]} across the files. One finding per file copied from."""
+def check_duplicates(rel, text, index, skip=()):
+    """index: {window hash: ['repo/path', ...]} across the files. One finding per file copied from. skip: the same
+    file in other clones of the same project, which are not copies (F-126)."""
     ext = os.path.splitext(rel)[1].lower()
     per_other = {}
     for h, line in windows(text, ext).items():
-        other = next((o for o in index.get(h, ()) if o != rel), None)
+        other = next((o for o in index.get(h, ()) if o != rel and o not in skip), None)
         if other:
             per_other.setdefault(other, []).append(line)
     out = []

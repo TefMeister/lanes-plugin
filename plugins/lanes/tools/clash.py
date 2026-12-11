@@ -118,7 +118,7 @@ JOBS = {
               "by": "rider.py start: one helper per PC (a running one is kept, or restarted when its code is older)",
               "why": "two would file every report and every game run twice"},
     "live": {"label": "a game session (/lm, /ms, VR Bench's start, or a project's launcher)", "alone": PC,
-             "why": "a PC runs one game at a time: two game sessions would fight over the screen, the keys, the headset and the frame-time numbers (Tefa, 2026-11-06: several /pd at once, only one live game)"},
+             "why": "a PC runs one game at a time: two game sessions would fight over the screen, the keys, the headset and the frame-time numbers (Tefa, 2026-11-06: several /pd at once, only one live game). A game launched by hand holds it too, through the collector, until that game is closed (0.135.10, F-339)"},
     "lane": {"label": "/pd, /lm or /ms on one project", "alone": EVERY, "per_project": True,
              "by": "the live claim on the board (lane-claim.sh, the /pd lock and their hooks)",
              "why": "two sessions changing one game's mod at once undo each other's work"},
@@ -373,7 +373,7 @@ def age_h(t):
 
 def lock_text(rec):
     return ("# Written by the lanes plugin (tools/clash.py): something that must not run twice at once.\n"
-            + "".join("%s = %s\n" % (k, rec[k]) for k in ("machine", "since", "job", "project", "session", "window")
+            + "".join("%s = %s\n" % (k, rec[k]) for k in ("machine", "since", "job", "project", "session", "window", "by")
                       if k in rec))
 
 
@@ -504,6 +504,8 @@ def blockers(c, name, project, session, remote, owner=""):
         s = scope(name, project, rec["job"], rec["project"])
         if not s:
             continue
+        if rec.get("by") == "collector" and not (name == "live" and rec["project"] != project):
+            continue    # F-339: a game started by hand stops only a game session for another game; its own is taken over
         on_this_pc = rec["where"] == "this PC" or rec.get("machine") == me
         if s == PC and not on_this_pc:
             continue
@@ -525,6 +527,8 @@ def say_blocked(c, name, project, recs):
     j = JOBS[r["job"]]
     where = "this PC" if r["where"] == "this PC" or r.get("machine") == FL.me(c) else r.get("machine", "the other PC")
     what = j["label"] + ("" if r["project"] in ("", ALL) else " on " + r["project"])
+    if r.get("by") == "collector":       # F-339: say plainly that it is a game someone started by hand
+        what = "%s, launched by hand (it ends when that game is closed)" % r["project"]
     since = r["when"].strftime("%H:%M") if r["when"] else "an unknown time"
     me_label = JOBS[name]["label"] + ("" if project in ("", ALL, None) else " on " + project)
     clear = "clash.py release %s %s" % (r["job"], r["project"] or ALL)
@@ -553,8 +557,9 @@ def check(c, name, project=ALL, session="", fetch=True, owner=""):
     return (False, say_blocked(c, name, project, recs)) if recs else (True, "CLASH GUARD: %s is free to start." % j["label"])
 
 
-def take(c, name, project=ALL, session="", force=False, owner=""):
-    """(ok, line). Holds it on this PC, and on GitHub when it clashes across PCs. force = the person said so."""
+def take(c, name, project=ALL, session="", force=False, owner="", by=""):
+    """(ok, line). Holds it on this PC, and on GitHub when it clashes across PCs. force = the person said so.
+    by = "collector": the lock of a game started by hand (F-339), which stops only a game session for another game."""
     if name not in JOBS:
         return False, "CLASH GUARD: unknown job '%s'. Known: %s" % (name, ", ".join(JOBS))
     if JOBS[name].get("by"):
@@ -569,6 +574,8 @@ def take(c, name, project=ALL, session="", force=False, owner=""):
             if rec.get("session", "") == (session or ""):
                 return True, "CLASH GUARD: %s is already held on this PC by this run." % JOBS[name]["label"]
     rec = {"machine": FL.me(c), "since": now_text(), "job": name, "project": project, "session": session or ""}
+    if by:
+        rec["by"] = by
     if session and not session.startswith("tool-"):
         w = own_window_pid()
         if w:

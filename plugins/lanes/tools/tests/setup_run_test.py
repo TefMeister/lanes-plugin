@@ -61,6 +61,7 @@ rc, out = run(env, "plan")
 check("plan works", rc, 0)
 check("plan does nothing", os.path.exists(os.path.join(d, "state", "setup-run.json")), False)
 check("plan names what is left for you", "leave" in out and "Restart Claude Code" in out, True)
+check("plan says how long, from what is missing (F-132)", "hour" in out.splitlines()[0], True)
 rc, out = run(env, "run")
 check("a run with nothing failing ends well", rc, 0)
 log = logtext(d)
@@ -97,10 +98,39 @@ rc, _ = run(env, "run")
 rc, out = run(env, "todo", "--count")
 check("a ticked step stays ticked after another run", out.strip(), str(len(items) - 1))
 
+# F-131 (Workshop 2026-11-21): 7 of 12 steps on "What needs you" were already done; the list asks the scan first
+d, env = fresh(["pcs = 1", "bench_headset = real"], scan_present=(
+    "vsbuildtools", "x64dbg-automate", "gimp-mcp", "source-record", "resolve", "steamless", "steamvr", "virtualdesktop"))
+rc, out = run(env, "plan")
+check("plan: no GitHub sign-in when GitHub is signed in already", "Sign in to GitHub" in out, False)
+d2, env2 = fresh(["pcs = 1"], scan_present=("git", "gh", "uv", "7zip", "cmake", "rust", "lua", "x64dbg", "vigembus",
+                                             "blender", "gimp", "obs", "ffmpeg", "dotnet10", "llvm-mingw", "pypkgs",
+                                             "vgamepad", "obsws", "x64dbg-automate", "ghidrust", "realesrgan"))
+check("a PC that has the big programs hears minutes, not an hour (F-132)", "hour" in run(env2, "plan")[1].splitlines()[0], False)
+check("plan: nothing the PC already has is left for you", any(w in out for w in (
+    "Visual Studio Build Tools", "DaVinci Resolve", "Source Record", "Steamless", "SteamVR")), False)
+run(env, "run")
+ids = [t["id"] for t in todo(env)]
+check("run: what the PC already has is not on the list (F-131)", [i for i in ids if i in (
+    "vsbuildtools", "x64dbg-link", "gimp-link", "source-record", "resolve", "steamless", "steamvr", "virtual-desktop")], [])
+check("run: what cannot be checked stays (the clicks inside Blender)", "blender-clicks" in ids, True)
+
+# F-132: an offer answered before the run keeps its answer (the Desktop shortcut was made twice on the Workshop)
+d, env = fresh(["pcs = 1"])
+os.makedirs(os.path.join(d, "state"), exist_ok=True)
+with open(os.path.join(d, "state", "offers.json"), "w", encoding="utf-8") as f:
+    json.dump({"shortcut": {"answer": "no", "at": "2026-11-21T10:00:00"}}, f)
+run(env, "run")
+log = logtext(d)
+check("an offer answered 'no' is not done by the run", "shortcut.py create" in log, False)
+check("and its answer is not written over", "offers.py made shortcut" in log, False)
+check("the offers nobody answered are still marked", "offers.py made thanks" in log, True)
+
 # two PCs, a headset, GitHub not signed in, and one step that fails
 d, env = fresh(["pcs = 2", "bench_headset = real"], gh="no", fail="program:GIMP.GIMP.3")
 rc, out = run(env, "run")
 check("a failed step makes the run say so", rc, 1)
+check("and says why on screen, not only in the log (F-132)", "did not finish:" in out, True)
 items = todo(env)
 ids = [t["id"] for t in items]
 check("the failed step is at the top of the list", ids[0] if ids else None, "retry:program:GIMP.GIMP.3")

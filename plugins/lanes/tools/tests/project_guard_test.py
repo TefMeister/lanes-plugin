@@ -95,6 +95,20 @@ if os.name == "nt":
 with open(hold, "w", encoding="utf-8") as f:
     json.dump({"session": "LIVE", "since": time.time(), "last": time.time(), "since_iso": "now"}, f)
 check("a fresh hold that names no window still blocks", edit("F", DARK)[0] == 2)
+# F-088 (2026-11-25): a /pd edited four files with a script while another session held the project; only the next Edit
+# was stopped. A shell `git commit` inside a held project is now checked too (the moment work would collide).
+def shell(sid, command, cwd="C:/"):
+    return run({"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": sid, "cwd": cwd,
+                "tool_input": {"command": command}})
+
+
+rc, out = shell("G", 'cd "D:/clones/github-backups-pd/the-darkness-vr" && git add -A && git commit -m "script edits"')
+check("a shell commit into a project another session holds is refused", rc == 2 and "the-darkness-vr" in out)
+check("... also through git -C", shell("G", 'git -C D:/clones/the-darkness-vr commit -am x')[0] == 2)
+check("... and from the window's own folder", shell("G", "git commit -am x", cwd="D:/clones/the-darkness-vr/src")[0] == 2)
+check("reading the project's git is never refused", shell("G", "git -C D:/clones/the-darkness-vr log -3")[0] == 0)
+check("a commit in another game passes", shell("G", "git -C D:/clones/visceral-re8-vr commit -am y")[0] == 0)
+check("the holder's own commit passes", shell("LIVE", "git -C D:/clones/the-darkness-vr commit -am z")[0] == 0)
 check("bad input passes (never fails closed)",
       subprocess.run([sys.executable, HOOK], input=b"not json", capture_output=True, env=ENV).returncode == 0)
 sys.exit(1 if fails else 0)

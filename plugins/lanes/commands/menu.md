@@ -58,7 +58,7 @@ Only after that, run it yourself as often as the tests need. **Not sure what the
 
 ## Keep what each game teaches you (0.66.0)
 
-Every app's route folder holds a `KNOWN.md`: menu screens and the button for each, controls that work (held or
+Every app's route folder holds a `KNOWN.md`: how a launch starts (which program build and which of our files it loads, and the log line that shows it: check it before believing a mod result; F-121), menu screens and the button for each, controls that work (held or
 tapped, how long), the save spot, hazards, what failed, and ideas for the tool. `mom known <folder>` prints it with
 the route map (and makes it from a template the first time); `mom known <folder> --add <Section> "..."` adds a dated
 line. Read it before every launch; add to it the same session something new is learned; fix a broken route then and

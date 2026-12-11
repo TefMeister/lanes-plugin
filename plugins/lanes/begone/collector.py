@@ -484,6 +484,7 @@ def begin(proc, game, info, now, vr, adopted=False, folder=None):
         proc.cpu_percent(None)   # primes the delta
     except Exception:
         pass
+    hold_game(run)
     write_run(run)
     event(run, "started" if not adopted else "adopted", f"{proc.name()} pid {proc.pid}" + (" VR" if vr else ""))
     say(f"COLLECTING {game}: {proc.name()} (pid {proc.pid}){' in VR' if vr else ''}")
@@ -562,6 +563,11 @@ def copy_logs(run, end_ts):
     where = games().get(run["project"], {}).get("where") or (os.path.dirname(run["exe_path"]) if run["exe_path"] else "")
     if where and os.path.isdir(where):
         places.append(where)
+    # beside the program that ran, when it is not inside the game's folder: The Darkness runs from build folders next
+    # to the game files, and its run cards listed no logs for a month (F-128)
+    ran = os.path.dirname(run.get("exe_path") or "")
+    if ran and os.path.isdir(ran) and not (where and under(ran, where)):
+        places.append(ran)
     try:
         import gd
         for pattern, _ in gd.sources(run["game"], gd.pc_name()):
@@ -592,7 +598,8 @@ def copy_logs(run, end_ts):
                 continue
             if not (lo <= st.st_mtime <= hi):
                 continue
-            rel = os.path.relpath(f, where).replace(os.sep, "__") if where and under(f, where) else os.path.basename(f)
+            base_dir = where if where and under(f, where) else (ran if ran and under(f, ran) else "")
+            rel = os.path.relpath(f, base_dir).replace(os.sep, "__") if base_dir else os.path.basename(f)
             if st.st_size > cap:
                 run["logs_skipped"].append(f"{rel} ({st.st_size // 1048576} MB, over the cap)")
                 continue
@@ -656,7 +663,40 @@ def end_hang(run, now):
         event(run, "answering again", f"after {took} s (loading, not counted as a hang)")
 
 
+def hold_game(run):
+    """F-339 (2026-11-14, Fallout /ms): a game started BY HAND took no one-game lock. The collector sees every launch, so
+    it takes the clash guard's `live` for that game, tied to the game's own process (the lock is over when the program
+    is). Nothing is taken when a session already holds it (/lm, /ms, VR Bench). Never stops the collecting."""
+    run["_live_lock"] = False
+    try:
+        import features
+        if not features.is_on("clash_guard"):
+            return
+        import clash
+        ok, _ = clash.take(clash.FL.conf(), "live", run["project"], session="tool-%d" % run["pid"], by="collector")
+        run["_live_lock"] = ok
+        if ok:
+            event(run, "holds", "a game session on this PC (started by hand): another game's session waits until it ends")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def let_game_go(run):
+    """give the lock back at the game's end, only while it is still the collector's own (a /ms may have taken it over)"""
+    if not run.get("_live_lock"):
+        return
+    try:
+        import clash
+        mine = "tool-%d" % run["pid"]
+        if any(r["job"] == "live" and r["project"] == run["project"] and r.get("session") == mine
+               for r in clash.local_locks()):
+            clash.release(clash.FL.conf(), "live", run["project"], local_only=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def finish(run, now, ended=None):
+    let_game_go(run)
     if run["_hung_since"]:
         end_hang(run, now)
     if run["_unfocused_since"]:

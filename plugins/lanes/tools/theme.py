@@ -85,7 +85,7 @@ WT_SETTINGS_CANDIDATES = (
     os.path.join(LOCALAPPDATA, "Packages", "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe", "LocalState", "settings.json"),
     os.path.join(LOCALAPPDATA, "Microsoft", "Windows Terminal", "settings.json"),
 )
-PROFILE_KEYS = ("colorScheme", "font", "cursorShape", "padding", "icon",
+PROFILE_KEYS = ("colorScheme", "font", "cursorShape", "padding", "icon", "startingDirectory",
                 "experimental.pixelShaderPath", "experimental.pixelShaderImagePath")
 SHADER_KEY = "experimental.pixelShaderPath"
 IMAGE_KEY = "experimental.pixelShaderImagePath"
@@ -95,8 +95,27 @@ def start_folder():
     """Where a NEW profile opens. Without this Windows Terminal starts Claude in system32, which is
     no use to anyone (0.41.1). The Desktop, if there is one (asked for 2026-10-01); the home folder
     otherwise."""
-    desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+    desktop = ""
+    if os.name == "nt":
+        # the real Desktop, also when OneDrive or a policy moved it out of the home folder (0.135.8, F-129)
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(260)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0:  # CSIDL_DESKTOPDIRECTORY
+                desktop = buf.value
+        except (OSError, AttributeError):
+            desktop = ""
+    if not desktop or not os.path.isdir(desktop):
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
     return desktop if os.path.isdir(desktop) else os.path.expanduser("~")
+
+
+def needs_start_folder(profile):
+    """True when a profile the look goes on would open somewhere useless: no start folder of its own (Windows
+    Terminal then uses system32 or the home folder) or system32 itself. Tefa 2026-10-24: "all claude theme's must
+    start the user on their desktop" (0.135.8, F-129)."""
+    sd = str(profile.get("startingDirectory") or "").replace("\\", "/").lower()
+    return not sd or sd.endswith("/system32")
 
 
 def say(text):
@@ -237,6 +256,8 @@ def apply(force=False, with_font=True, animated=False):
     if not os.path.isfile(backup):
         shutil.copyfile(path, backup)
     previous = {k: profile.get(k) for k in PROFILE_KEYS}
+    if needs_start_folder(profile):
+        profile["startingDirectory"] = fwd(start_folder())
     profile["colorScheme"] = SCHEME_NAME
     profile["font"] = {"face": FONT_FACE, "size": FONT_SIZE}
     profile["cursorShape"] = "filledBox"

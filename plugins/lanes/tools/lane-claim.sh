@@ -229,6 +229,19 @@ case "$CMD" in
     ;;
 
   take|release)
+    # F-025 (Workshop 2026-11-24): a release was refused once while another Lanes save held the clone for a moment
+    # (git's index.lock); the retry a second later worked. Wait for such a save, a few seconds at most.
+    pull_waiting() {
+      local tries=0 gitdir
+      gitdir="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)"
+      while :; do
+        git -C "$1" pull -q --rebase 2>/dev/null && return 0
+        tries=$((tries + 1))
+        [ "$tries" -ge 6 ] && return 1
+        [ -n "$gitdir" ] && [ -e "$gitdir/index.lock" ] || [ "$tries" -lt 2 ] || return 1
+        sleep 1
+      done
+    }
     HOST="$(machine_label "$(detect_role)")"
     lane="${1:-}"; prefix="${2:-}"
     [[ "$lane" =~ ^/[a-z]+$ ]] && [ -n "$prefix" ] || { echo "usage: lane-claim.sh $CMD </lane> <prefix> [--force]" >&2; exit 2; }
@@ -246,7 +259,7 @@ case "$CMD" in
         && ! [ -e "$(git -C "$REPO" rev-parse --git-dir)/rebase-merge" ] && ! [ -e "$(git -C "$REPO" rev-parse --git-dir)/rebase-apply" ] \
         && ! [ -e "$(git -C "$REPO" rev-parse --git-dir)/MERGE_HEAD" ]; then
       CLEAN_PATH=0     # another window's unsaved files elsewhere in this clone: claim without the working tree (below)
-    elif ! git -C "$REPO" pull -q --rebase 2>/dev/null; then
+    elif ! pull_waiting "$REPO"; then
       echo "lane-claim: git pull --rebase refused in $REPO (dirty tree or conflict). That is git protecting someone else's work - resolve or use a different clone." >&2
       # 0.130.0: one window's unsaved board edit blocked every other window's claim (2026-12-03, f4decomp). Name what is
       # unsaved and a clean copy of the board on this PC to claim through instead.

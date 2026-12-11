@@ -76,6 +76,31 @@ def mcp_servers():
         return set()
 
 
+FILE_EXT = (".py", ".js", ".mjs", ".cjs", ".exe", ".cmd", ".bat", ".ps1", ".dll", ".jar")
+
+
+def broken_connectors(servers=None):
+    """[(name, missing file)] for every connector (Claude Code's user-scope MCP servers) whose program or script is a
+    file path that is gone. F-022 (Workshop 2026-11-24): the game-bridge connector named a script in an old clone root
+    and failed at every start with nothing saying so. A bare program name (python, uvx, node) is never judged."""
+    if servers is None:
+        try:
+            with open(os.path.join(HOME, ".claude.json"), encoding="utf-8") as f:
+                servers = json.load(f).get("mcpServers") or {}
+        except (OSError, ValueError):
+            return []
+    out = []
+    for name, srv in sorted(servers.items()):
+        if not isinstance(srv, dict) or not srv.get("command"):
+            continue
+        for part in [srv["command"]] + [a for a in srv.get("args") or [] if isinstance(a, str)]:
+            looks_like_file = ("/" in part or "\\" in part) and part.lower().endswith(FILE_EXT)
+            if looks_like_file and not os.path.exists(os.path.expandvars(os.path.expanduser(part))):
+                out.append((name, part))
+                break
+    return out
+
+
 def claude_plugins():
     try:
         with open(os.path.join(HOME, ".claude", "plugins", "installed_plugins.json"), encoding="utf-8") as f:
@@ -452,8 +477,10 @@ def main():
             row["released"] = has_release(UNRELEASED_CHECK[row["id"]])
             if row["released"] is False:
                 row["detail"] = "not offered yet: no download until it has been tested"
+    broken = broken_connectors()
     if args.json:
-        print(json.dumps({"state_file": STATE_FILE, "state": load_state(), "tools": rows}, indent=2))
+        print(json.dumps({"state_file": STATE_FILE, "state": load_state(), "tools": rows,
+                          "broken_connectors": [{"name": n, "missing": m} for n, m in broken]}, indent=2))
         return 0
     for g, title in GROUP_TITLES.items():
         print(title)
@@ -463,6 +490,9 @@ def main():
             print(f"  {'[x]' if r['present'] else '[ ]'} {r['name']}{suffix}")
     missing = sum(1 for r in rows if not r["present"] and r["released"] is not False)
     print(f"\n{len(rows) - missing} of {len(rows)} present. Details and links: docs/TOOLS.md")
+    for n, m in broken:
+        print(f"  [!] the connector '{n}' cannot start: its file is gone ({m}). Set it up again from its current "
+              f"folder, or take it out with: claude mcp remove --scope user {n}")
     return 0
 
 

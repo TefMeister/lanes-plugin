@@ -12,7 +12,7 @@ FOLDER is the game's routes folder, or just its name ("tale-of-two-wastelands"):
 routes folder (LANES_ROUTES, else `routes =` in lanes.conf), never made in the current folder (2026-11-10: a bare
 name put a stray game folder on the Desktop). With no routes folder known, a bare name that is not already a route
 folder here is refused.
-    known FOLDER --add SECTION "TEXT"  add one dated line under a section (Menus, Controls, Save spot, Hazards,
+    known FOLDER --add SECTION "TEXT"  add one dated line under a section (Launch, Menus, Controls, Save spot, Hazards,
                                        What failed, Tool ideas)
 
 Only game facts belong here: route folders are often shared publicly.
@@ -22,7 +22,10 @@ import re
 import os
 import sys
 
-SECTIONS = ["Menus", "Controls", "Save spot", "Hazards", "What failed", "Tool ideas"]
+SECTIONS = ["Launch", "Menus", "Controls", "Save spot", "Hazards", "What failed", "Tool ideas"]
+# F-121 (Run 5, 2026-11-06): three launches ran the STOCK engine with none of our files and passed for a mod test
+LAUNCH_HINT = ("Which program build and which of our files a launch loads, and the log line that shows it "
+               "(check it before believing a mod result).")
 FILE_NAME = "KNOWN.md"
 
 
@@ -31,7 +34,7 @@ def template(game):
              "Read before every launch. Add what you learn the same session (`known FOLDER --add ...`).",
              "Only game facts: no paths, machine names or people.", ""]
     for s in SECTIONS:
-        lines += [f"## {s}", ""]
+        lines += [f"## {s}", ""] + ([LAUNCH_HINT, ""] if s == "Launch" else [])
     return "\n".join(lines)
 
 

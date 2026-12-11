@@ -93,6 +93,14 @@ function Invoke-One($winget, $item) {
 }
 
 if (-not (Test-Path -LiteralPath $Queue) -or -not (Test-Path -LiteralPath $Results)) { exit 2 }
+# An order is claimed by renaming it to <id>.json.<pid>.taken before it is read: two runners started together (the
+# one still looking at the queue and the one started for a new order) both did the same order, and the second
+# one's answer could replace the first's (F-102, 2026-11-11). A claim whose runner is gone goes back in the queue.
+Get-ChildItem -LiteralPath $Queue -File -Filter "*.taken" -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.Name -match '^([a-f0-9]{32}\.json)\.(\d+)\.taken$' -and -not (Get-Process -Id ([int]$Matches[2]) -ErrorAction SilentlyContinue)) {
+        Move-Item -LiteralPath $_.FullName -Destination (Join-Path $Queue $Matches[1]) -ErrorAction SilentlyContinue
+    }
+}
 $winget = Find-Winget
 $wingetVersion = ""
 if ($winget) { try { $wingetVersion = (& $winget --version 2>$null | Select-Object -First 1) } catch { } }
@@ -103,10 +111,12 @@ for ($round = 0; $round -lt $MaxRounds; $round++) {
         Sort-Object LastWriteTimeUtc)
     if ($files.Count -eq 0) { break }
     foreach ($f in $files) {
+        $claim = Join-Path $Queue ("{0}.{1}.taken" -f $f.Name, $PID)
+        try { Move-Item -LiteralPath $f.FullName -Destination $claim -ErrorAction Stop } catch { continue }   # another runner has it
         $result = @{ id = $f.BaseName; elevated = $elevated; winget = [string]$wingetVersion; items = @(); error = "" }
         try {
             if ($f.Length -gt $MaxRequestBytes) { throw "the request is too large" }
-            $req = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $req = Get-Content -LiteralPath $claim -Raw -Encoding UTF8 | ConvertFrom-Json
             $items = @($req.items)
             if ($items.Count -gt $MaxItems) { throw "more than $MaxItems packages in one request" }
             if ($items.Count -gt 0 -and -not $winget) { throw "winget was not found in its install folder" }
@@ -124,7 +134,7 @@ for ($round = 0; $round -lt $MaxRounds; $round++) {
         $tmp = "$target.tmp"
         [IO.File]::WriteAllText($tmp, ($result | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
         Move-Item -LiteralPath $tmp -Destination $target -Force
-        Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $claim -Force -ErrorAction SilentlyContinue
     }
 }
 

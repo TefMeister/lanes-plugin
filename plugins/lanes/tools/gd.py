@@ -71,6 +71,8 @@ NUDGE_DAYS = 7                     # the old habit; since 0.125.2 the interval i
 SETTLE_S = 120                     # a file changed more recently than this may still be written by the game
 SCAN_BYTES = 8 * 1024 * 1024       # contents are looked at (for "also" shelves) only in text files up to this size
 ALSO_HITS = 5                      # a shelf's words must turn up this many times in a file to be named as "also"
+ALSO_SHARE = 0.01                  # ... and be at least this share of the file's words (a big log names everything)
+ALSO_MAX = 3                       # at most this many "also" shelves from the contents, the strongest first (F-128)
 INDEX_COLS = ["id", "when", "pc", "shelf", "also", "sha1", "bytes", "item", "from"]
 
 # Shelf words, checked in this order: the first shelf whose words appear in the item's name wins.
@@ -322,7 +324,12 @@ def by_contents(path):
     counts = {}
     for t in tokens:
         counts[t] = counts.get(t, 0) + 1
-    return [s for s, keys in SHELVES if s != "logs" and sum(counts.get(k, 0) for k in keys) >= ALSO_HITS]
+    # F-128 (2026-11-05): a fixed count of 5 put a big framework log on 8-12 shelves, so reading any shelf found it;
+    # the words must now be a real share of the file, and only the strongest few shelves are named
+    need = max(ALSO_HITS, int(len(tokens) * ALSO_SHARE))
+    hits = [(sum(counts.get(k, 0) for k in keys), i, s) for i, (s, keys) in enumerate(SHELVES) if s != "logs"]
+    strong = sorted((h for h in hits if h[0] >= need), key=lambda h: (-h[0], h[1]))[:ALSO_MAX]
+    return [s for _, _, s in sorted(strong, key=lambda h: h[1])]
 
 
 def choose(path, hint=None):

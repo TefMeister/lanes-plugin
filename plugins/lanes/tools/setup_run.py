@@ -62,6 +62,23 @@ WINGET = [("git", "Git.Git"), ("gh", "GitHub.cli"), ("uv", "astral-sh.uv"), ("7z
 PIP = [("pypkgs", ["pefile", "capstone", "pillow", "psutil", "pywin32", "numpy"]), ("vgamepad", ["vgamepad"]),
        ("obsws", ["obsws-python"]), ("x64dbg-automate", ["x64dbg-automate"])]
 
+# About how long a step takes, in minutes, for the "how long" line (F-132: setup said "an hour or more" before a run
+# of 3 minutes). Unnamed steps count STEP_MIN.
+STEP_MIN = 1
+LONG_STEPS = {"program:MartinStorsjo.LLVM-MinGW.UCRT": 35, "program:BlenderFoundation.Blender": 5,
+              "program:Microsoft.DotNet.SDK.10": 5, "program:Rustlang.Rustup": 5, "program:OBSProject.OBSStudio": 3,
+              "program:GIMP.GIMP.3": 3, "ghidrust": 10, "realesrgan": 3, "openxr-sim": 5}
+
+
+def how_long(steps, record):
+    """Plain words for how long the steps still to do will take."""
+    left = [sid for sid, _, _ in steps if (record.get("steps", {}).get(sid) or {}).get("status") != "done"]
+    mins = sum(LONG_STEPS.get(sid, STEP_MIN) for sid in left)
+    if mins >= 60:
+        return "about %d hour%s" % (round(mins / 60), "" if round(mins / 60) == 1 else "s")
+    return "a few minutes" if mins <= 5 else "about %d minutes" % (5 * round(mins / 5))
+
+
 # Steps only a person can do, always on the list (catalog rows marked "you", or a click inside another program).
 # (id, title, why, how, when): when = None (always), "headset", "two_pcs".
 PERSON = [
@@ -71,7 +88,8 @@ PERSON = [
     ("blender-clicks", "Two clicks inside Blender",
      "they connect Claude to Blender, so it can build and change 3D models with you",
      "open Blender: Edit, Preferences, Add-ons, tick \"Interface: MCP for Blender\"; then in the 3D view press N, "
-     "open the MCP for Blender tab and click Start MCP Server", None),
+     "open the MCP for Blender tab and click Start MCP Server. With more than one Blender on the PC, the add-on is in "
+     "only one of them: open each until one lists it, and use that one with Claude", None),
     ("x64dbg-link", "Connect Claude to the x64dbg debugger",
      "it lets Claude pause a running game and read it without you clicking anything",
      "say \"finish the x64dbg link\": Claude copies the plugin from its maker's page and adds the link with you", None),
@@ -331,10 +349,19 @@ def settings_step(_):
         if not FAKE:
             os.makedirs(rec, exist_ok=True)
         conf_set("recordings", rec, "where the VR test recordings go")
-    for args in ([tool("compact.py"), "on"], [tool("unlock.py"), "on"], [tool("shortcut.py"), "create"],
-                 [tool("remote-control.py"), "apply"]):
+    for offer, args in ((None, [tool("compact.py"), "on"]), ("unlock-all", [tool("unlock.py"), "on"]),
+                        ("shortcut", [tool("shortcut.py"), "create"]), (None, [tool("remote-control.py"), "apply"])):
+        if offer and offer in answered_offers():
+            continue            # asked before, and answered: the answer stands (F-132: the shortcut was made twice)
         ok &= sh("settings", [PY, *args])[0]
     return ok, "Inspector, recordings folder, early summaries, unlock-first, Desktop shortcut"
+
+
+def answered_offers():
+    """The one-time offers this PC has answered already (offers.py's record)."""
+    sys.path.insert(0, HERE)
+    import offers
+    return set(offers.load())
 
 
 def bench_profile_step(_):
@@ -366,8 +393,11 @@ def github_step(_):
 
 
 def offers_step(_):
+    done = answered_offers()
     for name in ("thanks", "shortcut", "openxr-sim", "begone-record", "superpowers", "estate", "unlock-all",
                  "video-tidy", "outside-tools", "our-tools", "github-email", "remote-control"):
+        if name in done:
+            continue            # never written over an answer the person gave (F-132)
         sh("offers", [PY, tool("offers.py"), "made", name, "recommended-set"])
     return True, "every one-time offer marked as answered"
 
@@ -420,23 +450,34 @@ def build_steps(present, record):
     return steps
 
 
-def person_items(record):
-    """The fixed list of steps that need the person, for this PC."""
+# F-131 (Workshop 2026-11-21: 7 of 12 steps on the list were already done): a person's step the setup scan can see is
+# left off when the PC has it already. The clicks inside Blender and GitHub's e-mail page cannot be seen from here.
+PERSON_SCAN = {"vsbuildtools": "vsbuildtools", "x64dbg-link": "x64dbg-automate", "gimp-link": "gimp-mcp",
+               "source-record": "source-record", "resolve": "resolve", "steamless": "steamless", "steamvr": "steamvr",
+               "virtual-desktop": "virtualdesktop", "transfer-folder": "mega"}
+
+
+def person_items(record, present=None):
+    """The fixed list of steps that need the person, for this PC, without the ones it has already (`present`: the
+    setup scan's answer)."""
     sys.path.insert(0, HERE)
     import outside
+    present = present or {}
     two = conf_value("pcs") == "2"
     headset = conf_value("bench_headset") == "real"
     items = []
     for pid, title, why, how, when in PERSON:
         if (when == "headset" and not headset) or (when == "two_pcs" and not two):
             continue
+        if present.get(PERSON_SCAN.get(pid, "")):
+            continue
         items.append({"id": pid, "title": title, "why": why, "how": how})
     for name, t in outside.TOOLS.items():
-        if t["kind"] == "setup":
+        if t["kind"] == "setup" and not (not FAKE and outside.got(name)):
             items.append({"id": "outside:" + name, "title": t["label"], "why": t["what"],
                           "how": f"say \"install {t['label']}\": its maker's installer opens; click through it"})
     gh = (record.get("steps", {}).get("github") or {}).get("status")
-    if gh in (None, "skipped"):
+    if gh in (None, "skipped") and not (gh is None and gh_signed_in()):
         items.append({"id": "github-signin", "title": "Sign in to GitHub",
                       "why": "your work is saved on GitHub, in private repos only you can see",
                       "how": "no account yet? make one at github.com/signup. Then type ! gh auth login and follow it; "
@@ -457,11 +498,11 @@ def cmd_plan(as_json):
     present = scan()
     record = load()
     steps = build_steps(present, record)
-    people = person_items(record)
+    people = person_items(record, present)
     if as_json:
         print(json.dumps({"steps": [{"id": s, "title": t} for s, t, _ in steps], "for_you": people}, indent=1))
         return 0
-    print(f"The recommended run would do {len(steps)} steps by itself:")
+    print(f"The recommended run would do {len(steps)} steps by itself, {how_long(steps, record)}:")
     for _, title, _ in steps:
         print("  - " + title)
     print(f"and leave {len(people)} for you, at the end:")
@@ -500,13 +541,15 @@ def cmd_run():
         except Exception as e:      # one broken step must not stop the rest of the night's work
             ok, detail = False, f"{type(e).__name__}: {e}"[:300]
         status = "skipped" if ok is None else ("done" if ok else "failed")
+        if status == "failed":       # said where the person reads, not only in the log (F-132)
+            print(f"    did not finish: {str(detail or 'no reason given')[:200]}", flush=True)
         record["steps"][sid] = {"title": title, "status": status, "detail": detail, "at": now()}
         save(record)
         refresh_path()
         done += status == "done"
         failed += status == "failed"
     sh("mark-done", [PY, tool("setup-scan.py"), "--mark-done", "--choices", json.dumps({"recommended-run": "installed-by-claude"})])
-    todo = [dict(p, done=False) for p in person_items(record)]
+    todo = [dict(p, done=False) for p in person_items(record, scan())]   # scanned again: the run installed things
     for sid, r in record["steps"].items():
         if r["status"] == "failed":
             todo.insert(0, {"id": "retry:" + sid, "title": f"{r['title']}: did not finish",

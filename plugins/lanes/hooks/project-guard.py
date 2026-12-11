@@ -15,8 +15,8 @@ called by lane-claim.sh): a /pd that had saved and released RE4 still blocked th
 (Developer PC, 2026-11-20: the claim said NONE, the guard said taken).
 
 Wired: PreToolUse Write|Edit|MultiEdit|NotebookEdit (via tool-guards.py), UserPromptSubmit (via prompt-guards.py,
-for "take over"), SessionEnd (hooks.json). Shell commands are not read (a build or copy is fuzzy to tell from text):
-the source edits that come first are what it catches. Only with the extra `project_guard` on. Never fails closed.
+for "take over"), SessionEnd (hooks.json). Shell commands are read only for a `git commit` inside a held project
+(0.135.10, F-088): a build or copy is fuzzy to tell from text, a commit is not. Only with the extra `project_guard` on. Never fails closed.
 """
 import json
 import os
@@ -162,6 +162,52 @@ def on_edit(data, sid):
     return 0
 
 
+# F-088 (2026-11-25): a /pd changed four files with a script while another session held the project; only its next
+# Edit was stopped. A shell `git commit` inside a held project is checked as well: the moment the two sessions' work
+# would collide. A commit never TAKES a hold (the Keeper and save steps commit in many repos).
+COMMIT_RE = re.compile(r"\bgit\b(?:\s+-C\s+(\"[^\"]+\"|'[^']+'|\S+))?(?:\s+-c\s+\S+)*\s+commit\b")
+CD_RE = re.compile(r"^\s*(?:cd|Set-Location|pushd)\s+(\"[^\"]+\"|'[^']+'|\S+)", re.I)
+SEGMENTS = re.compile(r"&&|\|\||;|\n")
+
+
+def commit_dirs(command, cwd):
+    """The folder of every `git commit` in a shell command (following `cd` and `git -C`)."""
+    here, out = cwd or "", []
+    for seg in SEGMENTS.split(command or ""):
+        m = CD_RE.match(seg)
+        if m:
+            target = m.group(1).strip("\"'")
+            here = target if re.match(r"^([A-Za-z]:|/|\\\\|~)", target) else os.path.join(here, target)
+            continue
+        c = COMMIT_RE.search(seg)
+        if c:
+            d = (c.group(1) or "").strip("\"'")
+            out.append(d if d and re.match(r"^([A-Za-z]:|/|\\\\|~)", d) else os.path.join(here, d) if d else here)
+    return out
+
+
+def on_shell(data, sid):
+    tin = data.get("tool_input") or {}
+    dirs = commit_dirs(tin.get("command", ""), data.get("cwd", ""))
+    if not dirs:
+        return 0
+    names = projects()
+    now = time.time()
+    for d in dirs:
+        project = project_of(d, names) if names else None
+        if not project:
+            continue
+        h = read_hold(project)
+        if h and h.get("session") != sid and now - h.get("last", 0) < HOLD_H * 3600 and not window_gone(h):
+            sys.stderr.write(
+                "PROJECT GUARD: another session on this PC is working on %s (since %s). This commit would put this "
+                "window's changes (made by a script, which the guard cannot see) on top of that session's work. Leave "
+                "it to that session, or ask the person: typing \"take over %s\" hands it to this session.\n"
+                % (project, h.get("since_iso", "?"), project))
+            return 2
+    return 0
+
+
 # 0.118.2 (2026-11-19, Developer PC): another session's message that QUOTED "take over atomic-fork-vr" handed the
 # project to the session that only received it, locking out the one working on it. What another session (or a paste)
 # brought in is not the person's word: those blocks are cut out before "take over" is looked for.
@@ -240,6 +286,8 @@ def main():
         return on_prompt(data, sid)
     if event == "PreToolUse" and data.get("tool_name") in EDITS:
         return on_edit(data, sid)
+    if event == "PreToolUse" and data.get("tool_name") in ("Bash", "PowerShell"):
+        return on_shell(data, sid)
     return 0
 
 

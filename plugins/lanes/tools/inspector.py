@@ -66,6 +66,7 @@ import inspector_checks as ic  # noqa: E402
 from inspector_store import (BLOCKING_STATES, EXAMPLES_SHOWN, Record, copy_label, project_name,  # noqa: E402
                              record_dir, rel_to, verdict_state)
 DUP_MAX_LINES = 20000   # a file longer than this is data, not a helper worth matching against
+DUP_BUCKET = 12        # names kept per matching block: a project can have several clones side by side
 # Evidence folders keep a snapshot of the script a run used: copies by design, not copy-paste.
 # (First Village review, 2026-09-26: 14 of 29 DUPLICATE findings pointed into recon/.)
 DUP_SKIP_PARTS = {"recon"}
@@ -196,9 +197,45 @@ def locate(path):
 
 # ------------------------------------------------------------------ copy-paste index
 
+def dup_root(repo):
+    return read_conf("inspector_root") or os.path.dirname(repo)
+
+
+_FIRST_COMMITS = {}
+
+
+def first_commits(repo):
+    if repo not in _FIRST_COMMITS:
+        _FIRST_COMMITS[repo] = set((git(repo, "rev-list", "--max-parents=0", "HEAD") or "").split())
+    return _FIRST_COMMITS[repo]
+
+
+def clone_copies(repo, rel):
+    """Qualified names of the same file in other clones of the SAME project beside this one (the Lanes test copy and
+    its public copy, worktrees): one history, so a match there is the same file, not copy-paste (F-126, 2026-11-05:
+    every edit in the test copy was called a duplicate of the public copy)."""
+    root = dup_root(repo)
+    me = os.path.normcase(os.path.normpath(repo))
+    mine = None
+    out = set()
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return out
+    for name in names:
+        r = os.path.join(root, name)
+        if os.path.normcase(os.path.normpath(r)) == me or not os.path.isfile(os.path.join(r, rel)):
+            continue
+        if mine is None:
+            mine = first_commits(repo)
+        if mine and mine & first_commits(r):
+            out.add(f"{name}/{rel}")
+    return out
+
+
 def dup_index(repo):
     """{window hash: [qualified names]} across this repo and its sibling repos, cached by file mtime."""
-    root = read_conf("inspector_root") or os.path.dirname(repo)
+    root = dup_root(repo)
     os.makedirs(home(), exist_ok=True)
     cache_file = os.path.join(home(), "dup-" + re.sub(r"[^\w]", "_", root)[-80:] + ".json")
     try:
@@ -239,7 +276,7 @@ def dup_index(repo):
             fresh[qual] = [stamp, hashes]
             for h in hashes:
                 bucket = index.setdefault(h, [])
-                if len(bucket) < 3:
+                if len(bucket) < DUP_BUCKET:   # room for several clones of one project and the real copy (F-126)
                     bucket.append(qual)
     try:
         with open(cache_file, "w", encoding="utf-8") as f:
@@ -255,7 +292,7 @@ def findings_for(repo, rel, text, index):
     out = ic.inspect_text(rel, text)
     if index is not None and not ic.generated(text.splitlines()):
         me = f"{os.path.basename(repo)}/{rel}"
-        out.extend(f._replace(path=rel) for f in ic.check_duplicates(me, text, index))
+        out.extend(f._replace(path=rel) for f in ic.check_duplicates(me, text, index, skip=clone_copies(repo, rel)))
     return {Record.key(f.kind, f.path, f.detail): f for f in out}
 
 
