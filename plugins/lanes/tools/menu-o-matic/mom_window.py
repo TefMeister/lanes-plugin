@@ -400,9 +400,19 @@ def capture(hwnd):
         # Claude window; PrintWindow with full content saw the game every time). Only then: PrintWindow can serve a
         # stale frame while a game loads, which is why the screen stays the first choice.
         own = print_window(hwnd, width, height)
-        if own is not None:
+        if own is not None and not all_black(own):
             return own
+        # 0.135.14 (F-367, Build PC 2026-12-11): Windows gave a black picture of its own for a plain test window, and
+        # the screen's picture is the window on top: either would be a WRONG picture, so it is said instead
+        raise NotInFront("the window is covered by an always-on-top window and gives no picture of its own: move "
+                         "or close the window on top")
     return img
+
+
+def all_black(img, threshold=2.0):
+    """a picture with (nearly) nothing in it: what PrintWindow gives when a window will not draw for it"""
+    from PIL import ImageStat
+    return max(ImageStat.Stat(img.convert("RGB").resize((32, 18))).mean) < threshold
 
 
 GA_ROOT = 2

@@ -404,9 +404,21 @@ def cmd_finish(name):
     return 0
 
 
+KEEPER_WORK_RE = re.compile(r"front[- ]page|\bINDEX(\.json)?\b|\bthe index\b|activity (line|log)|ACTIVITY\.md",
+                            re.I)
+
+
 def is_code_job(text):
-    """0.135.0: a job only a building session can do (the Keeper writes no code): Lanes work"""
-    return bool(re.search(r"^Project:\s*lanes(-plugin)?\s*$", text, re.M) or re.search(r"\bLanes work\b", text))
+    """0.135.0: a job only a building session can do (the Keeper writes no code): Lanes work. 0.135.14 (F-370): a job
+    that asks for the front page, the index or the activity log is the Keeper's own work, also when its project is
+    Lanes (a release note: 'refresh the front-page row, the index and one activity line' became a fault, and the front
+    page stood a version behind); it says "Lanes work" itself when it really wants code."""
+    if re.search(r"\bLanes work\b", text):
+        return True
+    body = "\n".join(l for l in text.splitlines() if not re.match(r"^(#|Asked:|Project:|Raised:)", l))
+    if KEEPER_WORK_RE.search(body):
+        return False
+    return bool(re.search(r"^Project:\s*lanes(-plugin)?\s*$", text, re.M))
 
 
 def cmd_tofault(name, quiet=False):

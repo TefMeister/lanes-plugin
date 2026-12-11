@@ -95,6 +95,16 @@ def main():
         check(c.temp_log_fresh(now + 600) is False, "ten minutes with no new line: the logger counts as stopped")
     else:
         check(False, "collector.temp_log_fresh exists (is the logger still writing?)")
+    # (4) F-366: files whose name carries a day more than 30 days back are removed; today's and other files stay
+    if hasattr(c, "tidy_temp_logs"):
+        stray = os.path.join(logs, "notes.csv")
+        open(stray, "w").close()
+        gone = c.tidy_temp_logs(now)
+        left = sorted(os.listdir(logs))
+        check(gone == 1 and os.path.basename(old) not in left and len(left) == 3,
+              "F-366: the 40-day-old file goes, today's two and a stray file stay (%d gone, %s)" % (gone, left))
+    else:
+        check(False, "collector.tidy_temp_logs exists (F-366: the logger's files kept 30 days)")
     print("collector_temperature_test: %s" % ("all passed" if not fails else "%d failed" % fails))
     return 1 if fails else 0
 

@@ -77,5 +77,12 @@ check("the newest line says paused", P.judge(PCFG, "alive: frame 1, paused no\na
 check("the newest line says back in play", P.judge(PCFG, "menu layer changed: follows the head true -> false\nmenu layer changed: follows the head false -> true\n")["paused"] is False)
 check("paused does not disturb the health sign", P.judge(PCFG, START + HITS + "alive: frame 2, paused yes\n")["health"] == 64)
 
+
+# 0.135.14 (F-361): the "ready" line
+_cfg = {"ready": "alive: .*pawn yes", "health": "watch: health (\\d+)"}
+_s = P.judge(_cfg, "alive: frame 1, pawn none\nalive: frame 9, pawn yes, paused no\n")
+check("F-361: the in-play line is found", _s["ready"] is True and "frame 9" in _s["ready_line"])
+check("F-361: not in play yet = False", P.judge(_cfg, "alive: frame 1, pawn none\n")["ready"] is False)
+check("F-361: no ready line in player.json = None", P.judge({"health": "x (\\d+)"}, "x 5\n")["ready"] is None)
 print("\n%s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

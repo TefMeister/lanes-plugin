@@ -6,6 +6,8 @@ Why: on the Workshop PC (2026-12-01) an Interstate '76 run crashed after 99 s wi
 on screen and its own log never written. The Collector recorded all of it, but nothing said so while the run was up.
 
     python livecheck.py watch <project> [--pid N] [--exe NAME] [--wait 60] [--every 3]
+    python livecheck.py wait-ready <project> [--timeout S] [--whole]   exit 0 the moment the game is in play (its
+                                     player.json "ready" line), 1 when it is not in time (F-361, 0.135.14)
 
 /lm starts it the moment it launches the game, under Claude Code's Monitor tool (each printed line is one event). It
 finds the game's process the way the Collector does (a program under the project's game folder, or --exe / --pid; a
@@ -18,6 +20,9 @@ console wrapper's child too), then prints ONE line only when something changes, 
     LIVE 14:13:04 COLLECTOR FAIL: the Collector has not started a card for this run after 30 s
     LIVE 14:13:04 LOG FAIL: the game's own log has not been written since launch (<place>)
     LIVE 14:12:58 ENGAGED ok: rider, Collector and the game's log all working
+    LIVE 14:13:20 READY ok: the game is in play (its log: "alive: ... pawn yes")    (0.135.14, player.json "ready")
+    LIVE 14:17:12 STUCK FAIL: the game is not in play 300 s after the launch       (F-361: never wait on a start
+                                                                                    script's end notice instead)
     LIVE 14:13:30 PLAYER FAIL: the player is being hurt: health 82 (was 100)       (0.133.0, routes/<game>/player.json)
     LIVE 14:13:53 PLAYER FAIL: THE PLAYER DIED (health 0): stop measuring, nothing after this counts
     LIVE 14:14:13 DONE: crashed 0xC0000005 after 99 s, 0 log(s) kept, shelved
@@ -42,6 +47,7 @@ RIDER_FRESH_S = 30         # the rider writes its state every 5 s; older than th
 ADOPT_AFTER_S = 5          # no NEW process after this long: take one already running (armed after the launch)
 END_WAIT_S = 25            # after the game ends, how long to wait for the Collector's last word on the card
 DIALOG_CLASS = "#32770"    # a Windows dialog box (MessageBox, error box)
+READY_WITHIN_S = 300       # F-361: a game with a "ready" line in player.json that is not in play by then = STUCK
 BUSY_CPU_S = 0.3           # 0.134.0: the game used at least this much CPU time between two looks = it is working
 
 
@@ -49,7 +55,7 @@ BUSY_CPU_S = 0.3           # 0.134.0: the game used at least this much CPU time 
 
 def new_state():
     return {"said": {}, "hung_since": None, "engaged": False, "done": False, "health": None, "died": False,
-            "had_window": False, "window_gone": False}
+            "had_window": False, "window_gone": False, "ready": False}
 
 
 def step(state, obs, now):
@@ -129,6 +135,17 @@ def step(state, obs, now):
         state["died"] = died
         if h is not None:
             state["health"] = h
+    # 0.135.14 (F-361, 2026-12-11: a session sat 20 minutes on a start script's end notice while the game had been in
+    # play for 18): the game's own "in play" line wakes the session; no such line in time is a STUCK
+    if obs.get("ready") and not state["ready"]:
+        state["ready"] = True
+        said.pop("stuck", None)
+        out.append("READY ok: the game is in play%s" % (' (its log: "%s")' % obs["ready_line"][-90:]
+                                                         if obs.get("ready_line") else ""))
+    elif obs.get("ready") is False and not state["ready"] and obs.get("ready_within_s") and \
+            age >= obs["ready_within_s"] and obs.get("alive", True):
+        say("stuck", "FAIL", "STUCK FAIL: the game is not in play %d s after the launch (look at it: a box, a menu, a "
+                             "shader compile?)" % obs["ready_within_s"])
     if not state["engaged"] and obs.get("rider_ok") and obs.get("collector_ok") and obs.get("log_ok") is not False:
         state["engaged"] = True
         out.append("ENGAGED ok: rider, Collector%s all working" % (" and the game's log" if obs.get("log_ok") else ""))
@@ -138,6 +155,12 @@ def step(state, obs, now):
         how = end.get("ended") or "ended"
         if how == "crashed" and state["window_gone"]:
             how = "closed, then crashed on the way out (the window closed first: a quit, not a crash in play),"
+        elif how == "crashed" and end.get("crashes") == [] and not state["said"].get("hung") == "FAIL" and \
+                not any(v == "FAIL" for k, v in state["said"].items() if k.startswith("dialog:")):
+            # 0.135.14 (F-368): the game quit so fast that no look saw its window close (the pretend headset's own
+            # close fault ends every quit in a fail-fast code): no dump, no box, no hang = most likely that
+            how = ("ended with a crash code but left no crash dump, no box and no hang (most likely a quit that "
+                   "crashed on the way out; the game's log says for sure),")
         code = end.get("exit_code")
         n = end.get("logs_n")
         if n is None and end.get("logs") is not None:
@@ -456,6 +479,9 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
                 player_at = sign["size"]
                 if sign["line"]:
                     obs["player"] = sign
+                if sign.get("ready") is not None:      # F-361: the game's own "in play" line
+                    obs["ready"], obs["ready_line"] = sign["ready"] or state["ready"], sign.get("ready_line", "")
+                    obs["ready_within_s"] = float(player_cfg.get("ready_within_s") or READY_WITHIN_S)
             except Exception:  # noqa: BLE001
                 pass
         if not live:
@@ -469,7 +495,36 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         time.sleep(every_s)
 
 
+def wait_ready(project, timeout_s=None, whole=False, every_s=2.0):
+    """F-361: wait until the game's own "in play" line (player.json "ready") is written, then exit 0; exit 1 when it
+    does not come in time (its ready_within_s, or --timeout), 2 when the game has no "ready" line. For a start script
+    that opens windows of its own: run this in the background and go on when it ends, never on the script's end."""
+    import player_signs
+    cfg = player_signs.find(project=project)
+    if not cfg or not cfg.get("ready"):
+        print("WAIT-READY: %s has no \"ready\" line in its player.json: nothing to wait for" % project)
+        return 2
+    limit = float(timeout_s or cfg.get("ready_within_s") or READY_WITHIN_S)
+    start = 0 if whole else player_signs.read(cfg)["size"]
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        sign = player_signs.read(cfg, start)
+        if sign["size"] < start:
+            start = 0
+            continue
+        if sign.get("ready"):
+            print("READY: %s is in play after %d s (its log: \"%s\")" % (project, time.time() - t0,
+                                                                         sign.get("ready_line", "")[-90:]))
+            return 0
+        time.sleep(every_s)
+    print("STUCK: %s is not in play after %d s: look at the game (a box, a menu, a shader compile?)" % (project, limit))
+    return 1
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[0] == "wait-ready":
+        t = argv[argv.index("--timeout") + 1] if "--timeout" in argv else None
+        return wait_ready(argv[1], float(t) if t else None, whole="--whole" in argv)
     if len(argv) < 2 or argv[0] != "watch":
         print(__doc__)
         return 0 if not argv or argv[0] in ("-h", "--help") else 2

@@ -141,5 +141,23 @@ _places = L.with_running_copy(_src, os.path.join(_test, "recomp.exe"))
 check("a numbered test copy's own log counts as the game's log (F-360)", L.log_written(_places, _start))
 check("the installed copy's log place is still watched", _src[0] in _places)
 check("no running program: the places stay as they were", L.with_running_copy(_src, "") == _src)
+
+# 0.135.14 (F-361): the game's own "in play" line wakes the session; not in play in time = STUCK
+_r = run([(10, {"ready": False, "ready_within_s": 300}), (40, {"ready": True, "ready_line": "alive: frame 9, pawn yes",
+                                                                "ready_within_s": 300}), (50, {"ready": True})])
+check("F-361: READY is said once, the moment the game's in-play line comes",
+      sum(l.startswith("READY ok: the game is in play") for l in _r) == 1)
+_r = run([(10, {"ready": False, "ready_within_s": 300}), (310, {"ready": False, "ready_within_s": 300}),
+          (320, {"ready": False, "ready_within_s": 300})])
+check("F-361: not in play 300 s after the launch is one STUCK FAIL", sum(l.startswith("STUCK FAIL") for l in _r) == 1)
+check("F-361: a game with no ready line is never STUCK", not any("STUCK" in l for l in run([(400, {})])))
+# 0.135.14 (F-368): a quit so fast no look saw the window close; a fail-fast code, no dump, no box, no hang
+_r = run([(3, {"has_window": True}), (282, {"alive": False, "ended": {"ended": "crashed", "exit_code": "0xC0000409",
+                                                                     "seconds": 282, "crashes": [], "logs": ["l"]}})])
+check("F-368: a crash code with no dump, no box and no hang is not called a plain crash",
+      any(l.startswith("DONE: ended with a crash code but left no crash dump") for l in _r))
+_r = run([(3, {}), (99, {"alive": False, "ended": {"ended": "crashed", "exit_code": "0xC0000005", "seconds": 99,
+                                                   "crashes": ["game.dmp"], "logs": []}})])
+check("F-368: a crash that left a dump is still a crash", any(l.startswith("DONE: crashed") for l in _r))
 print("livecheck_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

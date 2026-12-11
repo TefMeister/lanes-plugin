@@ -16,7 +16,9 @@ A game says how in ONE small file in its routes folder, `routes/<game>/player.js
      "died": "optional: a line that means the player died",
      "alive": "optional: a line that means the player is back (a load, a respawn)",
      "paused": "optional: a line that means the game is paused or a menu is up (0.136.0)",
-     "resumed": "optional: a line that means it is back in play"}
+     "resumed": "optional: a line that means it is back in play",
+     "ready": "optional: a line that means the game is IN PLAY (0.135.14, F-361): the live checker says READY",
+     "ready_within_s": 300}                         optional: not in play this long after the launch = STUCK
 
     python player_signs.py show <project or game folder name>      what the log says right now, one JSON line
 
@@ -95,9 +97,14 @@ def judge(cfg, text):
     text (so a game whose mod repeats the sign every few seconds is the only kind that is never None for long).
     Why: Silent Hill 2, 2026-12-10: a timing tool's own Enter opened the pause menu and five minutes of frame times
     were taken of a paused game; Tefa: "State-o-matic is for this sort of things exactly!"."""
-    out = {"health": None, "before": None, "died": False, "line": "", "paused": None, "paused_line": ""}
-    pats = {k: re.compile(cfg[k]) for k in ("health", "died", "alive", "paused", "resumed") if cfg.get(k)}
+    out = {"health": None, "before": None, "died": False, "line": "", "paused": None, "paused_line": "",
+           "ready": None, "ready_line": ""}
+    pats = {k: re.compile(cfg[k]) for k in ("health", "died", "alive", "paused", "resumed", "ready") if cfg.get(k)}
+    if "ready" in pats:
+        out["ready"] = False
     for line in text.splitlines():
+        if "ready" in pats and not out["ready"] and pats["ready"].search(line):
+            out["ready"], out["ready_line"] = True, line.strip()
         if "paused" in pats and pats["paused"].search(line):
             out["paused"], out["paused_line"] = True, line.strip()
         elif "resumed" in pats and pats["resumed"].search(line):

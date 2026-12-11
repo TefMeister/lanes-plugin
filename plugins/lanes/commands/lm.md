@@ -331,6 +331,12 @@ or registry key before changing it.
   dealt with before anything else:** a DIALOG is read and answered, or the run closed with the game's own quit; a
   RIDER or COLLECTOR fail is fixed before the next launch, because that run's logs are not being kept; a LOG fail
   means the game's own log never started (often the game failed early). The DONE line says how the run ended.
+  READY says the game is in play (the game's `player.json` "ready" line); STUCK that it is not, in time.
+- **Never wait on a start script's end notice** (0.135.14, F-361: a session sat 20 minutes on one while the game had
+  been in play for 18; the script's own windows kept its pipe open). Wait for the game itself: the live checker's
+  READY line, or `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" wait-ready <project>` run in the background
+  (it ends the moment the game is in play, or says STUCK). A game with no "ready" line yet: add one to its
+  `player.json` (a line its log or mod writes once in play) the same session.
 - **Build several input routes and measure which one the app obeys, against a no-input control.**
   One API is never enough, and a single failed route is not evidence the app ignores input.
 - **✅ A held test ends with a tick, not a guess.** When the person is holding something for a capture

@@ -499,5 +499,16 @@ check("message the session" not in _how, "and nobody is told to message a sessio
 D.list_sessions, D.open_session, K.hidden.run = _saved
 
 print()
+
+# 0.135.14 (F-370): a release note asking for the front page is the Keeper's own job; a code job still goes to the faults
+sys.path.insert(0, TOOLS)
+import keeper as _K  # noqa: E402
+_rel = ("# Lanes 0.135.12 released\nAsked: 2026-12-11\nProject: lanes-plugin\n\nLanes 0.135.12 released: fix round "
+        "batch 10 (F-070). Refresh the front-page Lanes row, the index and one activity line.\n")
+check(not _K.is_code_job(_rel), "F-370: a release note asking for the front page, index and activity stays a Keeper job")
+check(_K.is_code_job("# x\nProject: lanes-plugin\n\nThe doorman's wake skips a queued job.\n"),
+      "a Lanes job with no front-page request still goes to the fix queue")
+check(_K.is_code_job("# x\nProject: lanes-plugin\n\nLanes work: the front-page writer crashes.\n"),
+      "a job that says Lanes work is code, whatever else it names")
 print("keeper_test.py: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

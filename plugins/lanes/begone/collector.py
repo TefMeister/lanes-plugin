@@ -90,6 +90,8 @@ CRASH_CODE_MIN = 0xC0000000        # exit codes from here up are Windows excepti
 TEMP_LOGGER = "librehardwaremonitor.exe"   # the temperature logger (Run 5 D10): its own CSV log holds the readings
 TEMP_LOG_GLOB = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages",
                              "LibreHardwareMonitor.LibreHardwareMonitor_*", "LibreHardwareMonitorLog-*.csv")
+TEMP_LOG_KEEP_DAYS = 30          # F-366 (Tefa 2026-12-11: yes): the logger's own CSV files older than this go
+TEMP_LOG_TIDY_EVERY_S = 6 * 3600  # how often the collector looks for them
 TEMP_LOG_FRESH_S = 120           # F-124: the logger writes every second or two; this long with no line = stopped
 TEMP_LOG_MAX_MB = 20               # the most of the logger's lines copied for one run
 LOG_WINDOW_S = 30               # a log changed this long after the end still belongs to the run
@@ -369,6 +371,50 @@ def _temp_log_files(first_day, last_day):
         files += glob.glob(pattern.replace("LibreHardwareMonitorLog-*", "LibreHardwareMonitorLog-%s*" % day.isoformat()))
         day += datetime.timedelta(days=1)
     return files
+
+
+_temp_tidy = {"t": 0.0}
+
+
+def tidy_temp_logs(now, keep_days=None):
+    """F-366 (2026-12-11, Tefa: yes to keeping 30 days): the logger starts a new small file every half minute and
+    nothing removed them (56,171 files, 2.9 GB since October). Files whose NAME carries a day older than keep_days
+    (lanes.conf temp_log_keep_days) are removed; only the logger's own LibreHardwareMonitorLog-YYYY-MM-DD-N.csv files
+    in its own folder. How many went."""
+    import glob
+    import re as _re
+    keep = int(conf("temp_log_keep_days", keep_days or TEMP_LOG_KEEP_DAYS) or TEMP_LOG_KEEP_DAYS)
+    if keep <= 0:
+        return 0
+    pattern = conf("temp_log_glob", TEMP_LOG_GLOB) or TEMP_LOG_GLOB
+    if "LibreHardwareMonitorLog-*" not in pattern:
+        return 0
+    cutoff = datetime.date.fromtimestamp(now) - datetime.timedelta(days=keep)
+    gone = 0
+    for f in glob.glob(pattern):
+        m = _re.match(r"LibreHardwareMonitorLog-(\d{4})-(\d{2})-(\d{2})-\d+\.csv$", os.path.basename(f))
+        if not m:
+            continue
+        try:
+            if datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))) < cutoff:
+                os.remove(f)
+                gone += 1
+        except (OSError, ValueError):
+            continue
+    return gone
+
+
+def tidy_temp_logs_now_and_then(now):
+    if now - _temp_tidy["t"] < TEMP_LOG_TIDY_EVERY_S:
+        return 0
+    _temp_tidy["t"] = now
+    try:
+        n = tidy_temp_logs(now)
+    except Exception:  # noqa: BLE001 - a tidy never stops the collector
+        return 0
+    if n:
+        say(f"temperature logger: {n} file(s) older than {TEMP_LOG_KEEP_DAYS} days removed")
+    return n
 
 
 def temp_logger_used():
@@ -1040,6 +1086,7 @@ def tick(now=None, vr_exes=()):
             try:
                 shelve_pending()
                 keep_under_cap()
+                tidy_temp_logs_now_and_then(time.time())
             except Exception as e:
                 say(f"shelving failed: {e}")
         elif run["samples"] % 15 == 0:

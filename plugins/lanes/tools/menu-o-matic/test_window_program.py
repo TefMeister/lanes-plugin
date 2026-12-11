@@ -76,9 +76,15 @@ def covered_window_check():
             hwnd = W.find_window("COVERTEST-GAME", exe="")
         time.sleep(1.0)
         check("a window under an always-on-top one counts as covered", bool(hwnd) and W.covered(hwnd))
-        img = W.capture(hwnd)
-        px = img.getpixel((img.width // 2, img.height // 2))
-        check("and its capture is its own picture, not the one on top", px[0] > 200 and px[2] < 60, str(px))
+        # its own picture (red), or - when Windows gives it none - a refusal; never the blue window on top, never
+        # black (F-367, Build PC 2026-12-11: PrintWindow gave black for this test window there)
+        try:
+            img = W.capture(hwnd)
+            px = img.getpixel((img.width // 2, img.height // 2))
+            check("and its capture is its own picture, not the one on top", px[0] > 200 and px[2] < 60, str(px))
+        except W.NotInFront as e:
+            check("and its capture is its own picture, or a refusal saying it has none (never the one on top)",
+                  "no picture of its own" in str(e), str(e))
     finally:
         p.kill()
 
