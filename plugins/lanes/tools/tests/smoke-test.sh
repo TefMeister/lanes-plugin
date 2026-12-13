@@ -363,7 +363,9 @@ assert_contains '\"User\"' "$out" "and after clearing it, the person is User aga
 grep -q 'name-rule' "$HERE/../../hooks/hooks.json" "$HERE/../../hooks/start-bundle.py" && ok "the naming hook is registered for session start" || fail "hooks.json does not run name-rule"
 
 # The talk rule (0.71.0): no "you are right"; check, then say what was found.
-out=$(CLAUDE_PLUGIN_ROOT="$HERE/../.." bash "$HERE/../../hooks/talk-rule")
+# its own settings file with the extra on: a PC that switched the rule off (this one, 2026-12-13) must not fail it
+printf 'talk_rule = on\n' > "$NR/talk.conf"
+out=$(LANES_CONFIG="$NR/talk.conf" CLAUDE_PLUGIN_ROOT="$HERE/../.." bash "$HERE/../../hooks/talk-rule")
 assert_contains "TALK RULE" "$out" "the session-start hook emits the talk rule"
 assert_contains "I checked" "$out" "and it says to check and report what was found"
 grep -q 'talk-rule' "$HERE/../../hooks/hooks.json" "$HERE/../../hooks/start-bundle.py" && ok "the talk hook is registered for session start" || fail "hooks.json does not run talk-rule"
