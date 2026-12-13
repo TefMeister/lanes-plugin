@@ -788,6 +788,14 @@ else
   fail "doc_rules_test.py failed"
 fi
 
+echo "makers - the free local AI makers: warnings, links, a dry install, no fixed paths (0.136.0)"
+if out=$("$PY" "$HERE/makers_test.py" 2>&1); then
+  ok "makers_test.py: all passed"
+else
+  printf '%s\n' "$out" | grep -A20 FAIL
+  fail "makers_test.py failed"
+fi
+
 echo "handover_roots - the close-out box reads each clone once (0.135.10, F-025)"
 if out=$("$PY" "$HERE/handover_roots_test.py" 2>&1); then
   ok "handover_roots_test.py: all passed"

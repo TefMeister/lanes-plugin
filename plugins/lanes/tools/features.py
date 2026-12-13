@@ -75,6 +75,9 @@ SETS = {
     "outside": {"title": "Other people's tools", "together": False,
                 "note": "Downloads from other makers that help flat-to-VR work, each from its maker's GitHub. "
                         "Each one is useful on its own."},
+    "makers": {"title": "Free local AI makers", "together": False,
+               "note": "Pictures, 3D models, voices and sound effects made on your own graphics card: no sign-in, "
+                       "no credits, nothing refused. Each one is a big download; each is useful on its own."},
 }
 
 # The extras. `link` is where to read more before switching it on: our GitHub, or the maker's.
@@ -305,6 +308,7 @@ FEATURES = {
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import outside  # noqa: E402
 import ours  # noqa: E402
+import makers  # noqa: E402
 # Our own apps and libraries (0.93.0), the same way: described and linked from tools/ours.py's list.
 for _name, _t in ours.TOOLS.items():
     FEATURES[ours.feature_name(_name)] = {"label": _t["label"], "set": "ours", "ask_on_update": True,
@@ -312,11 +316,16 @@ for _name, _t in ours.TOOLS.items():
 for _name, _t in outside.TOOLS.items():
     FEATURES[outside.feature_name(_name)] = {"label": f"{_t['label']} (by {_t['maker']})", "set": "outside",
                                              "ask_on_update": True, "what": _t["what"], "link": outside.GH + _t["repo"]}
+# Free local AI makers (0.136.0), the same way: described, warned about and linked from tools/makers.py's list.
+for _name, _t in makers.TOOLS.items():
+    FEATURES[makers.feature_name(_name)] = {"label": f"{_t['label']} (by {_t['makers']})", "set": "makers",
+                                            "ask_on_update": True, "what": f"{_t['what']}. Warning: {_t['warning']}",
+                                            "link": _t["links"][0]}
 ON_WORDS, OFF_WORDS = ("on", "yes", "true", "1"), ("off", "no", "false", "0")
 # Extras that setup used to offer a second time as their own one-time offer (offers.py): answering the extra counts as
 # that offer made, so it is never asked twice (Workshop PC 2026-11-21: the 22 own and outside tools, and the BeG0nE
 # recording, were asked in the extras and again in setup's later steps).
-OFFER_OF_SET = {"ours": "our-tools", "outside": "outside-tools"}
+OFFER_OF_SET = {"ours": "our-tools", "outside": "outside-tools", "makers": "ai-makers"}
 OFFER_OF_FEATURE = {"begone_record": "begone-record", "begone_video_tidy": "video-tidy",
                     "remote_control": "remote-control"}
 
@@ -522,7 +531,7 @@ def lint():
                 problems.append(f"{n}: no {field}")
         if f.get("set") not in SETS:
             problems.append(f"{n}: unknown set '{f.get('set')}'")
-        if f.get("set") not in ("ours", "outside"):     # those two carry their makers' own product names
+        if f.get("set") not in ("ours", "outside", "makers"):   # those carry their makers' own product names
             shown = " ".join([f.get("label", ""), f.get("what", ""), f.get("one_pc", "")])
             problems += [f"{n}: the words shown at setup use \"{w}\", which a newcomer cannot know"
                          for w in JARGON if w in shown]

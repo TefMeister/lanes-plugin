@@ -186,6 +186,11 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
   desktop windows inside any VR game), Hand Poser (pose the hands with sliders in RE Engine games), CubeKit for
   Blender, the RE toolkit, the game control profiles, the cross-engine VR library, the BeG0nE knowledge and more
   terminal looks. Each comes from its maker's GitHub, with a link to read first.
+- **Free local AI makers (new in 0.136.0, optional).** Pictures from text (ComfyUI + FLUX.1 schnell), a picture into
+  a 3D model with colours (TRELLIS.2) or a grey shape (Hunyuan3D 2.1), voices (Kokoro, Chatterbox) and sound effects
+  (Stable Audio 3), all made on your own NVIDIA card: no sign-in, no credits, nothing refused. ⚠️ TRELLIS.2 is not
+  meant for cards under 24 GB of graphics memory; Lanes makes it run on 16 GB GeForce 50-series cards with community-rebuilt
+  parts (proven on a GeForce 5080; other cards untested). About 60 GB if you tick all five.
 - **Ideas, from anywhere.** Jot an idea into your ideas repo, even from your phone's browser. The next
   session files it under the right game, and that game's next session lists it for you to pick from.
 
@@ -240,6 +245,7 @@ official links:
 | Videos | DaVinci Resolve (free) to edit, FFmpeg so Claude can cut and convert recordings |
 | Other makers' tools | ten tools by elliotttate: OpenXR OBS Mirror, xrFPS, OpenXR CAS, the PIX and Nsight Graphics connectors, MelonMCP, the vrframework guides and three UEVR add-ons |
 | Our own apps and libraries | Window View, Hand Poser, CubeKit, the RE toolkit, the game control profiles, the cross-engine VR library, the BeG0nE knowledge and more terminal looks |
+| Free local AI makers | ComfyUI + FLUX.1 schnell (pictures), TRELLIS.2 and Hunyuan3D 2.1 (3D models from a picture), Kokoro + Chatterbox (voices), Stable Audio 3 (sound effects); each with its makers, links and warning |
 
 Per-game frameworks (REFramework, UEVR and similar) are only suggested when a game needs one.
 
@@ -320,7 +326,7 @@ any project. Expect changes: `/lanes:update` tells you what is new and never ins
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Flat-to-VR AI modding with Claude: skills, helper programs and checks, and several sessions at once without them treading on each other. | `0.135.14`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Flat-to-VR AI modding with Claude: skills, helper programs and checks, and several sessions at once without them treading on each other. | `0.136.0`, public, in daily use |
 
 ## Modding games?
 

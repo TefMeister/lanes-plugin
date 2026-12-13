@@ -148,11 +148,12 @@ unanswered extras grouped in their **sets**, each extra OFF until answered here.
 
 Then `features.py on <name>` for each ticked one and `features.py off <name>` for the rest, so none is pending again.
 Answering an extra also counts as the one-time offer it stands for (`features.py` records it: our own apps,
-other people's tools, the BeG0nE recording and its clean-up, Remote Control), so §0.12.6, §0.13, §0.13.5 and §0.13.6
+other people's tools, the AI makers, the BeG0nE recording and its clean-up, Remote Control), so §0.12.6, §0.13, §0.13.5, §0.13.6 and §0.13.7
 do not ask those again (0.120.2; the Workshop PC was asked the same 22 tools twice). **Get what was ticked there:**
 for each ticked `ours_<name>` run `python "${CLAUDE_PLUGIN_ROOT}/tools/ours.py" get <name>`, for each ticked
-`outside_<name>` run `python "${CLAUDE_PLUGIN_ROOT}/tools/outside.py" get <name>`, and show their lines (an
-installer may open: say to click through it).
+`outside_<name>` run `python "${CLAUDE_PLUGIN_ROOT}/tools/outside.py" get <name>`, for each ticked `makers_<name>`
+run `python "${CLAUDE_PLUGIN_ROOT}/tools/makers.py" get <name>` (in the background: big downloads; TRELLIS.2's warning
+shown word for word before it), and show their lines (an installer may open: say to click through it).
 When `remote_control` was asked, run `python "${CLAUDE_PLUGIN_ROOT}/tools/remote-control.py" apply` and
 `offers.py made remote-control <yes|no>` (it is then not asked again in §0.12.6); if it was left unticked, say in one
 line that typing `/remote-control` (or `/rc`) in a session turns it on for that session.
@@ -360,6 +361,23 @@ other things the Lanes maker built (from TefMeister's GitHub), that the apps ins
 switch nothing on in any game, and that the rest are folders of tools and notes. Leave out any already got
 (`got` filled in). For every ticked one: `features.py on ours_<name>`, then `ours.py get <name>` and show its lines.
 Unticked: `features.py off ours_<name>`. Then `offers.py made our-tools <yes|no>`. `docs/PROTOCOL.md` section 40.
+
+## 0.13.7 Free local AI makers (0.136.0, anyone with an NVIDIA card, offered once)
+
+Only if `python "${CLAUDE_PLUGIN_ROOT}/tools/offers.py" should ai-makers` says `offer` (it says no when the extras in
+§0.6.2 already asked them; then skip this without a word). First run `python "${CLAUDE_PLUGIN_ROOT}/tools/makers.py"
+check` and say its lines plainly (the card, its memory, the free space; no NVIDIA card: say these need one and record
+`offers.py made ai-makers no-nvidia` without asking). Then `makers.py list --json` and offer them with **one
+multi-select question** (tick boxes, at most four a question, so two questions), each option the label, its
+description, its warning and its first link. Say first, in one line: these make pictures, 3D models, voices and sound
+effects on this PC's own graphics card, with no sign-in and no credits; each is a big download (the sizes are in the
+list, about 60 GB together); they go to `makers_dir` (ask where when the default drive has less than 80 GB free, and
+write `makers_dir =` in lanes.conf). **Always show TRELLIS.2's warning word for word**: it is not meant to run under
+24 GB of graphics memory, and Lanes makes it run on 16 GB GeForce 50-series cards with community-rebuilt parts. For every
+ticked one: `features.py on makers_<name>`, then `makers.py get <name>` (ComfyUI first; it can take an hour, run it in
+the background and say so) and show its lines. ComfyUI's first window needs one person: open the ComfyUI app, pick
+NVIDIA, click through, then `makers.py get` again for the ones that said "ComfyUI has not been opened yet". Unticked:
+`features.py off makers_<name>`. Then `offers.py made ai-makers <yes|no>`. `docs/PROTOCOL.md` section 56.
 
 ## 0.14 The superpowers skills (0.77.0, everyone, offered once)
 

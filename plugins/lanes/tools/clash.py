@@ -245,7 +245,9 @@ ROWS = {
     "tool:setup-scan.py": part("setup"), "tool:setup_run.py": part("setup"), "tool:estate.py": part("setup"), "tool:display-name.py": part("setup"),
     "tool:machine-name.py": part("setup"), "tool:shortcut.py": part("setup"), "tool:remote-control.py": part("setup"),
     "tool:engine-mcp.py": part("setup"), "tool:openxr-sim.py": part("setup"), "tool:hand-freeze.py": part("setup"),
-    "tool:ours.py": part("setup"), "tool:outside.py": part("setup"), "tool:thanks.py": part("setup"),
+    "tool:ours.py": part("setup"), "tool:outside.py": part("setup"), "tool:makers.py": part("setup"),
+    "tool:makers": free("scripts the person or Claude runs by hand to make one picture, model, voice or sound; each "
+                        "writes only its own new output files"), "tool:thanks.py": part("setup"),
     "tool:offers.py": free("each offer is one line in this PC's own record"),
     "tool:menu-o-matic": job("menu"), "tool:vrbench": job("bench"),
     "tool:obs-rec.py": job("obs_clip"),
@@ -301,7 +303,7 @@ ROWS = {
     "feature:taskbar_flash": free("only blinks this window's taskbar button"),
 }
 # A folder of the plugin's tools that counts as one tool (its files work together).
-TOOL_FOLDERS = ("menu-o-matic", "vrbench", "proxy-gen", "backstage")
+TOOL_FOLDERS = ("menu-o-matic", "vrbench", "proxy-gen", "backstage", "makers")
 
 
 def row_of(item):
@@ -312,8 +314,10 @@ def row_of(item):
         try:
             import ours
             import outside
+            import makers
             name = item[len("feature:"):]
-            if name in {ours.feature_name(n) for n in ours.TOOLS} | {outside.feature_name(n) for n in outside.TOOLS}:
+            if name in ({ours.feature_name(n) for n in ours.TOOLS} | {outside.feature_name(n) for n in outside.TOOLS}
+                        | {makers.feature_name(n) for n in makers.TOOLS}):
                 return part("setup")
         except Exception:
             pass

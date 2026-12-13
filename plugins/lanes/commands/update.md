@@ -139,6 +139,10 @@ description: "(Update) Checks GitHub for a newer Lanes, says in plain words what
     ticked one, and `offers.py made our-tools <answer>`). After that, every run: `ours.py newer`, asked the same way
     as step 16.
 
+18. **Free local AI makers, once** (0.136.0), after step 17: as `/lanes:setup` §0.13.7 says (`makers.py check`
+    first, then the tick-box questions with each one's warning, TRELLIS.2's word for word, then `features.py on|off
+    makers_<name>`, `makers.py get <name>` for each ticked one, and `offers.py made ai-makers <answer>`).
+
 **Every offer on this page is made once** (0.75.0): an add-on offer is never repeated once `offers.py made` holds
 it, and "Not now" to an update quiets that version for good. Updates of things already installed (steps 6-8,
 `newer` true) are not offers of something new and are asked when a newer version appears.
