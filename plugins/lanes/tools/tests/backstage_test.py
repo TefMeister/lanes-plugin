@@ -4,6 +4,7 @@ once and logged, the watcher ends when its program ends, the pad's commands, and
 
 A small test window of our own stands in for a game (shown WITHOUT activation, so the test never takes your focus,
 your mouse or your keys). The state folder is a temporary one (LANES_STATE_DIR)."""
+import ctypes
 import json
 import os
 import subprocess
@@ -80,7 +81,14 @@ def test_watch(where):
         check("its window is off the screen", hwnd and not B.on_screen(hwnd))
     else:
         check("its window is still on the monitor", hwnd and B.on_screen(hwnd))
-        check("it lies under your window, not over it", hwnd and owner and not B.above(hwnd, owner))
+        # F-432 (2026-12-13): with nobody at the PC the desktop itself has the focus, and every window lies over
+        # the desktop, so "under your window" has nothing to be measured against: said, not failed
+        cls = ctypes.create_unicode_buffer(64)
+        B.u.GetClassNameW(owner, cls, 64)
+        if not owner or cls.value in ("Progman", "WorkerW"):
+            print("  skip it lies under your window (the desktop has the focus, no window of yours to be under)")
+        else:
+            check("it lies under your window, not over it", hwnd and not B.above(hwnd, owner))
     check("it was never activated (your window kept the focus)", B.u.GetForegroundWindow() != hwnd)
     game.wait(timeout=20)
     try:
