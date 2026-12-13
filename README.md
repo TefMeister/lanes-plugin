@@ -2,10 +2,155 @@
 
 ![lanes plugin banner](assets/banner/banner.png)
 
-**A collection of tools for flat-to-VR AI modding with Claude: skills, helper programs and checks for Claude Code that take a flat-screen PC game into VR, from the first look inside the game to the build you wear in the headset.**
+**Lanes turns Claude Code into a game developer.**
 
-**A shared board.** One list of every job, each tagged with what it needs. It answers the question
-you have at the start of every session: *what can I actually do right now?*
+Out of the box, Claude Code is a general helper that has to be told everything. With Lanes it arrives already
+knowing how games are taken apart and put back together: how to look inside a game's code, how to build a mod and
+test it, how to make the 3D models, sounds, voices and animations a game needs, and how to write down everything it
+learns so the next session starts where the last one stopped.
+
+**Its home ground is PC VR modding:** taking a flat-screen PC game and putting it in your headset, from the first
+look inside the game to the build you wear. That is where every part of it was proven. **The same tools work for
+game development in general:** your own game, its assets and sound, or any project where Claude should build, run
+and test its own work instead of only writing code and hoping.
+
+It has been built one real problem at a time since July 2026, on real games, by a person who is not a programmer
+and the Claude that writes the code, and it has grown and improved almost every day since. Nothing in it was added
+for show: each tool, rule and helper is there because a mod needed it. You do not need to be a programmer to use
+it either.
+
+## Everything Lanes offers, in the order the installer shows it
+
+Every item is optional: you are asked once, a "no" is never asked again, and `features.py on|off <name>` changes
+any of them later. This list grows with every Lanes version that adds something to the installer.
+
+### 1. Getting started
+
+- **Two ways to install:** everything recommended, left running while you are away (one Windows Yes click), or
+  one by one, each tool with what it is for and who made it.
+- **What to call you and this PC:** you stay "User" and "PC1" unless you choose; your real name, login and computer
+  name are never written down.
+- **One PC or two:** with two, a job only one PC can do is queued for that PC.
+
+### 2. Everyday helpers
+
+- **The green look:** an old green-monitor look for your terminal, with the Lanes banner behind the text.
+- **Lanes version first:** every session opens with the version it runs.
+- **Check before agreeing:** Claude never says "you are right" before checking what you said.
+- **Thank the people your work uses:** stars and follows the makers of tools and mods that helped.
+- **Straight talk:** Claude talks like an honest friend, not a flatterer.
+- **Reply check:** a line Claude promised to put in a reply and forgot is added straight away.
+- **Saving in turn:** several Claude windows save to GitHub one after another, never into each other's work.
+- **One window per game:** only one window at a time changes a game's files.
+- **Rest reminder:** one line when it is past the bedtime you set.
+- **Use the tools, grow the tools:** Claude uses the helpers this PC has before working by hand, and turns a job
+  done by hand twice into a small tool.
+- **Privacy guard:** your login, home folder and e-mail can never be saved to GitHub.
+- **Games check at session start:** a game a store updated, moved or removed is noticed at once.
+- **Remote Control in every session:** watch and type into any session from the Claude phone app.
+- **Blink when Claude is done:** the taskbar button blinks when Claude finishes or waits for you.
+- **Keep full conversation logs:** copies kept past Claude Code's own 30-day clean-up.
+- **Feature IDs on board rows:** every test has a number; say it works and it comes off the list.
+- **Faults that get fixed, and no pile left alone:** every fault gets a number and an owner.
+- **No clashes:** things that must not run at once (two check-ups, two recordings, two games) are kept apart.
+- **Copies kept level with GitHub:** every copy on this PC is brought up to date after each session.
+- **Saving to GitHub in the background:** the windows that build hand their work over; a keeper uploads it.
+- **Games run behind your windows:** Claude drives a game with a pretend game pad while you keep using the PC.
+- **Switch off only when everything is saved:** the PC switches itself off only once all work is on GitHub.
+
+### 3. Keeping your tools up to date
+
+- **Weekly tool reminder:** one line when the weekly check for newer tools is due.
+- **Lanes updates itself:** new versions install in the background, never during a game or a test.
+- **Fresh-session nudge:** suggests a fresh conversation when a long one is done, since long ones cost more.
+- **/fullauto: games worked one after the other:** several games worked while you are away, each saved before
+  the next.
+- **Session hand-on:** Claude writes the next job down, opens a new window for it and closes the old one.
+- **Hold Lanes updates during a test:** nothing changes under a test while it runs.
+- **Test builds before updates:** an update that could break your builds is tried first and undone if it does.
+- **Installs with no Yes click:** one Windows Yes, once, so nothing waits for a click while you are away.
+
+### 4. The weekly check-up
+
+- **Live checker beside game runs:** says at once when a game shows an error, freezes or stops logging.
+- **Keep every run's logs:** every run's logs kept on labelled shelves and read for anything new.
+- **Weekly check-up reminder:** one line when the check-up is due.
+- **The weekly check-up goes first:** other windows save and wait while it runs.
+- **Network safety check:** firewall, antivirus, remote logins and Windows updates checked, nothing changed.
+- **Forgotten space finder:** what fills your drives, in three groups; it never deletes.
+- **Every game run noted:** load, temperature, hangs and crashes of every run, kept quietly.
+- **Code health:** your own helper programs reread and tidied only where it cannot change how they work.
+- **Out of Date:** everything you published on GitHub kept as new as the work behind it.
+
+### 5. For VR mods
+
+- **VR fault reports:** each headset test turned into a short report on stepped movement and hands that lag.
+- **VR fault reports save themselves:** each report goes to GitHub by itself.
+- **Gameplay only in VR:** blur, screen blood, low-health tint and every other painted-on effect switched off.
+
+### 6. Filming the VR tests
+
+- **Film every VR test:** the game's window filmed during each test, so a fault can be checked frame by frame.
+- **Test videos clean up after themselves:** videos removed once nothing needs them; reports stay.
+
+### 7. Our own apps and libraries
+
+- **Window View:** any desktop window hung inside a VR game, so a mod can be tuned without taking the headset off.
+- **Hand Poser**, **Grip Zones**, **Holster Zones**, **Gun Poser** and **Animation & Timing:** small slider windows
+  that pose fingers, guns, grip and holster spots and animations live in the game.
+- **CubeKit (Blender add-on):** pixel-style models built out of little cubes, animated and exported.
+- **Flat-to-VR RE toolkit:** the tested tools and playbook for turning a flat game into VR.
+- **Game control profiles:** recorded menu routes and notes, so Claude reaches gameplay by itself.
+- **Cross-engine VR library:** what is publicly known about VR in each game engine.
+- **BeG0nE knowledge:** each VR fault explained, with each game's fix.
+- **More terminal looks:** other retro looks beside the green one.
+
+### 8. Other people's tools
+
+Ten tools by elliotttate: **OpenXR OBS Mirror**, **xrFPS**, **OpenXR CAS**, **PIX MCP**, **Nsight Graphics MCP**,
+**vrframework guides**, **MelonMCP**, **UEVR cutscene comfort**, **UEVR RenderDoc Capture** and **UEVR 6DOF
+window**: recording the headset view, frame rate in the headset, sharpening, frame-by-frame graphics inspection,
+Unity and Unreal helpers.
+
+### 9. Free local AI makers (on your own graphics card)
+
+- **ComfyUI + FLUX.1 schnell: pictures from text:** concept art and reference pictures in seconds.
+- **TRELLIS.2: a picture into a 3D model with colours:** a textured model ready for Blender in about two minutes.
+- **Hunyuan3D 2.1: a picture into a 3D shape (no colours):** a second opinion on shapes.
+- **Kokoro + Chatterbox: voices from text:** spoken lines, or a voice copied from a recording (with its owner's yes).
+- **Stable Audio 3: sound effects from text:** describe a sound and get it.
+
+Each comes with its makers, links, licence and an honest warning.
+
+### 10. A few questions, asked once each
+
+- **A whole GitHub setup in one go:** the work board, ideas repo and the rest, all private.
+- **Keep every build:** every change you install saved as its own numbered version.
+- **The Inspector:** every piece of code Claude writes looked over before it is uploaded.
+- **A synced folder** for files that must not go on GitHub (with two PCs).
+- **Video tools:** DaVinci Resolve and FFmpeg.
+- **Keep conversations short:** summarised earlier, with everything important saved first.
+- **How many background helpers at once.**
+- **Keep your e-mail private on GitHub.**
+- **Unlock everything before modding a game:** every weapon and item from the start, for testing.
+- **VR fault reports with automatic recordings.**
+- **The superpowers skills:** Claude plans, debugs and checks its work more carefully.
+
+### 11. The programs it checks for and offers
+
+Per-game frameworks (REFramework, UEVR and similar) are only suggested when a game needs one.
+
+| Group | What is offered |
+| --- | --- |
+| Core | Git (with Git Bash), the GitHub command-line tool, Python and its helper packages, uv, 7-Zip |
+| Building mod code | llvm-mingw, CMake, Visual Studio Build Tools (C++), Rust, Lua |
+| Reverse engineering | x64dbg with its Claude connection and ready-made workflows, Ghidrust (reads and decompiles a game's .exe without running it), RE Engine MCP and UEVR-MCP (look inside a running RE Engine or Unreal game) |
+| Driving games unattended | a virtual gamepad driver (ViGEmBus) and its Python side |
+| 3D | Blender and Blender MCP, so Claude can build models with you, live, in your Blender |
+| VR | SteamVR, Virtual Desktop (for Quest headsets), the OpenXR Simulator (a pretend headset), VR Bench (a robot player) and Hand Freeze |
+| Videos | DaVinci Resolve (free) to edit, FFmpeg so Claude can cut and convert recordings |
+
+After that come the commands below, which you type in any session.
 
 ## The lanes
 
@@ -225,30 +370,6 @@ Nobody's name is written anywhere: you are "User", or the name you choose, and y
 so on. Every new GitHub repo a session makes is private, and you are asked before any is made public. A
 privacy scan runs before every Lanes release.
 
-## What `/lanes:setup` offers at first install
-
-Nothing is installed without your yes, and one "no" means it never asks again. Choosing "install everything
-recommended" is the yes for the whole list below at once (all but a few personal choices), with the steps that need
-you left to one list at the end. Going one by one, it asks what to call you and this PC, then a few yes/no questions (keep every build, switch on the Inspector, a synced
-folder for files that must not go on GitHub, keep conversations short). Then it checks what is already
-on your PC and offers the rest, one group at a time, either installing them for you or giving you the
-official links:
-
-| Group | What is offered |
-| --- | --- |
-| Core | Git (with Git Bash), the GitHub command-line tool, Python and its helper packages, uv, 7-Zip |
-| Building mod code | llvm-mingw, CMake, Visual Studio Build Tools (C++), Rust, Lua |
-| Reverse engineering | x64dbg with its Claude connection and ready-made workflows, Ghidrust (reads and decompiles a game's .exe without running it), RE Engine MCP and UEVR-MCP (look inside a running RE Engine or Unreal game) |
-| Driving games unattended | a virtual gamepad driver (ViGEmBus) and its Python side |
-| 3D | Blender and Blender MCP, so Claude can build models with you, live, in your Blender |
-| VR | SteamVR, Virtual Desktop (for Quest headsets), the OpenXR Simulator (a pretend headset), VR Bench (a robot player) and Hand Freeze |
-| Videos | DaVinci Resolve (free) to edit, FFmpeg so Claude can cut and convert recordings |
-| Other makers' tools | ten tools by elliotttate: OpenXR OBS Mirror, xrFPS, OpenXR CAS, the PIX and Nsight Graphics connectors, MelonMCP, the vrframework guides and three UEVR add-ons |
-| Our own apps and libraries | Window View, Hand Poser, CubeKit, the RE toolkit, the game control profiles, the cross-engine VR library, the BeG0nE knowledge and more terminal looks |
-| Free local AI makers | ComfyUI + FLUX.1 schnell (pictures), TRELLIS.2 and Hunyuan3D 2.1 (3D models from a picture), Kokoro + Chatterbox (voices), Stable Audio 3 (sound effects); each with its makers, links and warning |
-
-Per-game frameworks (REFramework, UEVR and similar) are only suggested when a game needs one.
-
 ## Make it yours
 
 Almost everything can be changed. Settings live in one file, `~/.claude/lanes.conf` (the example in
@@ -317,7 +438,7 @@ paste into your own Claude Code, which then reviews every file before you instal
 
 ## Still growing
 
-The way of working behind it has been in development since early August 2026. It became this
+The way of working behind it has been in development since July 2026. It became this
 plugin on 2026-09-09 and has been in daily use on two PCs since then, with a new version most days
 (the newest are the robot VR player and jitter reports cut frame by frame). It was built for turning
 flat games into VR, so many examples and optional tools lean that way. The lanes themselves work for
@@ -326,7 +447,7 @@ any project. Expect changes: `/lanes:update` tells you what is new and never ins
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Flat-to-VR AI modding with Claude: skills, helper programs and checks, and several sessions at once without them treading on each other. | `0.136.0`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.136.1`, public, in daily use |
 
 ## Modding games?
 

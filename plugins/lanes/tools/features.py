@@ -20,7 +20,8 @@ installing."
     python features.py lint                  every extra has a name, a description, a link and a set (exit 1 if not)
 
 ADDING A FEATURE (every new Lanes feature, from 0.84.0): give it an entry in FEATURES below (label, what, link, set),
-gate it with `is-on <name>`, run `doc`, and end its CHANGELOG line with "On or off: `<name>`." release.sh refuses a
+gate it with `is-on <name>`, run `doc`, name it in the front page's feature list (README.md, in the
+installer's order; lint refuses an extra missing there, 0.136.1), and end its CHANGELOG line with "On or off: `<name>`." release.sh refuses a
 CHANGELOG line with no "On or off:" at all; a fix that adds nothing to switch says "On or off: nothing new."
 
 HOW A NEW INSTALL IS TOLD FROM AN UPDATE
@@ -550,6 +551,15 @@ def lint():
     for s in SETS:
         if not any(f["set"] == s for f in FEATURES.values()):
             problems.append(f"set '{s}' has no extras")
+    # 2026-12-13, Tefa: the front page lists every feature in the order the installer offers it, "and keep adding new
+    # features to this list with every Lanes update". So an extra not named in that list stops the release. Only in
+    # the repo (an installed copy has no front page beside it).
+    front = os.path.join(os.path.dirname(os.path.dirname(PLUGIN)), "README.md")
+    if os.path.exists(front):
+        page = " ".join(open(front, encoding="utf-8").read().split())
+        problems += [f"{n}: \"{f['label'].split(' (by ')[0]}\" is not in the front page's feature list (README.md, "
+                     f"\"Everything Lanes offers\"): add it in the installer's order"
+                     for n, f in FEATURES.items() if " ".join(f["label"].split(" (by ")[0].split()) not in page]
     # every extra says whether it clashes with anything (tools/clash.py, lanes-next 2026-11-05)
     try:
         import clash
