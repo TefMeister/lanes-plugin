@@ -265,6 +265,17 @@ def main():
           "VR Bench run by ANOTHER session is refused beside that game")
     check(not C.take(c2, "menu", session=me_tool, owner="G2")[0], "so is Menu-o-matiC run by another session")
     check(not C.take(c2, "bench", session=me_tool)[0], "and VR Bench run outside any session")
+    # F-450 (0.136.3): a program the person starts (no session) for THE SAME game the session holds passes;
+    # another game is still refused
+    C.release(c2, "live")
+    check(C.take(c2, "live", "visceral-re8-vr", session="G1")[0], "a /ms session holds Village")
+    ok, line = C.check(c2, "live", "re-village-scope-vr,visceral-re8-vr", session=me_tool, fetch=False)
+    check(ok, "F-450: the person's own start of that same game passes: " + line)
+    check(not C.check(c2, "live", "silent-hill-2-remake-vr", session=me_tool, fetch=False)[0],
+          "F-450: ... but another game is still refused")
+    check(not C.check(c2, "live", session=me_tool, fetch=False)[0], "F-450: ... and an unknown game too")
+    C.release(c2, "live", "visceral-re8-vr")
+    check(C.take(c2, "live", session="G1")[0], "the /ms session holds the game again")
     ok, line = C.take(c2, "bench", session=me_tool, owner="G1")
     check(ok, "the game session's own VR Bench runs: " + line)
     C.release(c2, "bench")

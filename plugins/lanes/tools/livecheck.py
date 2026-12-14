@@ -6,6 +6,8 @@ Why: on the Workshop PC (2026-12-01) an Interstate '76 run crashed after 99 s wi
 on screen and its own log never written. The Collector recorded all of it, but nothing said so while the run was up.
 
     python livecheck.py watch <project> [--pid N] [--exe NAME] [--wait 60] [--every 3]
+    python livecheck.py quitting <project>     the close step says it is asking the game to quit, so a crash on the
+                                     way out after it reads as a quit, not a crash in play (F-439, 0.136.3)
     python livecheck.py wait-ready <project> [--timeout S] [--whole]   exit 0 the moment the game is in play (its
                                      player.json "ready" line), 1 when it is not in time (F-361, 0.135.14)
 
@@ -153,7 +155,12 @@ def step(state, obs, now):
     if end and not state["done"]:
         state["done"] = True
         how = end.get("ended") or "ended"
-        if how == "crashed" and state["window_gone"]:
+        if how == "crashed" and obs.get("quit_asked"):
+            # F-439 (0.136.3): the session asked the game to quit (`livecheck.py quitting`), and it crashed on the way
+            # out (Village under REFramework writes a dump at every window close): a quit, not a crash in play
+            how = ("closed by its own quit, then crashed on the way out (a quit, not a crash in play; a crash dump "
+                   "was written while it shut down),")
+        elif how == "crashed" and state["window_gone"]:
             how = "closed, then crashed on the way out (the window closed first: a quit, not a crash in play),"
         elif how == "crashed" and end.get("crashes") == [] and not state["said"].get("hung") == "FAIL" and \
                 not any(v == "FAIL" for k, v in state["said"].items() if k.startswith("dialog:")):
@@ -467,7 +474,8 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
                "log_ok": log_written(places, started) if places else None,
                "dialogs": (dialogs_of(set(live)) + crash_reporter(live)) if live else [],
                "hung": hung_now(live) if live else False, "ended": None,
-               "has_window": has_window(live) if live else None}
+               "has_window": has_window(live) if live else None,
+               "quit_asked": quit_asked(project, started)}
         cpu = cpu_seconds(live) if live else None
         obs["busy"] = cpu is not None and cpu_was is not None and cpu - cpu_was >= BUSY_CPU_S
         cpu_was = cpu
@@ -521,7 +529,33 @@ def wait_ready(project, timeout_s=None, whole=False, every_s=2.0):
     return 1
 
 
+def quit_file(project):
+    return os.path.join(os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes"),
+                        "livecheck", "quit-%s.txt" % "".join(c for c in project if c.isalnum() or c in "-_"))
+
+
+def quitting(project):
+    """F-439 (0.136.3): the session's close step says it asked the game to quit, so a crash on the way out after it
+    is reported as a quit. Call it just before the game's own quit (a close script, the window's close, a menu)."""
+    path = quit_file(project)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("%.0f\n" % time.time())
+    print("livecheck: noted that %s is being asked to quit" % project)
+    return 0
+
+
+def quit_asked(project, started):
+    try:
+        with open(quit_file(project), encoding="utf-8") as f:
+            return float(f.read().strip() or 0) >= started
+    except (OSError, ValueError):
+        return False
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[0] == "quitting":
+        return quitting(argv[1])
     if len(argv) >= 2 and argv[0] == "wait-ready":
         t = argv[argv.index("--timeout") + 1] if "--timeout" in argv else None
         return wait_ready(argv[1], float(t) if t else None, whole="--whole" in argv)

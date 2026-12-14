@@ -382,6 +382,8 @@ or registry key before changing it.
   in order is a test of the tooling: it is how a restore script that undid only half of what the tests
   changed was caught, which would have made the baseline and the variant give identical results.
 - **Close it yourself** the moment it is no longer needed.
+- **Say first that you are asking it to quit** (F-439, 0.136.3): `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" quitting <project>`
+  just before the quit, so a crash on the way out (Village writes a crash dump at every close) reads as a quit.
 - **⚠️ Close it the way a player would, whenever you can: through the app's own menu.** Open the
   pause or main menu and pick its own Quit / Exit option, confirming any prompt. Killing the process
   (`taskkill`, `Stop-Process`, closing the window) can land mid-write and **corrupt save files and

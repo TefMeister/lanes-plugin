@@ -36,7 +36,8 @@ If a file cannot be swapped while the app runs, **close it yourself** (below). N
 **The one exception: closing the app for a build swap is yours** (0.129.2; the maintainer, 2026-11-26: *"from now on
 please close the game yourself when you need it closed, i'll still start it"*). Being asked to quit and type "closed"
 every few minutes was wasted time for them. Close it by its own quit: the quit route in its `KNOWN.md` when there is
-one, else its own window close; wait until its process has gone. If it does not go, force-close it (0.131.0; the
+one, else its own window close (first `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" quitting <project>`, so a crash on
+the way out reads as a quit, F-439); wait until its process has gone. If it does not go, force-close it (0.131.0; the
 maintainer, 2026-12-05: *"cannot remember a no-force kill rule at all, please remove that rule"*). Say in the reply that
 you closed it, and how. Everything else stays theirs: starting it, every input, every look.
 

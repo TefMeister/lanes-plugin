@@ -519,6 +519,11 @@ def blockers(c, name, project, session, remote, owner=""):
             continue    # 0.114.0: a program never stops its own session's take (VR Bench holds "bench", then the game)
         if owner and rec.get("session") == owner:
             continue    # 0.114.0: the session this tool runs for (VR Bench in a /lm session drives that session's game)
+        if (name == "live" and rec["job"] == "live" and not owner and (session or "").startswith("tool-")
+                and project not in ("", ALL) and rec["project"] in project.split(",")
+                and not str(rec.get("session", "")).startswith("tool-") and rec.get("by") != "collector"):
+            continue    # F-450 (0.136.3): a program the person started outside any session (PCVR Performance
+            #             Optimizer's Start) starting THE SAME game a /ms or /lm session holds: that session's own game
         if on_this_pc and rec["where"] == "GitHub" and any(
                 l["job"] == rec["job"] and l["project"] == rec["project"] for l in local_locks()):
             continue    # the GitHub copy of a lock already counted from this PC's own file

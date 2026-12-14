@@ -394,21 +394,40 @@ def squash(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+NEW_REPO_DAYS = 45   # F-445: a public repo made in the last 45 days that no list names yet is shown as new
+
+
 def not_offered(owner):
-    """public repos of ours (`ours =`) that Lanes neither ships, installs nor downloads (tools/ours.py)"""
+    """(name, note) for public repos of ours that Lanes neither ships, installs nor downloads (tools/ours.py): the
+    ones `ours =` names, and (F-445, 0.136.3) any public repo made in the last NEW_REPO_DAYS days that no list names
+    yet, so a new tool is noticed by itself instead of waiting for a hand-kept `ours =` line"""
     import ours
     offered = {t["repo"].split("/")[-1].lower() for t in ours.TOOLS.values()} | set(OFFERED_ELSEWHERE)
     skip = {s.lower() for s in conf_values("lanes_skip")}
-    names = sorted({os.path.basename(c.rstrip("/\\")) for c in conf_values("ours")})
-    names = [n for n in names if n.lower() not in offered | skip]
-    if not names:
-        return [], ""
+    listed = {os.path.basename(c.rstrip("/\\")).lower() for c in conf_values("ours")}
     try:
-        public = {r["name"].lower() for r in gu_texts.repo_list(owner)
-                  if str(r.get("visibility", "")).upper() == "PUBLIC" and not r.get("isArchived")}
+        repos = [r for r in gu_texts.repo_list(owner)
+                 if str(r.get("visibility", "")).upper() == "PUBLIC" and not r.get("isArchived")]
     except Exception as e:
         return [], f"could not ask GitHub which repos are public ({e})"
-    return [n for n in names if n.lower() in public], ""
+    out = []
+    for r in sorted(repos, key=lambda r: r["name"].lower()):
+        n = r["name"]
+        if n.lower() in offered | skip:
+            continue
+        if n.lower() in listed:
+            out.append((n, "a public tool of ours that Lanes does not offer yet: add it to tools/ours.py "
+                           f"(or lanes_skip = {n})"))
+            continue
+        made = str(r.get("createdAt") or "")[:10]
+        try:
+            age = (today() - datetime.date.fromisoformat(made)).days
+        except ValueError:
+            continue
+        if 0 <= age <= NEW_REPO_DAYS:
+            out.append((n, f"a new public repo of ours (made {made}) that Lanes does not offer: if it is a tool, add "
+                           f"it to tools/ours.py and ours = in lanes.conf; if not, lanes_skip = {n}"))
+    return out, ""
 
 
 def connectors_here():

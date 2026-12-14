@@ -144,9 +144,8 @@ def scan(as_json):
     c = report["coverage"]
     if c["error"]:
         print(f"   could not check: {c['error']}")
-    for n in c["not_offered"]:
-        print(f"   {n}: a public tool of ours that Lanes does not offer yet: add it to tools/ours.py "
-              f"(or lanes_skip = {n})")
+    for n, note in c["not_offered"]:
+        print(f"   {n}: {note}")
     if c["skills"] is None:
         print("   skills page: not set up (skills = <repo>/<file>)")
     else:

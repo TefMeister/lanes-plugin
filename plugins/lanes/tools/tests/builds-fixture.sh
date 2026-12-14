@@ -54,6 +54,10 @@ has "mods/edited/level.pak" "$(cat "$B1/MANIFEST.sha256")" "local-only file is s
 
 echo "which"
 out=$(pc pc1 which proj); has "holds v1.0.0-b001" "$out" "which: the app folder matches b001"
+# F-372 (0.136.3): a text file that differs only in its line endings is the same file
+printf 'cfg\r\n' > "$APP/mods/data/a.txt"
+out=$(pc pc1 which proj); has "holds v1.0.0-b001" "$out" "which: only line endings changed still matches b001"
+echo cfg > "$APP/mods/data/a.txt"
 echo v2 > "$APP/mod.dll"
 out=$(pc pc1 which proj); has "matches NO saved build" "$out" "which: an unsaved change is reported"
 

@@ -85,6 +85,22 @@ def status():
     return 0
 
 
+def game_projects(exe):
+    """F-450 (0.136.3): the projects whose game folder holds `exe`, comma-joined ("all" when none or unknown), so the
+    clash guard can tell the game a session already holds from another one. Uses the collector's own game list."""
+    if not exe:
+        return "all"
+    try:
+        import time
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "begone"))
+        import collector
+        found = sorted({i.get("alias_of", p) for p, i in collector.games(time.time()).items()
+                        if i.get("where") and collector.under(exe, i["where"])})
+        return ",".join(found) or "all"
+    except Exception:  # noqa: BLE001  never stop a start on this lookup
+        return "all"
+
+
 def start(target):
     import vb_layer
     # 0.114.0: switching the bench on for a game starts a game session, so it holds the one-game lock ("live") for
@@ -92,7 +108,11 @@ def start(target):
     # could start beside a /ms with Tefa in the headset). The guard switched off or broken: it just runs.
     sys.path.insert(0, os.path.dirname(HERE))
     import clash
-    clash.step("live")
+    try:
+        exe = vb_layer.resolve_exe(target)
+    except (LookupError, ValueError, OSError):
+        exe = ""
+    clash.step("live", game_projects(exe))   # F-450: which game, so a session holding THIS game lets it through
     try:
         exe = vb_layer.resolve_exe(target)
         vb_layer.wait_gone(exe)      # never a second copy beside one still closing (2026-11-10)

@@ -104,7 +104,7 @@ def repo_list(owner):
     if os.environ.get("LANES_GU_NO_NET"):
         return []
     r = hidden.run(["gh", "repo", "list", owner, "-L", str(REPO_LIMIT), "--json",
-                        "name,description,visibility,isArchived,latestRelease"],
+                        "name,description,visibility,isArchived,latestRelease,createdAt"],
                        capture_output=True, text=True, timeout=GH_TIMEOUT_S, encoding="utf-8")
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip() or "gh repo list failed")

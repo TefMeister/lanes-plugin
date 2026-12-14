@@ -79,4 +79,16 @@ for script, args, bad in (("frontpage-scan.sh", [], "no board found"),
 
 print()
 print("fresh_pc_faults_test.py: %s" % ("all passed" if not fails else "%d FAILED" % fails))
+
+# ---- F-381 (0.136.3): a fresh board with no FAULTS.md: the first add starts the list
+FT = os.path.join(TOOLS, "faults.py")
+r = subprocess.run([sys.executable, FT, "add", "lanes", "a newcomer's first fault"], capture_output=True, text=True,
+                   encoding="utf-8")
+check(os.path.isfile(os.path.join(board, "FAULTS.md")), "F-381: the first add makes FAULTS.md (%s)" % r.stdout.strip()[:200])
+check("a newcomer's first fault" in open(os.path.join(board, "FAULTS.md"), encoding="utf-8").read(),
+      "F-381: and the fault is written in it")
+r = subprocess.run([sys.executable, FT, "list"], capture_output=True, text=True, encoding="utf-8",
+                   env=dict(os.environ, LANES_CONFIG=os.path.join(T, "none.conf")))
+check("no work board" in r.stdout, "F-381: no board at all says what to do (%s)" % r.stdout.strip()[:200])
+
 sys.exit(1 if fails else 0)

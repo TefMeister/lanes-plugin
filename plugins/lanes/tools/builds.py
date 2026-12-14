@@ -725,12 +725,34 @@ def app_state(conf):
     return {rel: sha(full) for rel, full in files_of_ours(conf["app"], conf).items()}
 
 
+def same_text(a, b):
+    """F-372 (0.136.3): two copies of a text file that differ only in line endings are the same file (REFramework
+    rewrites its config with other line endings, and git may change them in the saved copy). Binary files (a NUL
+    byte) and anything unreadable stay different."""
+    try:
+        with open(a, "rb") as f:
+            x = f.read()
+        with open(b, "rb") as f:
+            y = f.read()
+    except OSError:
+        return False
+    if b"\0" in x or b"\0" in y:
+        return False
+    return x.replace(b"\r\n", b"\n") == y.replace(b"\r\n", b"\n")
+
+
 def closest(root, project, conf, state):
     best = None
+    app_files = None
     for num, name in reversed(builds(root, project, conf)):
         man = read_manifest(os.path.join(root, project, name))
         man = {p: h for p, h in man.items() if not skipped(p.rsplit("/", 1)[-1], p, conf)}   # older builds kept them
         diff = sorted(p for p in set(man) | set(state) if man.get(p) != state.get(p))
+        if diff and any(p in man and p in state for p in diff):
+            if app_files is None:
+                app_files = files_of_ours(conf["app"], conf)
+            diff = [p for p in diff if not (p in man and p in app_files
+                                            and same_text(app_files[p], os.path.join(root, project, name, p)))]
         if best is None or len(diff) < len(best[2]):
             best = (num, name, diff)
         if not diff:

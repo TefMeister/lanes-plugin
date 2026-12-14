@@ -95,12 +95,22 @@ def claude_drives(data):
     return False
 
 
+def talk_rule_on():
+    """F-429 (0.136.3): the "you're right" check belongs to the talk rule (features.py talk_rule); a PC that switched
+    that rule off is no longer handed it back"""
+    try:
+        import features
+        return features.is_on("talk_rule")
+    except Exception:  # noqa: BLE001  a broken settings file must not stop the other checks
+        return True
+
+
 def findings(text, state, drives=False):
     out = []
     if "\U0001F526" in text and "\U0001F41A" not in text:
         out.append("The write-up has the close-out box but no \U0001F41A line under it: add one line saying what of "
                    "this session is still running and whether the window is safe to close.")
-    if RIGHT.search(QUOTED.sub(" ", text)):
+    if RIGHT.search(QUOTED.sub(" ", text)) and talk_rule_on():   # F-429: the talk rule's own switch
         out.append("The reply says \"you're right\" (or \"good catch\"). Check the fact and say what was found "
                    "(\"I checked: ...\"), or \"agreed\" when it really is: add a one-line correction.")
     ticked = TICK in text

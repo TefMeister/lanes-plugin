@@ -77,7 +77,8 @@ APPS = {"Hand Freeze": handfreeze_found, "VR Bench": vrbench_found,
         "Window View": app_found("WindowView", "WindowView.exe"), "Hand Poser": app_found("HandPoser", "HandPoser.exe"),
         "Grip Zones": app_found("GripZones", "GripZones.exe"),
         "Holster Zones": app_found("HolsterZones", "HolsterZones.exe"),
-        "Gun Poser": app_found("GunPoser", "GunPoser.exe"),
+        "Weapon Poser": app_found("GunPoser", "GunPoser.exe"),   # Gun Poser until 2026-12-08 (F-444)
+        "PCVR Performance Optimizer": app_found("TheOptimizer", "TheOptimizer.exe"),
         "Animation & Timing": app_found("AnimTiming", "AnimTiming.exe")}
 
 

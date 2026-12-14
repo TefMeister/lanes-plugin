@@ -138,7 +138,9 @@ git -C "$T/six/kit" add SKILLS.md
 GIT_COMMITTER_DATE="2026-08-01T00:00:00" git -C "$T/six/kit" -c user.name=t -c user.email=t@t commit -q -m s --date "2026-08-01T00:00:00"
 cat > "$T/six/repos.json" <<EOF
 [{"name": "newtool", "visibility": "PUBLIC", "isArchived": false}, {"name": "secret", "visibility": "PRIVATE", "isArchived": false},
- {"name": "window-view-vr", "visibility": "PUBLIC", "isArchived": false}, {"name": "oldtool", "visibility": "PUBLIC", "isArchived": false}]
+ {"name": "window-view-vr", "visibility": "PUBLIC", "isArchived": false}, {"name": "oldtool", "visibility": "PUBLIC", "isArchived": false},
+ {"name": "freshtool", "visibility": "PUBLIC", "isArchived": false, "createdAt": "2026-10-20T10:00:00Z"},
+ {"name": "agedrepo", "visibility": "PUBLIC", "isArchived": false, "createdAt": "2026-01-02T10:00:00Z"}]
 EOF
 printf '{"mcpServers": {"x64dbg": {}, "fancy-mcp": {}, "hush": {}}}' > "$T/six/claude.json"
 printf '{"plugins": {"superpowers@x": [], "shiny@y": []}}' > "$T/six/plugins.json"
@@ -148,6 +150,9 @@ out="$(LANES_CONFIG="$T/six.conf" LANES_GU_FAKE_REPOS="$T/six/repos.json" LANES_
        LANES_CLAUDE_PLUGINS="$T/six/plugins.json" LANES_GU_TODAY=2026-10-27 "$PY" "$OD" scan | sed -n '/^4\./,$p')"
 check "coverage: a public tool Lanes does not offer" 'printf "%s" "$out" | grep -q "newtool: a public tool of ours that Lanes does not offer"'
 check "coverage: private, offered and skipped tools stay quiet" '! printf "%s" "$out" | grep -q "secret:\|window-view-vr:\|oldtool:"'
+# F-445 (0.136.3): a public repo made lately that no list names is noticed by itself; an old one is not
+check "coverage: a new public repo no list names is noticed by itself" 'printf "%s" "$out" | grep -q "freshtool: a new public repo of ours (made 2026-10-20)"'
+check "coverage: an old public repo no list names stays quiet" '! printf "%s" "$out" | grep -q "agedrepo"'
 check "coverage: a connector the skills page never names" 'printf "%s" "$out" | grep -q "MCP server .fancy-mcp. is in use"'
 check "coverage: a plugin the skills page never names" 'printf "%s" "$out" | grep -q "plugin .shiny. is in use"'
 check "coverage: named and skipped connectors stay quiet" '! printf "%s" "$out" | grep -q "x64dbg\|superpowers\|hush"'

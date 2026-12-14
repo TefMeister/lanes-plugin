@@ -14,7 +14,9 @@ HOW EACH ONE IS GOT ("kind"):
            fresh temporary folder, then the zip's own install.ps1 copies it to %LOCALAPPDATA%\\Programs\\<folder> and
            puts its icon on the Desktop (no administrator rights). An app with no release yet says so and installs
            nothing. Nothing is switched on in any game: each app has its own ON button.
-  blender  a shallow clone, then the newest add-on zip in its dist\\ folder is installed into Blender 4.2 or newer
+  blender  a shallow clone, then the newest add-on zip in its dist\\ folder (or the one its "zip" names) is installed
+           into Blender 4.2 or newer; "legacy" names an old-style add-on (no extension manifest), installed and
+           switched on through Blender's add-on preferences instead (Skin Checker, 0.136.3)
   git      a shallow clone into <ours_dir>/<name> (pulled when it is there already)
 Hand Freeze and VR Bench have their own installers (hand-freeze.py, vrbench.py) and their own setup questions, so they
 are not repeated here. Apps still private (they are, until they work) are never listed.
@@ -69,11 +71,21 @@ TOOLS = {
                               "(the quick slots, knife, medicine, ammo pouch), with a SITTING offset for playing from a "
                               "chair; the sister of Grip Zones, made to hang in the headset through Window View. Works "
                               "with Visceral RE8 for now"},
-    "gun_poser": {"label": "Gun Poser", "repo": "TefMeister/gun-poser-vr", "kind": "app",
+    # called Gun Poser until 2026-12-08 (F-444): the key, its folder and its program keep the old name, so a PC that
+    # has it switched on or installed keeps it
+    "gun_poser": {"label": "Weapon Poser", "repo": "TefMeister/weapon-poser-vr", "kind": "app",
                   "folder": "GunPoser", "exe": "GunPoser.exe",
-                  "what": "a small window of sliders that aims and moves the gun in the right hand in VR (up or down, "
-                          "left or right, roll, and forward, up or sideways in the hand), for one gun or all, made to "
-                          "hang in the headset through Window View. Works with Visceral RE8 for now"},
+                  "what": "a small window of sliders that aims, moves and resizes the weapon in the hand in VR (up or "
+                          "down, left or right, roll, and forward, up or sideways in the hand), for one weapon or all, "
+                          "made to hang in the headset through Window View. Works with Visceral RE8 for now; called "
+                          "Gun Poser until 2026-12-08"},
+    "pcvr_optimizer": {"label": "PCVR Performance Optimizer", "repo": "TefMeister/pcvr-performance-optimizer",
+                       "kind": "app", "folder": "TheOptimizer", "exe": "TheOptimizer.exe", "asset_has": "AI-assisted",
+                       "what": "an app that finds the best-looking settings a PC VR game can hold at your headset's "
+                               "frame rate: it measures every frame, turns the least noticeable settings down first "
+                               "and pairs a smaller picture with sharpening, on your headset or a pretend one. "
+                               "Game packs so far: Resident Evil Village, Silent Hill 2, The Darkness, Fallout TTW. "
+                               "0.x, being built; called The Optimizer until 2026-12-12"},
     "animation_timing": {"label": "Animation & Timing", "repo": "TefMeister/animation-timing-vr", "kind": "app",
                          "folder": "AnimTiming", "exe": "AnimTiming.exe",
                          "what": "a window plus one REFramework script that freezes, steps, slows down and nudges the "
@@ -84,6 +96,16 @@ TOOLS = {
                 "what": "builds pixel-style models out of little cubes from a settings file: one cube size, pick any "
                         "single cube, carved wear, stop-motion animation and export for GZDoom; made for the "
                         "old-school shooter weapons and hands (Blender 4.2 or newer)"},
+    "skin_checker": {"label": "Skin Checker (Blender add-on)", "repo": "TefMeister/skin-checker", "kind": "blender",
+                     "zip": "skin_checker.zip", "legacy": "skin_checker",
+                     "what": "rigs a hand or glove made by an AI 3D maker so every finger bends, then checks the bend "
+                             "for stretching, clipping, tears and joints that go too thin (Blender 4.2 or newer)"},
+    "free_mod_animations": {"label": "Free mod animations", "repo": "TefMeister/free-mod-animations", "kind": "git",
+                            "after": "read its README first: the moves are in animations/, the Blender scripts in "
+                                     "scripts/",
+                            "what": "free animations and Blender scripts for game modders: a four-legged beast walk, "
+                                    "new looks without re-rigging, motion-capture moves (CMU) put onto your own "
+                                    "rigs, all with free local tools"},
     "re_toolkit": {"label": "Flat-to-VR RE toolkit", "repo": "TefMeister/flat-to-vr-RE-toolkit", "kind": "git",
                    "after": "read TOOLKIT.md first; the small tools are in tools/, the method in PLAYBOOK.md",
                    "what": "the tested tools and the playbook for turning a flat game into VR: window capture and "
@@ -173,6 +195,9 @@ def get_app(name, t):
     rel = latest(t["repo"])
     if not rel:
         return [f"{t['label']}: no release to download yet. Its page: {GH}{t['repo']}"]
+    if t.get("asset_has"):     # a release with two downloads (PCVR Performance Optimizer: AI-assisted, Standalone)
+        rel = dict(rel, assets=[a for a in rel.get("assets", [])
+                                if t["asset_has"] in a["name"] or not a["name"].endswith(".zip")])
     work = tempfile.mkdtemp(prefix="lanes-ours-")
     before = os.environ.get("LANES_OUTSIDE_DIR")
     try:
@@ -245,10 +270,16 @@ def get(name):
     d, head = clone(name, t["repo"])
     notes = []
     if t["kind"] == "blender":
-        zips = sorted(glob.glob(os.path.join(d, "dist", "*.zip")), key=vkey)
+        zips = sorted(glob.glob(os.path.join(d, *(t.get("zip") or "dist/*.zip").split("/"))), key=vkey)
         exe = blender_exe()
         if not zips:
             notes.append("no add-on zip in its dist folder yet")
+        elif exe and t.get("legacy"):
+            z = zips[-1].replace("\\", "/")
+            outside.run([exe, "--background", "--python-expr",
+                         f"import bpy; bpy.ops.preferences.addon_install(filepath={z!r}, overwrite=True); "
+                         f"bpy.ops.preferences.addon_enable(module={t['legacy']!r}); bpy.ops.wm.save_userpref()"])
+            notes.append(f"{os.path.basename(zips[-1])} installed and switched on in Blender: restart Blender to see it")
         elif not exe:
             notes.append(f"Blender not found: install Blender 4.2 or newer, then run this again (or install "
                          f"{os.path.basename(zips[-1])} from Blender's Get Extensions > Install from Disk)")

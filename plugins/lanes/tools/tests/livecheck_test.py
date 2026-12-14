@@ -159,5 +159,17 @@ check("F-368: a crash code with no dump, no box and no hang is not called a plai
 _r = run([(3, {}), (99, {"alive": False, "ended": {"ended": "crashed", "exit_code": "0xC0000005", "seconds": 99,
                                                    "crashes": ["game.dmp"], "logs": []}})])
 check("F-368: a crash that left a dump is still a crash", any(l.startswith("DONE: crashed") for l in _r))
+_q = run([(3, {"has_window": True}), (60, {"alive": False, "quit_asked": True, "has_window": None,
+                                            "ended": {"ended": "crashed", "exit_code": "0xC0000005", "seconds": 60,
+                                                      "crashes": ["reframework_crash.dmp"], "logs": []}})])
+check("F-439: a crash on the way out after the session asked the game to quit is a quit, even with a dump",
+      any(l.startswith("DONE: closed by its own quit, then crashed on the way out") for l in _q))
+import tempfile as _tf
+import time
+os.environ["LANES_STATE_DIR"] = _tf.mkdtemp(prefix="lc-quit-")
+_t0 = time.time() - 5
+L.quitting("some-game")
+check("F-439: quitting is seen for a run started before it", L.quit_asked("some-game", _t0))
+check("F-439: ... and not for a run started after it", not L.quit_asked("some-game", time.time() + 60))
 print("livecheck_test.py: " + ("all passed" if not failed else "%d FAILED" % failed))
 sys.exit(1 if failed else 0)

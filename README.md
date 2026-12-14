@@ -96,9 +96,12 @@ any of them later. This list grows with every Lanes version that adds something 
 ### 7. Our own apps and libraries
 
 - **Window View:** any desktop window hung inside a VR game, so a mod can be tuned without taking the headset off.
-- **Hand Poser**, **Grip Zones**, **Holster Zones**, **Gun Poser** and **Animation & Timing:** small slider windows
-  that pose fingers, guns, grip and holster spots and animations live in the game.
+- **Hand Poser**, **Grip Zones**, **Holster Zones**, **Weapon Poser** and **Animation & Timing:** small slider windows
+  that pose fingers, weapons, grip and holster spots and animations live in the game.
+- **PCVR Performance Optimizer:** finds the best-looking settings a VR game can hold at your headset's frame rate.
 - **CubeKit (Blender add-on):** pixel-style models built out of little cubes, animated and exported.
+- **Skin Checker (Blender add-on):** rigs an AI-made hand or glove so every finger bends, and checks the bend.
+- **Free mod animations:** free moves and Blender scripts for modders: a beast walk, motion-capture moves on your rigs.
 - **Flat-to-VR RE toolkit:** the tested tools and playbook for turning a flat game into VR.
 - **Game control profiles:** recorded menu routes and notes, so Claude reaches gameplay by itself.
 - **Cross-engine VR library:** what is publicly known about VR in each game engine.
@@ -438,7 +441,7 @@ any project. Expect changes: `/lanes:update` tells you what is new and never ins
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.136.2`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.136.3`, public, in daily use |
 
 ## Modding games?
 

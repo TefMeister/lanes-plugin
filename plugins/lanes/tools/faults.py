@@ -48,6 +48,13 @@ import featureid as FID  # noqa: E402
 FEATURE = "faults"
 CHECK_DAYS = 14                        # a written fix with no sign of the fault for this long is checked
 FILE = "FAULTS.md"
+NEW_HEAD = """# Faults
+
+Everything wrong with our tools, Lanes or a project's working parts, one row each, written through faults.py
+(never by hand). Started by the first `faults.py add` on this PC.
+
+## OPEN
+"""
 GROUPS = [("queue", "### 🔴 Lanes: waiting for a fix round (type /lanes:fixround; new rows go at the top)"),
           ("written", "### 🟡 A fix is written: waiting to be seen working"),
           ("games", "### 🎮 Games and tools with a board (each is also a [PD] row on that board)"),
@@ -396,10 +403,19 @@ def main(argv):
         print(__doc__)
         return 0
     b = board(args)
+    if b and os.path.isdir(b) and not os.path.isfile(path_of(b)) and args[0] == "add":
+        # F-381 (0.136.3): a fresh PC's first fault starts the list, instead of a refusal a newcomer cannot act on
+        with open(path_of(b), "w", encoding="utf-8", newline="\n") as f:
+            f.write(Book(NEW_HEAD).text())
+        print("faults: started the fault list (%s on the board)" % FILE)
     if not b or not os.path.isfile(path_of(b)):
         if args[0] == "remind":
             return 0
-        print("faults: no %s on the board (lanes.conf `board =`, or --board <path>)" % FILE)
+        if not b or not os.path.isdir(b):
+            print("faults: this PC has no work board yet, so there is nowhere to write faults. Run /lanes:setup "
+                  "(it makes the board), or put `board = <folder>` in lanes.conf")
+        else:
+            print("faults: no faults written down yet: the list starts with the first `faults.py add`")
         return 2
     if not is_on():
         if args[0] != "remind":
