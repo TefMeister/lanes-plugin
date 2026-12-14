@@ -116,7 +116,6 @@ Unity and Unreal helpers.
 
 - **ComfyUI + FLUX.1 schnell: pictures from text:** concept art and reference pictures in seconds.
 - **TRELLIS.2: a picture into a 3D model with colours:** a textured model ready for Blender in about two minutes.
-- **Hunyuan3D 2.1: a picture into a 3D shape (no colours):** a second opinion on shapes.
 - **Kokoro + Chatterbox: voices from text:** spoken lines, or a voice copied from a recording (with its owner's yes).
 - **Stable Audio 3: sound effects from text:** describe a sound and get it.
 
@@ -127,7 +126,7 @@ Each comes with its makers, links, licence and an honest warning.
 - **A whole GitHub setup in one go:** the work board, ideas repo and the rest, all private.
 - **Keep every build:** every change you install saved as its own numbered version.
 - **The Inspector:** every piece of code Claude writes looked over before it is uploaded.
-- **A synced folder** for files that must not go on GitHub (with two PCs).
+- **A synced folder** for files that must not go on GitHub.
 - **Video tools:** DaVinci Resolve and FFmpeg.
 - **Keep conversations short:** summarised earlier, with everything important saved first.
 - **How many background helpers at once.**
@@ -164,7 +163,7 @@ After that come the commands below, which you type in any session.
 | `/gs` | Good-standing Sweep | Hygiene check: are notes tagged, and are hand-offs being picked up? |
 | `/od` | Out of Date | Makes sure everything you published on GitHub is as new as the work behind it: rebuilds and publishes downloads older than their program, gives a tool with no download one, and brings descriptions, front pages and the tool and skills pages up to date. Runs before `/gu`. |
 | `/fixround` | Fix round | Works the Lanes fault queue: checks which faults are already fixed, fixes the rest with a test each, and releases them. Only you start it: until you do, every session start and end says how many Lanes faults wait. Faults in a game go straight onto that game's board as work instead. |
-| `/keeper` | Keeper | The Keeper's round. With the Keeper extra on, the session that builds never uploads: it saves its steps and hands them over. The Keeper (a second PC, or a helper session on the same PC that is opened only while there is a job) uploads them, then brings the front page, the index and the downloads up to date and runs the regular check-ups. |
+| `/keeper` | Keeper | The Keeper's round. With the Keeper extra on, the session that builds never uploads: it saves its steps and hands them over. The Keeper (a helper session that is opened only while there is a job) uploads them, then brings the front page, the index and the downloads up to date and runs the regular check-ups. |
 | `/gu` | GitHub Update | The weekly tool check: brings your tools up to date both ways, flags new releases of outside tools and feeds lessons into the tools. |
 | `/gd` | Gold Digger | Reads the logs and reports every run leaves behind, shelf by shelf (camera, guns, jitter, menus...), and hands the few new facts to the notes. Every run's logs are kept on those shelves by themselves. |
 | `/ch` | Code health | Re-reads your own tools with the Inspector on and tidies only what cannot change how they work, after saving a working copy of everything to GitHub and a backup folder. |
@@ -210,9 +209,8 @@ two names, so keep them as they are.
   it stops and waits for you to switch. Stronger than needed: it says so and carries on. It also
   names the model for the next step, so you can switch before it starts. Getting it working comes
   first; saving tokens second.
-- **Two PCs?** A job only one PC can do is queued for that PC, and greets it at its next session.
-- **Nobody's name is written down.** You are "User" unless you choose a name. Each PC is PC1, PC2
-  and so on unless you name it. Your real name, login and computer name are never written.
+- **Nobody's name is written down.** You are "User" unless you choose a name. Your real name, login
+  and computer name are never written.
 - **Ideas get filed for you.** Jot them into your ideas repo, even from a phone. The next session
   files them, and each project's next session lists them for you to pick from.
 
@@ -260,9 +258,6 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
 - **Sessions get better at driving each game (0.66.0).** Each game keeps a note beside its recorded
   menu routes of what sessions have learned (menu buttons, controls, hazards). It is read before every launch
   and added to as soon as something new turns up, so no session has to rediscover a game's menus.
-- **Your PCs know what the other has (0.65.0).** Each PC keeps a small note of which of our apps
-  it has, and every session start says when another PC has one this PC does not. When you say a job is
-  done on the other PC, the session that hears it clears that PC's reminder, quoting you.
 - **Look inside the running game, and choose the extras (new in 0.82.0).** Setup now offers praydog's RE Engine MCP
   and elliotttate's UEVR-MCP: with them, Claude can read and change a running Resident Evil or Unreal Engine game's
   own objects and values live instead of guessing from memory, and the game half goes in only from that game's own
@@ -292,9 +287,7 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
   your PC, so Claude Code's 30-day clean-up never deletes them. If your Claude Code does not have the
   early-summary setting, the close-out box simply says **"SAVED - safe to /clear"** instead.
 - **Every installed change is a numbered build** (optional): saved in a private repo, so you can go back
-  to any version, on any PC.
-- **Two PCs?** The handover light says when the other PC last saved and whether it ended cleanly, and a
-  job only one PC can do is queued for that PC and greets it at its next session.
+  to any version.
 
 ### Help with the modding itself
 
@@ -332,10 +325,10 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
   Blender, the RE toolkit, the game control profiles, the cross-engine VR library, the BeG0nE knowledge and more
   terminal looks. Each comes from its maker's GitHub, with a link to read first.
 - **Free local AI makers (new in 0.136.0, optional).** Pictures from text (ComfyUI + FLUX.1 schnell), a picture into
-  a 3D model with colours (TRELLIS.2) or a grey shape (Hunyuan3D 2.1), voices (Kokoro, Chatterbox) and sound effects
+  a 3D model with colours (TRELLIS.2), voices (Kokoro, Chatterbox) and sound effects
   (Stable Audio 3), all made on your own NVIDIA card: no sign-in, no credits, nothing refused. ⚠️ TRELLIS.2 is not
   meant for cards under 24 GB of graphics memory; Lanes makes it run on 16 GB GeForce 50-series cards with community-rebuilt
-  parts (proven on a GeForce 5080; other cards untested). About 60 GB if you tick all five.
+  parts (proven on a GeForce 5080; other cards untested). About 52 GB if you tick all four.
 - **Ideas, from anywhere.** Jot an idea into your ideas repo, even from your phone's browser. The next
   session files it under the right game, and that game's next session lists it for you to pick from.
 
@@ -366,8 +359,7 @@ something.
 
 ### Private by default
 
-Nobody's name is written anywhere: you are "User", or the name you choose, and your PCs are PC1, PC2 and
-so on. Every new GitHub repo a session makes is private, and you are asked before any is made public. A
+Nobody's name is written anywhere: you are "User", or the name you choose. Every new GitHub repo a session makes is private, and you are asked before any is made public. A
 privacy scan runs before every Lanes release.
 
 ## Make it yours
@@ -389,7 +381,6 @@ can simply ask Claude Code in your own words. Some examples:
   `shortcut = off`. `/lanes:theme restore` puts your old look back.
 - **Change the board's tags.** If you are not making VR mods, the five tags can stand for whatever your
   project needs: `[FLAT]` as "the app running", `[VR USER]` as "someone using the special hardware".
-- **Name your PCs.** `machine_name = Desk` and `machine_name = Laptop` instead of PC1 and PC2.
 - **Make new repos public by default** with `new_repos = public`, if you prefer to share as you go.
 
 ## Get started
@@ -439,7 +430,7 @@ paste into your own Claude Code, which then reviews every file before you instal
 ## Still growing
 
 The way of working behind it has been in development since July 2026. It became this
-plugin on 2026-09-09 and has been in daily use on two PCs since then, with a new version most days
+plugin on 2026-09-09 and has been in daily use since then, with a new version most days
 (the newest are the robot VR player and jitter reports cut frame by frame). It was built for turning
 flat games into VR, so many examples and optional tools lean that way. The lanes themselves work for
 any project. Expect changes: `/lanes:update` tells you what is new and never installs without asking. The full manual is in
@@ -447,7 +438,7 @@ any project. Expect changes: `/lanes:update` tells you what is new and never ins
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.136.1`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.136.2`, public, in daily use |
 
 ## Modding games?
 

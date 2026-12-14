@@ -64,7 +64,7 @@ TOOLS = {
                   HF + "visualbruno/TRELLIS.2-4B-FP8", GH + SM120_RELEASE,
                   HF + "visualbruno/dinov3-vitl16-pretrain-lvd1689m"],
         "what": "turns one picture (best: one object on a white background) into a textured 3D model you can open in "
-                "Blender, in about 2 minutes. On the rifle made with it, it beat TRELLIS 1 and Hunyuan3D clearly: "
+                "Blender, in about 2 minutes. On the rifle made with it, it beat TRELLIS 1 clearly: "
                 "crisp edges, colours, small details. MIT licence: what it makes is yours to use, selling included",
         "warning": "TRELLIS.2 is NOT meant to run on a card with less than 24 GB of graphics memory (Microsoft tested "
                    "it on data-centre cards). Lanes makes it run on 16 GB GeForce 50-series cards with three parts rebuilt "
@@ -72,15 +72,6 @@ TOOLS = {
                    "(about 3 GB used at peak). Other cards get the add-on's own parts: untested. It runs on its own, "
                    "without ComfyUI (inside ComfyUI it stalled without a word)",
         "gb": 20, "needs": [], "vram_gb": 12},
-    "hunyuan3d": {
-        "label": "Hunyuan3D 2.1: a picture into a 3D shape (no colours)",
-        "makers": "Tencent (Hunyuan3D 2.1), Comfy Org (the ComfyUI version)",
-        "links": [GH + "Tencent-Hunyuan/Hunyuan3D-2.1", HF + "Comfy-Org/hunyuan3D_2.1_repackaged"],
-        "what": "turns a picture into a grey 3D shape in about 35 seconds, inside ComfyUI. Crisp shapes, but no "
-                "colours: TRELLIS.2 does both and did better on our test. Kept as a second opinion",
-        "warning": "its licence does NOT cover use in the European Union, the United Kingdom or South Korea, and limits "
-                   "selling: read it before using what it makes in anything you publish",
-        "gb": 8, "needs": ["comfyui_flux"], "vram_gb": 8},
     "voices": {
         "label": "Kokoro + Chatterbox: voices from text",
         "makers": "hexgrad (Kokoro), Resemble AI (Chatterbox)",
@@ -102,7 +93,6 @@ TOOLS = {
 
 MODELS = {   # maker -> (url, subfolder of <makers_dir>/models)
     "comfyui_flux": [(HF + "Comfy-Org/flux1-schnell/resolve/main/flux1-schnell-fp8.safetensors", "checkpoints")],
-    "hunyuan3d": [(HF + "Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors", "checkpoints")],
     "stable_audio": [(HF + "Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors",
                       "checkpoints"),
                      (HF + "Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors",
@@ -418,7 +408,6 @@ def get_trellis2(log):
 
 
 GETTERS = {"comfyui_flux": get_comfyui_flux, "trellis2": get_trellis2, "voices": get_voices,
-           "hunyuan3d": lambda log: get_models_only("hunyuan3d", log),
            "stable_audio": lambda log: get_models_only("stable_audio", log)}
 
 

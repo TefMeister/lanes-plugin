@@ -44,7 +44,7 @@ for name, t in makers.TOOLS.items():
 check("24 GB" in makers.TOOLS["trellis2"]["warning"], "TRELLIS.2's warning does not say 24 GB")
 check("MakitaToki" in makers.TOOLS["trellis2"]["makers"], "TRELLIS.2 does not credit MakitaToki")
 check(any("trellis2-blackwell-wheels" in l for l in makers.TOOLS["trellis2"]["links"]), "no link to the rebuilt parts")
-check("South Korea" in makers.TOOLS["hunyuan3d"]["warning"], "Hunyuan3D's licence warning is missing")
+check("hunyuan3d" not in makers.TOOLS, "Hunyuan3D is offered again: it was taken out for its licence (2026-12-14)")
 
 # 2. each is an extra, with its warning in what setup shows
 import features  # noqa: E402

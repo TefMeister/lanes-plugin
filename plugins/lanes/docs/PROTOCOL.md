@@ -2134,11 +2134,10 @@ run on the PC's own NVIDIA card with no sign-in, no credits and no filter.
   description, warning, size and what it needs first. `check` names the card, its memory and the free space against
   each; `list` shows them; `get <name>` installs one, safe to re-run. **Each one is an extra** (set "Free local AI
   makers", `makers_<name>`), off until the PC says yes: setup §0.13.7 and update step 18 ask once, with tick boxes.
-- **The five:** **ComfyUI + FLUX.1 schnell** (pictures in about 5 s; Apache-2.0, the pictures are yours for anything),
-  **TRELLIS.2** (a picture into a textured 3D model in about 2 minutes; MIT), **Hunyuan3D 2.1** (a grey 3D shape in
-  about 35 s inside ComfyUI; its licence does not cover the EU, the UK or South Korea), **Kokoro + Chatterbox** (voices
-  from text; Chatterbox copies a voice from a short sample) and **Stable Audio 3** (sound effects from text; Stability
-  AI's community licence).
+- **The four:** **ComfyUI + FLUX.1 schnell** (pictures in about 5 s; Apache-2.0, the pictures are yours for anything),
+  **TRELLIS.2** (a picture into a textured 3D model in about 2 minutes; MIT), **Kokoro + Chatterbox** (voices from text; Chatterbox copies a voice from a short sample) and **Stable Audio 3** (sound effects from text; Stability
+  AI's community licence). Hunyuan3D 2.1 was offered in 0.136.0 and taken out in 0.136.2: its licence does not
+  cover the EU, the UK or South Korea, so Lanes does not offer it.
 - **⚠️ TRELLIS.2 is not meant for cards under 24 GB.** Microsoft tested it on data-centre cards. Lanes makes it run on
   16 GB GeForce 50-series cards with the FP8 model by visualbruno and three parts rebuilt for those cards by MakitaToki
   (github.com/MakitaToki/trellis2-blackwell-wheels; checked before use: the compiled parts load only the graphics
@@ -2148,15 +2147,15 @@ run on the PC's own NVIDIA card with no sign-in, no credits and no filter.
   4c117c3), runs on its own without ComfyUI (inside ComfyUI its worker stopped without a word while loading), with
   the tiled decoder off (the rebuilt part lacks it) and the add-on's import of it made optional (`.orig` kept).
 - **Where:** `makers_dir =` in lanes.conf, else ~/Lanes AI makers: `models/` (joined into ComfyUI's model folders as
-  `LanesMakers`), `trellis2/` and `voices/` (their own Python 3.12 environments) and `scripts/`. About 60 GB in all.
+  `LanesMakers`), `trellis2/` and `voices/` (their own Python 3.12 environments) and `scripts/`. About 52 GB in all.
 - **The scripts** (copied to `<makers_dir>/scripts`): `comfy_gen.py "<prompt>"` (a picture), `prep_square.py <in>
   <out>` (white background and a square, before any 3D maker: a wide picture otherwise loses its ends, an off-white
   background becomes a floor plate), `trellis2_make.py <picture> <out.glb>` (run with trellis2's own Python),
-  `comfy_hunyuan3d.py <picture> <name>`, `say.py kokoro|chatterbox "<text>" <out.wav>` (with voices' own Python),
+  `say.py kokoro|chatterbox "<text>" <out.wav>` (with voices' own Python),
   `comfy_sfx.py "<sound>" <name> [seconds]`, `preview_glb.py` (Blender, headless: four views of a model). ComfyUI
   must be open for the comfy_ ones.
 - **What a person does:** open ComfyUI once and click through its first window (pick NVIDIA). Nothing else: no
   sign-in is needed anywhere (TRELLIS.2's image reader comes from visualbruno's free copy of Meta's DINOv3).
-- **Credits:** Comfy Org, Black Forest Labs, Microsoft, visualbruno, MakitaToki, Tencent, hexgrad, Resemble AI,
+- **Credits:** Comfy Org, Black Forest Labs, Microsoft, visualbruno, MakitaToki, hexgrad, Resemble AI,
   Stability AI; each link is in makers.py and on the extras page. A new maker is one entry in `TOOLS` there.
 

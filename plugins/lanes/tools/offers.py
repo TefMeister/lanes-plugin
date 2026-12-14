@@ -38,7 +38,7 @@ KNOWN = {
     "outside-tools": ("0.92.0", "other people's tools for flat-to-VR work, each from its maker's GitHub: a headset-view "
                       "recorder, an in-headset frame-rate graph, frame-inspection connectors and more (tools/outside.py)"),
     "ai-makers": ("0.136.0", "free local AI makers on your own graphics card: pictures from text (ComfyUI + FLUX), a "
-                  "picture into a 3D model (TRELLIS.2, Hunyuan3D), voices (Kokoro, Chatterbox) and sound effects "
+                  "picture into a 3D model (TRELLIS.2), voices (Kokoro, Chatterbox) and sound effects "
                   "(Stable Audio 3); no sign-in, no credits, nothing refused (tools/makers.py)"),
     "our-tools": ("0.93.0", "our own apps and libraries from TefMeister's GitHub: Window View, Hand Poser, CubeKit, the "
                   "RE toolkit, the game control profiles, the cross-engine library and more (tools/ours.py)"),
