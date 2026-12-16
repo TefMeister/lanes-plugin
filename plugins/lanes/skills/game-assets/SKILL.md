@@ -79,6 +79,11 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   ends; one process kept for many models built up and was stopped for low memory after 6 models, twice. On a 32 GB PC:
   a fresh process per model, nothing else heavy beside it (the picture maker closed: it holds 17 GB).
 
+- **A paid maker (Meshy), measured on 3 items:** its value is the SHAPE all round (a TV's hidden back came out a
+  clean slotted back where the free route gave mush), not the paint: retexturing a free-route model kept its faults.
+  So the free route for most things, the paid maker's full image-to-3D for boxy things with a hidden back and hero
+  assets; ask it for standard resolution (its Ultra default gave 94-110 MB files). It refuses gun parts.
+
 ## The two checks (in the makers' scripts, PROTOCOL section 56)
 
 Run both with the trellis2 Python (`<makers_dir>/trellis2/venv/Scripts/python.exe`):
