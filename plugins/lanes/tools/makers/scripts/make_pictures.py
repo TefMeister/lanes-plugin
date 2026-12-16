@@ -28,16 +28,38 @@ CAMERA = {
     "prop": ("video game prop, one single object standing on its own, seen from the front and slightly above, the whole "
              "object in frame with space around it, plain white background, soft even lighting, no shadow on the floor",
              1024, 1024),
+    # 2026-12-16 learning run: more shapes than guns, props and people
+    "side": ("video game prop, seen exactly from the side, flat profile view, orthographic, the camera level with the "
+             "object, the whole object visible with space around it, plain white background, soft even lighting, no "
+             "shadow on the floor", 1344, 768),
+    "upright": ("video game prop, one single object standing upright on its own, seen from the front and slightly above, "
+                "the whole object in frame with space around it, plain white background, soft even lighting, no shadow "
+                "on the floor", 1024, 1024),
+    "tall": ("video game prop, one single tall object standing upright, seen from the front, the whole object in frame "
+             "from top to bottom with space around it, plain white background, soft even lighting, no shadow on the "
+             "floor", 768, 1344),
+    "round": ("video game prop, one single round object seen from the front at a slight angle so its face and its side "
+              "both show, the whole object in frame with space around it, plain white background, soft even lighting, "
+              "no shadow on the floor", 1024, 1024),
 }
+# --light studio: the lighting words swapped for product-photo lighting, to compare how shine comes out (2026-12-16)
+STUDIO = "studio product photo with softbox lighting and clear soft reflections that show each material"
 
 args = [a for a in sys.argv[1:]]
 opt = {}
-for k in ("--count", "--seed"):
+for k in ("--count", "--seed", "--light", "--bg"):
     if k in args:
-        i = args.index(k); opt[k] = int(args[i + 1]); del args[i:i + 2]
+        i = args.index(k); opt[k] = args[i + 1]; del args[i:i + 2]
 folder, name, kind, what, parts, looks = args[:6]
-count, seed0 = opt.get("--count", 10), opt.get("--seed", 1)
+count, seed0 = int(opt.get("--count", 10)), int(opt.get("--seed", 1))
 cam, W, H = CAMERA[kind]
+if opt.get("--light") == "studio":
+    for soft in ("soft even lighting", "even studio lighting"):
+        cam = cam.replace(soft, STUDIO)
+if opt.get("--bg") == "grey":       # white, silver and clear things: a plain grey backdrop gives them an edge to cut
+    cam = cam.replace("plain white background", "on a plain flat medium grey background, high key product photo")
+if opt.get("--bg") == "isolated":    # 2026-12-16: "plain white background" came out light grey, and a white mug or a
+    cam = cam.replace("plain white background", "high key product photo on a seamless pure white background")  # silver can lost its outline on it
 prompt = f"{what}, one solid connected object, every part firmly attached to the body, {parts}, {looks}, {cam}"   # "connected": Tefa 2026-12-16, a stray dot by a grip
 out = os.path.join(folder, name)
 os.makedirs(out, exist_ok=True)
@@ -72,11 +94,14 @@ for i in range(count):
     made.append(dst)
     print(f"{i + 1}/{count}", flush=True)
 
-try:     # free the picture maker's memory: the 3D step after this needs it (a 32 GB PC runs out otherwise)
-    urllib.request.urlopen(urllib.request.Request(_where.comfy_url() + "/free", headers={"Content-Type": "application/json"},
-                                                  data=b'{"unload_models":true,"free_memory":true}'), timeout=10)
-except (Exception, SystemExit):   # ComfyUI already closed: nothing to free
-    pass
+# free the picture maker's memory only when asked (--free, the last item of a batch): freeing after every item made
+# ComfyUI load its 17 GB model again for the next one, a memory spike and a minute lost each time (2026-12-16)
+if "--free" in sys.argv:
+    try:
+        urllib.request.urlopen(urllib.request.Request(_where.comfy_url() + "/free", headers={"Content-Type": "application/json"},
+                                                      data=b'{"unload_models":true,"free_memory":true}'), timeout=10)
+    except (Exception, SystemExit):   # ComfyUI already closed: nothing to free
+        pass
 
 r = subprocess.run([CHECK_PY, os.path.join(HERE, "pic_check.py"), kind] + made, capture_output=True, text=True)
 checks = r.stdout.strip().splitlines()
