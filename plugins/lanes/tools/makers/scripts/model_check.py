@@ -52,9 +52,41 @@ def pieces(points, step):
     return sorted(groups, reverse=True)
 
 
+def open_edges(m):
+    """The length of the surface's open edges (edges with a face on one side only, corners at the same place counting
+    as one), as a share of the model's size: 0 for a closed surface, more where there are holes or gaps (2026-12-16).
+    Corners are matched by position, not by the file's vertex sharing, which is cut at every colour-map seam."""
+    keys = np.round(m.vertices, 5)
+    _, ids = np.unique(keys, axis=0, return_inverse=True)
+    f = ids.reshape(-1)[m.faces] if ids.ndim > 1 else ids[m.faces]
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+    e = e[e[:, 0] != e[:, 1]]
+    uniq, counts = np.unique(e, axis=0, return_counts=True)
+    lone = uniq[counts == 1]
+    pos = np.zeros((ids.max() + 1, 3))
+    pos[ids.reshape(-1)] = m.vertices
+    length = np.linalg.norm(pos[lone[:, 0]] - pos[lone[:, 1]], axis=1).sum()
+    # tunnels (genus): TRELLIS.2 closes every surface, so a gap shows as a hole THROUGH the model, not an open edge.
+    # Euler: V - E + F = 2 (pieces - tunnels) for closed surfaces. A mug's handle is 1, a bucket's handle 1, a bottle 0.
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    nv = ids.max() + 1
+    used = np.unique(f)
+    pieces_n, _ = connected_components(coo_matrix((np.ones(len(uniq)), (uniq[:, 0], uniq[:, 1])), shape=(nv, nv)),
+                                       directed=False)
+    pieces_n -= nv - len(used)                      # vertices no face uses are not pieces
+    chi = len(used) - len(uniq) + len(f)
+    tunnels = pieces_n - chi / 2
+    return float(length / max(m.extents.max(), 1e-9)), int(round(tunnels)), int(pieces_n)
+
+
 def check(kind, path):
     m = load(path)
     pts, _ = trimesh.sample.sample_surface(m, SAMPLES, seed=1)
+    try:
+        holes, tunnels, shells = open_edges(m)
+    except MemoryError:
+        holes, tunnels, shells = -1, -1, -1
     del m
     _, ext = trimesh.bounds.oriented_bounds(pts)
     ext = np.sort(ext)[::-1]
@@ -67,6 +99,9 @@ def check(kind, path):
     nums["pieces"] = sum(1 for g in groups if g >= PIECE)
     if nums["pieces"] > 1:
         why.append("bits")
+    nums["open"] = round(holes, 2)       # printed only for now: what counts as "holes" is learned on the 2026-12-16 run
+    nums["tunnels"] = tunnels            # holes through the model; compare with what the thing should have
+    nums["shells"] = shells              # every separate surface, specks included (pieces counts only sizeable ones)
     return not why, why, nums
 
 

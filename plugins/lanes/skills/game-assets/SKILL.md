@@ -42,6 +42,28 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   `flat_start.py` makes a clean start picture, `comfy_img2img.py` redraws it at about 0.85 strength. Lower strengths
   only recolour the blurred start; it keeps the layout loosely, so it is a second route, not a replacement.
 
+## What a 30-item learning run taught (2026-12-16)
+
+- **The background:** "plain white background, soft even lighting" gives a light grey backdrop that changes per
+  picture; "high key product photo on a seamless pure white background" or "isolated on white" gives white every time.
+- **White, silver, chrome, white labels:** no edge on white (a white mug came out of the 3D maker in shreds; a bucket,
+  a paint can, a wrench washed out and holed). Give them a clearly dark backdrop; "medium grey" came out light grey.
+- **Clear glass:** ask for frosted or coloured glass; the 3D maker makes glass solid anyway.
+- **Cords, drips, puddles** become loose bits: say where they end ("its cable coiled on the base", "drips ending on
+  the can").
+- **A small part by name draws the whole thing** ("revolver hammer" gave whole revolvers, 12 of 12); describe the
+  shape only ("a small flat machined steel lever, a mechanical spare part": 12 of 12 lone parts).
+- **Parts that touch, hang or nest** (a key on a rope, shells in a box, a gun's moving parts): picture them apart, side
+  by side with gaps, in ONE picture so the sizes match; split the model per part; fit them together in Blender. Split
+  what moves, what is a different material and what nests or hangs; keep small fixed things on; 5-8 parts a picture.
+  Add one picture of the whole thing assembled as the fit reference.
+- **Comes out well:** dark, colourful or matte things. **Comes out badly:** pale things on white (above), the hidden
+  back of box-shaped things seen from the front (picture them 3/4 from above), round parts seen at an angle.
+- **Lighting words** ("studio", "softbox") made no visible difference in the models.
+- **Memory (TRELLIS.2):** one model in a FRESH process uses about 13 GB of RAM and gives it back when the process
+  ends; one process kept for many models built up and was stopped for low memory after 6 models, twice. On a 32 GB PC:
+  a fresh process per model, nothing else heavy beside it (the picture maker closed: it holds 17 GB).
+
 ## The two checks (in the makers' scripts, PROTOCOL section 56)
 
 Run both with the trellis2 Python (`<makers_dir>/trellis2/venv/Scripts/python.exe`):
