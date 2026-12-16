@@ -84,6 +84,11 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   So the free route for most things, the paid maker's full image-to-3D for boxy things with a hidden back and hero
   assets; ask it for standard resolution (its Ultra default gave 94-110 MB files). It refuses gun parts.
 
+- **Repainting without losing the shape:** Meshy's repaint (retexture) rescales and recentres the model (a chopper
+  came back 5 % bigger, 26 triangles fewer) but, with "keep original UV", its paint pictures still fit the original's
+  wrapping layout: `swap_paint.py` puts them onto the untouched original mesh (Blender, headless), so the shape stays
+  exactly the same. Check the result by eye; if the paint lands wrong, bake instead.
+
 ## The two checks (in the makers' scripts, PROTOCOL section 56)
 
 Run both with the trellis2 Python (`<makers_dir>/trellis2/venv/Scripts/python.exe`):
