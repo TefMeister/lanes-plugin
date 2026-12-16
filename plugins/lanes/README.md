@@ -179,6 +179,7 @@ configured the hook stays completely silent — it never makes a session start w
 | `template-ideas/` | copy this into a new **private** repo to keep ideas in (`ideas = ...` in `lanes.conf`) |
 | `tools/ideas.py` | the ideas inbox: `check`, `waiting`, `clear`, `sync`, `list`, `pick`, `done` |
 | `skills/lanes/` | the short form, loaded on demand when a session needs the rules |
+| `skills/game-assets/` | the side-view rule: pictures that become good 3D models, with any maker, and the two checks |
 | `tools/root-sync.sh` | keeps every lane's clone root holding every repo (`--check` lists gaps, `--fix` fills them) |
 | `tools/owed.sh` | work only one named machine can do, queued for that machine (`add` / `list` / `show` / `done`) |
 | `tools/tests/` | `smoke-test.sh` and `hooks-test.sh` — run both after touching anything |

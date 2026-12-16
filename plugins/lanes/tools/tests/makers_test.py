@@ -85,6 +85,35 @@ for f in os.listdir(sdir):
         for bad in ("D:\\", "D:/", "C:\\Users", "/c/Users", "D-drive"):
             check(bad not in body, f"scripts/{f} has a fixed path ({bad})")
 
+# 6. the side-view rule (0.137.0): its skill, its four scripts, and pic_check judging three made-up pictures
+for f in ("pic_check.py", "model_check.py", "flat_start.py", "comfy_img2img.py"):
+    check(os.path.exists(os.path.join(sdir, f)), f"scripts/{f} missing (the side-view rule)")
+skill = os.path.join(os.path.dirname(TOOLS), "skills", "game-assets", "SKILL.md")
+check(os.path.exists(skill) and "side view" in open(skill, encoding="utf-8").read(), "skills/game-assets missing")
+try:
+    import numpy as np
+    import cv2  # noqa: F401  (pic_check needs OpenCV; the trellis2 Python has it, a bare Python may not)
+    from PIL import Image, ImageFilter
+    rng = np.random.default_rng(1)
+
+    def picture(w, h, blur=0):
+        a = np.full((768, 1344, 3), 255, np.uint8)
+        y, x = (768 - h) // 2, (1344 - w) // 2
+        a[y:y + h, x:x + w] = rng.integers(20, 120, (h, w, 3), dtype=np.uint8)   # a detailed dark object
+        im = Image.fromarray(a)
+        p = os.path.join(tmp, f"pic_{w}_{h}_{blur}.png")
+        (im.filter(ImageFilter.GaussianBlur(blur)) if blur else im).save(p)
+        return p
+    flat, fat, soft = picture(1100, 300), picture(700, 400), picture(1100, 300, blur=12)
+    r = hidden.run([sys.executable, os.path.join(sdir, "pic_check.py"), "longgun", flat, fat, soft],
+                   capture_output=True, text=True, env=env)
+    lines = r.stdout.splitlines()
+    check(len(lines) == 3 and lines[0].startswith("PASS"), "pic_check fails a flat, sharp, long gun: " + r.stdout[-300:])
+    check(len(lines) == 3 and lines[1].startswith("FAIL") and "thick" in lines[1], "pic_check passes a fat gun")
+    check(len(lines) == 3 and lines[2].startswith("FAIL") and "soft" in lines[2], "pic_check passes a blurred one")
+except ImportError:
+    print("makers_test: OpenCV not in this Python, pic_check's run skipped")
+
 if fails:
     print("makers_test: FAILED\n  " + "\n  ".join(fails))
     sys.exit(1)

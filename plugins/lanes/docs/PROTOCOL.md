@@ -2154,6 +2154,18 @@ run on the PC's own NVIDIA card with no sign-in, no credits and no filter.
   `say.py kokoro|chatterbox "<text>" <out.wav>` (with voices' own Python),
   `comfy_sfx.py "<sound>" <name> [seconds]`, `preview_glb.py` (Blender, headless: four views of a model). ComfyUI
   must be open for the comfy_ ones.
+- **The side-view rule (0.137.0, 2026-12-16; skill `game-assets`):** Tefa, after a local rifle came out as two
+  rifles side by side while Meshy's from the same picture was one: *"is there a way to refine this whole image and
+  model creation on our end ... we can keep the meshy cost down if we can do the lion's share on this pc"*, then
+  *"bake all that 'use side view' way of generating images and ultimately 3d game assets into Lanes as well ...
+  whatever image generator is used"*. The cause: a 3/4 view with perspective, read by the 3D maker as depth, and
+  parts the picture maker invented. The skill says how to ask for a flat side view with any maker; four scripts
+  carry it out: `pic_check.py` (a picture before any 3D maker: cut, bits, soft, thick), `model_check.py` (any .glb
+  after: a gun over 20 % as thick as it is long, separate pieces; measured on sampled points, never the whole mesh,
+  which ran a 32 GB PC out of memory), `flat_start.py` + `comfy_img2img.py` (start from a flat picture already in
+  hand, such as a game's pickup sprite, redrawn at about 0.85). Both checks run with the trellis2 Python. Tested on
+  the rifle's 14 pictures (every one judged as a person would) and the 48 rigid models of one night's run (only the
+  doubled rifle failed).
 - **What a person does:** open ComfyUI once and click through its first window (pick NVIDIA). Nothing else: no
   sign-in is needed anywhere (TRELLIS.2's image reader comes from visualbruno's free copy of Meta's DINOv3).
 - **Credits:** Comfy Org, Black Forest Labs, Microsoft, visualbruno, MakitaToki, hexgrad, Resemble AI,
