@@ -59,7 +59,17 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   Add one picture of the whole thing assembled as the fit reference.
 - **Comes out well:** dark, colourful or matte things. **Comes out badly:** pale things on white (above), the hidden
   back of box-shaped things seen from the front (picture them 3/4 from above), round parts seen at an angle.
-- **Lighting words** ("studio", "softbox") made no visible difference in the models.
+- **Lighting words** ("studio", "softbox") made no visible difference in the models. Ask for pure pictures: "flat
+  even lighting, no shadows, no reflections, matte": glare bakes into the colours, shadows become floor slabs.
+- **Pale things on a dark backdrop, then a see-through cut-out** (`prep_alpha.py`: clears backdrop trapped in handles,
+  drops the floor shadow, keeps the big pieces; the 3D maker uses a see-through picture as it is): a white mug went
+  from shreds to a clean mug. Chrome and silver mirror any backdrop: a colour cut-out cannot tell their reflections
+  from background (use `--no-enclosed`, or a real cut-out model).
+- **Parts apart, proven:** a key and rope, a shell box and shells, a car wheel (tyre, rim, hub cap: exactly 3 parts)
+  come out apart and to scale; `split_glb.py` writes one file per part. Exploded GUNS fail in the picture (the fast
+  picture maker adds whole guns among the parts every time): gun parts one shape-described part per picture.
+- **TRELLIS.2 settings:** keep 1024_cascade (512 and 1024 are a third faster but lose colour and grow films across
+  openings); 100,000 faces looks the same as 200,000; memory is the same in every setting.
 - **Memory (TRELLIS.2):** one model in a FRESH process uses about 13 GB of RAM and gives it back when the process
   ends; one process kept for many models built up and was stopped for low memory after 6 models, twice. On a 32 GB PC:
   a fresh process per model, nothing else heavy beside it (the picture maker closed: it holds 17 GB).

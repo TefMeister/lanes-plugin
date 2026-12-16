@@ -86,7 +86,7 @@ for f in os.listdir(sdir):
             check(bad not in body, f"scripts/{f} has a fixed path ({bad})")
 
 # 6. the side-view rule (0.137.0): its skill, its four scripts, and pic_check judging three made-up pictures
-for f in ("pic_check.py", "model_check.py", "flat_start.py", "comfy_img2img.py", "make_pictures.py", "erase_parts.py", "clean_glb.py"):
+for f in ("pic_check.py", "model_check.py", "flat_start.py", "comfy_img2img.py", "make_pictures.py", "erase_parts.py", "clean_glb.py", "prep_alpha.py", "split_glb.py"):
     check(os.path.exists(os.path.join(sdir, f)), f"scripts/{f} missing (the side-view rule)")
 skill = os.path.join(os.path.dirname(TOOLS), "skills", "game-assets", "SKILL.md")
 check(os.path.exists(skill) and "side view" in open(skill, encoding="utf-8").read(), "skills/game-assets missing")
