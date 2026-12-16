@@ -89,6 +89,13 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   wrapping layout: `swap_paint.py` puts them onto the untouched original mesh (Blender, headless), so the shape stays
   exactly the same. Check the result by eye; if the paint lands wrong, bake instead.
 
+- **Make the master at the highest useful detail, slim a game copy after.** TRELLIS.2 has 1536, 2048 and 4096
+  cascade modes beside 1024: on a revolver frame (one test) 1536_cascade with 1,000,000 faces and 4096 paint was
+  clearly sharper than 1024 (pins, wood, lettering) at the same ~13 GB of memory (6.6 GB graphics, 130 s); 2048 was
+  sharper still but filled an empty opening with a white film. Keep the master untouched; `slim_game.py` makes the
+  game copy (Decimate to --faces, the fine bumps baked into a new normal map on the graphics card): a 2.7-million
+  -triangle chopper at 100,000 looked almost the same.
+
 ## The two checks (in the makers' scripts, PROTOCOL section 56)
 
 Run both with the trellis2 Python (`<makers_dir>/trellis2/venv/Scripts/python.exe`):
