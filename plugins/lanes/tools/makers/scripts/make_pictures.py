@@ -38,7 +38,7 @@ for k in ("--count", "--seed"):
 folder, name, kind, what, parts, looks = args[:6]
 count, seed0 = opt.get("--count", 10), opt.get("--seed", 1)
 cam, W, H = CAMERA[kind]
-prompt = f"{what}, {parts}, {looks}, {cam}"
+prompt = f"{what}, one solid connected object, every part firmly attached to the body, {parts}, {looks}, {cam}"   # "connected": Tefa 2026-12-16, a stray dot by a grip
 out = os.path.join(folder, name)
 os.makedirs(out, exist_ok=True)
 

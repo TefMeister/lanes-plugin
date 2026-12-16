@@ -24,6 +24,9 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   trigger guard, a wooden handguard, the long barrel, one front sight, a flash hider at the end"*. Picture makers
   follow a layout they are given far better than a list of things to leave out: with the parts named, 10 rifle
   pictures out of 10 came out as clean side views with almost no invented parts.
+- **Ask for one connected thing:** "one single ..., one solid connected object, every part firmly attached to the
+  body" (make_pictures.py adds it). Say where a part SITS when it matters: "directly in front of the trigger guard,
+  touching it".
 - **Ask for one thing:** "one single ...". Picture makers that ignore "no ..." (FLUX schnell does) need it said as
   what IS there, not what is not.
 - **Wide pictures for long things** (1344x768): a square one makes the maker crop or angle a rifle.
@@ -51,6 +54,11 @@ Run both with the trellis2 Python (`<makers_dir>/trellis2/venv/Scripts/python.ex
 - **Two or three 3D tries per picture:** a 3D maker gives a slightly different model for each seed
   (`trellis2_make.py <picture> <out.glb> <seed>`); make seeds 1 to 3 and keep the one model_check likes best (in one
   piece, then the thinnest for its kind). About 2 minutes a try, no extra memory.
+- **`clean_glb.py`** (Blender, headless) takes small loose bits off a model before it is shared, uploaded or built
+  on: a stray dot by a rifle's grip came from the 3D maker, not the picture. It finds pieces by corners at the same
+  place; Blender's own "separate by loose parts" sees a .glb's colour-map seams as cuts and would take 95 % away.
+- **What no prompt fixes:** the hidden side. A one-picture 3D maker mirrors the side it sees (an ejection port on both
+  sides); fix it by hand in Blender, or use a maker that guesses better.
 
 ## Keep the work light (a 32 GB PC runs out)
 
