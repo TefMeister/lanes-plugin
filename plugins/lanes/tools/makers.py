@@ -360,6 +360,8 @@ def get_trellis2(log):
              "plyfile", "zstandard", "triton-windows<3.4",
              "transformers==4.57.1"], log)   # 5.x renamed what TRELLIS.2 reads from DINOv3 (rope_embeddings)
     pip(py, ["--no-deps", "git+https://github.com/EasternJournalist/utils3d.git"], log)
+    # BiRefNet, the cut-out model (scripts/cutout_birefnet.py, 0.137.0) needs timm; --no-deps keeps the pinned torch
+    pip(py, ["--no-deps", "timm==1.0.15"], log)
     whl = os.path.join(nodes, "wheels", "Windows", "Torch270")
     own = [os.path.join(whl, f) for f in ("nvdiffrast-0.4.0-cp312-cp312-win_amd64.whl",
                                           "nvdiffrec_render-0.0.0-cp312-cp312-win_amd64.whl")]

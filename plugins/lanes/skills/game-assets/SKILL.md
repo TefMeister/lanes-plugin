@@ -61,6 +61,11 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   back of box-shaped things seen from the front (picture them 3/4 from above), round parts seen at an angle.
 - **Lighting words** ("studio", "softbox") made no visible difference in the models. Ask for pure pictures: "flat
   even lighting, no shadows, no reflections, matte": glare bakes into the colours, shadows become floor slabs.
+- **The cut-out decides everything, not the background colour:** `cutout_birefnet.py` (BiRefNet, a real cut-out
+  model, MIT) cut a white mug out of a WHITE background, silver cans with their reflections, a bucket with its thin
+  wire handle; the same pictures that came out of the 3D maker shredded and holed with a colour cut came out whole.
+  Use it before every 3D step (TRELLIS.2's own hook for it is off in this build; a see-through picture is used as it
+  is). The colour cuts below are the fallback.
 - **Pale things on a dark backdrop, then a see-through cut-out** (`prep_alpha.py`: clears backdrop trapped in handles,
   drops the floor shadow, keeps the big pieces; the 3D maker uses a see-through picture as it is): a white mug went
   from shreds to a clean mug. Chrome and silver mirror any backdrop: a colour cut-out cannot tell their reflections
