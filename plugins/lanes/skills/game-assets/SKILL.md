@@ -19,10 +19,20 @@ A 3D maker builds whatever the picture shows, faithfully, including its mistakes
   the camera level with the weapon, the muzzle pointing right, the whole weapon visible with space around it, plain
   white background, even studio lighting"*. Describe the object first, then that line. With FLUX schnell this alone
   turned four angled pictures out of four into four side views.
+- **Name the parts in order, with counts** (left to right for guns, top to bottom for people): *"a wooden stock,
+  then the receiver with one pistol grip and one trigger guard below it, one straight magazine in front of the
+  trigger guard, a wooden handguard, the long barrel, one front sight, a flash hider at the end"*. Picture makers
+  follow a layout they are given far better than a list of things to leave out: with the parts named, 10 rifle
+  pictures out of 10 came out as clean side views with almost no invented parts.
 - **Ask for one thing:** "one single ...". Picture makers that ignore "no ..." (FLUX schnell does) need it said as
   what IS there, not what is not.
 - **Wide pictures for long things** (1344x768): a square one makes the maker crop or angle a rifle.
 - **People and creatures:** straight from the front, A-pose, whole figure in frame, white background.
+- **Make many, keep few:** pictures take seconds, so make 8 to 12 per item (`make_pictures.py` builds the prompt
+  from what / parts in order / materials, makes them, runs pic_check and shows only what passed).
+- **Paint out a junk part** before the 3D step when the rest of the picture is right: `erase_parts.py` (boxes or
+  polygons in the picture's own background colour, or keep only the biggest piece). Look at the result: a careless
+  box nicks the part next to it.
 - **Pick the plain picture over the pretty one.** A flat, slightly boring side view beats a dramatic angle every time.
   Look at every candidate for parts that make no sense before picking: no check can see those yet.
 - **Start from a flat picture you already have** when there is one (a game's own pickup sprite, a sketch):
@@ -38,6 +48,9 @@ Run both with the trellis2 Python (`<makers_dir>/trellis2/venv/Scripts/python.ex
   long gun seen from an angle). Make more pictures until one passes, then still look at it.
 - **`model_check.py <kind> <model.glb...>`** on every model, from any maker, before cubes, rigging or the game: fails
   a gun thicker than 20 % of its length (a doubled gun) and a model in several sizeable pieces.
+- **Two or three 3D tries per picture:** a 3D maker gives a slightly different model for each seed
+  (`trellis2_make.py <picture> <out.glb> <seed>`); make seeds 1 to 3 and keep the one model_check likes best (in one
+  piece, then the thinnest for its kind). About 2 minutes a try, no extra memory.
 
 ## Keep the work light (a 32 GB PC runs out)
 

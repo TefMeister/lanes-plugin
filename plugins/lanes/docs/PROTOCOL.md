@@ -2163,7 +2163,9 @@ run on the PC's own NVIDIA card with no sign-in, no credits and no filter.
   carry it out: `pic_check.py` (a picture before any 3D maker: cut, bits, soft, thick), `model_check.py` (any .glb
   after: a gun over 20 % as thick as it is long, separate pieces; measured on sampled points, never the whole mesh,
   which ran a 32 GB PC out of memory), `flat_start.py` + `comfy_img2img.py` (start from a flat picture already in
-  hand, such as a game's pickup sprite, redrawn at about 0.85). Both checks run with the trellis2 Python. Tested on
+  hand, such as a game's pickup sprite, redrawn at about 0.85), `make_pictures.py` (Tefa's yes the same day to
+  "describe the parts in order" and "make many, keep few": 10 FAL pictures, 10 clean side views) and
+  `erase_parts.py` (a junk part painted out before 3D). Both checks run with the trellis2 Python. Tested on
   the rifle's 14 pictures (every one judged as a person would) and the 48 rigid models of one night's run (only the
   doubled rifle failed).
 - **What a person does:** open ComfyUI once and click through its first window (pick NVIDIA). Nothing else: no
