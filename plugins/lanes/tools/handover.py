@@ -917,22 +917,35 @@ def inspector_check(cell, pushed):
     """The Inspector sees code written with the edit tools only. When it saw none but this session committed code
     files (written by a shell command or a script, or in a project it does not watch), say so instead of "no code
     was written" (home PC, 2026-11-05: the Silent Hill 2 launcher's C++ was written and built, the box said none)."""
-    if not cell.startswith("on, no code was written"):
+    if not cell.startswith(("on, no code was written", "on, saw no code edits")):
         return cell
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import inspector_checks
-        n = 0
+        import inspector
+        n = unwatched = 0
         for r in pushed:
             for h in r.get("made", []):
                 ok, out = git(["show", "--name-only", "--format=", h], r["repo"])
-                n += sum(1 for f in out.splitlines() if f and inspector_checks.is_source(f)) if ok else 0
+                for f in out.splitlines() if ok else []:
+                    if f and inspector_checks.is_source(f):
+                        n += 1
+                        try:    # F-437 (0.137.1): say WHY they were not looked over
+                            if not inspector.repo_allowed(r["repo"], inspector.project_prefix(r["repo"], f)):
+                                unwatched += 1
+                        except Exception:  # noqa: BLE001
+                            pass
     except Exception:  # noqa: BLE001 - the box must print whatever happens here
         return cell
     if not n:
-        return cell
-    return ("⚠️ saw no code edits, but this session committed %s (written another way, or outside the projects "
-            "it watches): not looked over" % plural(n, "code file", "code files"))
+        return "on, no code was written"
+    if unwatched == n:
+        return ("⚠️ this session committed %s, all in projects the Inspector is not set to watch (`inspector_repos` "
+                "in lanes.conf): not looked over" % plural(n, "code file", "code files"))
+    return ("⚠️ saw no code edits, but this session committed %s (%s): not looked over"
+            % (plural(n, "code file", "code files"),
+               "%d in projects it is not set to watch, the rest written another way" % unwatched if unwatched
+               else "written another way"))
 
 
 CLOSE_SAVED_LINES = []     # set by close_box: the saved report the close-out writes to the board as the END

@@ -124,6 +124,30 @@ def main():
         time.sleep(0.3)
         check(R.take_the_one_rider_lock(other), "once that rider has ended, the lock is free (a killed rider never blocks)")
 
+    # F-400 (0.137.1): another program that needs OBS pauses the automatic recording; the pause runs out by itself
+    import time as _time
+    R.REC_PAUSE = os.path.join(t, "state", "begone-record-off.json")
+    R.record_wanted = lambda: True
+    R.recording_now = lambda: False
+    R.exe_of = lambda pid: "game.exe"
+    started = []
+    R.rec = lambda *args: started.append(args) or (True, "recording")
+    line = R.record_off(30, "PCVR Performance Optimizer")
+    check("PCVR Performance Optimizer" in line, "F-400: a pause is taken and says who asked: " + line)
+    said.clear()
+    check(not R.start_recording({"pid": "1"}, "pretend-game-vr") and not started,
+          "F-400: while paused, a game start does not open OBS")
+    check(any("paused until" in s and "PCVR Performance Optimizer" in s for s in said), "F-400: ... and the log says why")
+    check(R.record_paused(now=_time.time() + 31 * 60) is None and not os.path.isfile(R.REC_PAUSE),
+          "F-400: a pause nobody ended runs out by itself and its file goes")
+    R.record_off(100000)
+    with open(R.REC_PAUSE, encoding="utf-8") as f:
+        import json as _json
+        left_min = (_json.load(f)["until"] - _time.time()) / 60
+    check(left_min <= R.REC_PAUSE_MAX_MIN + 1, "F-400: a pause is never longer than the limit (%d min)" % left_min)
+    check("back on" in R.record_on() and R.start_recording({"pid": "1"}, "pretend-game-vr") and len(started) == 1,
+          "F-400: record-on ends it and the next game start records again")
+
     print("rider_test: " + ("all passed" if not fails else f"{fails} failed"))
     return 1 if fails else 0
 

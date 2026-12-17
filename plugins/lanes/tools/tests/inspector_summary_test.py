@@ -79,7 +79,17 @@ def main():
     check(re.search(r"\(\d+ file edit\(s\) looked over\)", line) is not None, "the edits looked over are counted")
 
     other = inspector.session_summary("S2")
-    check("no code was written" in other, f"another session sees none of it: {other}")
+    check("saw no code edits or commits" in other, f"another session sees none of it: {other}")
+
+    # F-437 (0.137.1): code written by a script (no edit tool) is looked over when it is committed, and that
+    # counts for the session that commits
+    with open(os.path.join(repo, "src", "scripted.cpp"), "w", newline="\n") as f:
+        f.write("int scripted() { return 1; }\n")
+    subprocess.run(["git", "-C", repo, "add", "src/scripted.cpp"], check=True)
+    inspector.gate(repo, session="S3")
+    line = inspector.session_summary("S3")
+    check("looked over 1 file edit" in line, f"F-437: a commit's script-written code counts for its session: {line}")
+    check(inspector.session_cells("S2") == inspector.NONE_SEEN_CELL, "F-437: a session with no code still says so")
 
     with open(conf, "w") as f:
         f.write("inspector = off\n")

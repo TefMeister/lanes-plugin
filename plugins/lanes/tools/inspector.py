@@ -498,9 +498,11 @@ def hold_message(rec, repo, stop, final=False):
     return "\n".join(lines)
 
 
-def gate(repo, include_unstaged=False, carry=False):
+def gate(repo, include_unstaged=False, carry=False, session=None):
     """(refusal message or None) for a commit. Inspects the staged source files first, so Bash edits
-    are noted too. In `end` mode a commit is never held: the notes are only recorded."""
+    are noted too. In `end` mode a commit is never held: the notes are only recorded.
+    session (0.137.1, F-437): the session that commits, so code written by a script and seen only here is
+    counted as looked over in that session (the end line said "no code was written" after 52 such files)."""
     by_prefix = {}
     for r in staged(repo, include_unstaged):
         if ic.is_source(r):
@@ -509,7 +511,7 @@ def gate(repo, include_unstaged=False, carry=False):
                 by_prefix.setdefault(prefix, []).append(r)
     carried = []
     for prefix, rels in sorted(by_prefix.items()):
-        results = check_files([os.path.join(repo, r) for r in rels])
+        results = check_files([os.path.join(repo, r) for r in rels], session=session)
         if mode() == "end":
             continue
         rec = results[(repo, prefix)][0] if (repo, prefix) in results else Record(repo, prefix)
@@ -731,7 +733,7 @@ def session_summary(session):
     counts, projects, checked = session_counts(session)
     if not counts["found"]:
         if not checked:
-            return "🔍 Inspector: on, no code was written in this session."
+            return "🔍 Inspector: on, saw no code edits or commits this session in the projects it watches."
         return f"🔍 Inspector: looked over {checked} file edit(s) this session and found nothing messy."
     where = f" in {', '.join(sorted(projects))}" if projects else ""
     return (f"🔍 Inspector this session{where}: {counts['found']} found · {counts['fixed']} fixed · "
@@ -767,6 +769,9 @@ def session_counts(session):
     return counts, projects, checked
 
 
+NONE_SEEN_CELL = "on, saw no code edits or commits in the projects it watches"
+
+
 def session_cells(session):
     """The same count as session_summary, short enough for one cell of the close-out box
     (handover.py close, 0.40.0). Never raises: the box must print whatever state the Inspector is in."""
@@ -777,7 +782,7 @@ def session_cells(session):
     counts, projects, checked = session_counts(session)
     if not counts["found"]:
         if not checked:
-            return "on, no code was written"
+            return NONE_SEEN_CELL
         return f"looked over {checked} file edit{'' if checked == 1 else 's'}, nothing messy"
     text = (f"{counts['found']} found · {counts['fixed']} fixed · {counts['keep']} kept · "
             f"{counts['later']} for later · {counts['waiting']} unanswered")

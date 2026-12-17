@@ -1353,6 +1353,10 @@ recording and BeG0nE tools working together ... this is one of these things that
 - **Switched on by `begone_record = yes`** (offered once, §25; an optional extra in `features.py` since 0.90.0, paired with the video clean-up, §38). The rider (begone/rider.py) starts `tools/obs-rec.py`
   on the game's window the moment a jitter log starts growing, unless something is recording already; obs-rec adds
   the OpenXR Simulator's preview by itself. When the log ends the rider stops the recording first, then files.
+- **Another program that needs OBS asks for a pause (0.137.1, F-400):** `rider.py record-off [--minutes N] [--by "<who>"]`
+  keeps the automatic recording off for that long (2 hours unless said, 12 at most), `rider.py record-on` ends it
+  sooner. The pause is one small file with an end time, so one nobody ends runs out by itself; the rider's log says
+  why it did not record.
 - **One clock.** The log's header carries `wall_ms` (jitterlog.h since 0.76.0; an older mod's log uses the moment its
   file was made), and every saved recording has `<file>.json` beside it with `start_ms`, the moment its first frame
   was. Log second t is recording second (wall_ms - start_ms) / 1000 + t.

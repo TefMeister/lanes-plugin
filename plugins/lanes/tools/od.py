@@ -60,14 +60,44 @@ def is_app(clone, head):
     return any(m in files for m in APP_MARKS) or any(f.startswith("dist/") and f.endswith(".zip") for f in files)
 
 
+def zip_members(clone, tag):
+    """the file names inside the download the repo itself keeps for this tag (dist/<name>-<version>.zip), or None when
+    it keeps none. F-447 (0.137.1): a script that is not in the add-on's zip changed, and the download read as behind
+    (CubeKit's Forge scripts, 2026-12-14)."""
+    import io
+    import subprocess
+    import zipfile
+    version = tag.lstrip("vV")
+    _, tracked = git(clone, "ls-tree", "-r", "--name-only", tag, "dist")
+    for path in tracked.splitlines():
+        if path.endswith(".zip") and version and version in os.path.basename(path):
+            try:
+                raw = subprocess.run(["git", "-C", clone, "show", f"{tag}:{path}"], capture_output=True,
+                                     timeout=GIT_TIMEOUT_S, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                with zipfile.ZipFile(io.BytesIO(raw.stdout)) as z:
+                    return {os.path.basename(n) for n in z.namelist() if not n.endswith("/")}
+            except Exception:  # noqa: BLE001  an unreadable zip: count every change, as before
+                return None
+    return None
+
+
 def code_changes_since(clone, tag, head):
     """(count, newest subject) of commits after `tag` that touch what the download is made from; None when the tag is
-    not in the clone"""
+    not in the clone. When the repo keeps the download's own zip (dist/), only files that are in that zip count."""
     if git(clone, "rev-parse", "-q", "--verify", f"refs/tags/{tag}")[0] != 0:
         return None
     spec = ["--", "."] + [f":(exclude){p}" for p in NOT_SHIPPED]
-    _, log = git(clone, "log", "--format=%s", f"{tag}..{head}", *spec)
-    lines = [x for x in log.splitlines() if x.strip()]
+    shipped = zip_members(clone, tag)
+    if shipped is None:
+        _, log = git(clone, "log", "--format=%s", f"{tag}..{head}", *spec)
+        lines = [x for x in log.splitlines() if x.strip()]
+        return len(lines), (lines[0] if lines else "")
+    _, log = git(clone, "log", "--format=%x01%s", "--name-only", f"{tag}..{head}", *spec)
+    lines = []
+    for block in log.split("\x01")[1:]:
+        subject, _, files = block.partition("\n")
+        if any(os.path.basename(f.strip()) in shipped for f in files.splitlines() if f.strip()):
+            lines.append(subject.strip())
     return len(lines), (lines[0] if lines else "")
 
 

@@ -23,6 +23,7 @@ git clone -q "$T/remote.git" "$T/b" 2>/dev/null
 mkdir -p "$T/a/status" "$T/hf"
 printf x > "$T/hf/HandFreeze.exe"; echo v9 > "$T/hf/lanes-release.txt"
 printf 'machine_name = PCA\n' > "$T/a.conf"; printf 'machine_name = PCB\n' > "$T/b.conf"
+export LANES_INSTALLED_NO_SIM=1   # this PC's own simulator copies are not part of the fixture (0.137.1)
 
 out="$(LANES_BOARD="$T/a" LANES_CONFIG="$T/a.conf" LANES_HANDFREEZE_DIR="$T/hf" "$PY" "$TOOL" brief)"
 check "the PC with the app writes its note" '[ -f "$T/a/installed/PCA.json" ] && grep -q v9 "$T/a/installed/PCA.json"'
@@ -40,6 +41,27 @@ LANES_BOARD="$T/a" GATE_ROLE=DEV bash "$OWED" done 2026-10-14-x.md OTHERPC >/dev
 check "another machine's reminder does not clear without the person's words" '[ -f "$T/a/owed/OTHERPC/2026-10-14-x.md" ]'
 LANES_BOARD="$T/a" GATE_ROLE=DEV bash "$OWED" done 2026-10-14-x.md OTHERPC "tested it there" >/dev/null 2>&1
 check "and clears with them" '[ ! -f "$T/a/owed/OTHERPC/2026-10-14-x.md" ]'
+
+# 0.137.1 (F-419): every simulator copy is named, with the one games are pointed at; a stray copy on another drive
+# is found; install's own kept copy (".before-") is not a copy; copies of one release are one line, no warning
+unset LANES_INSTALLED_NO_SIM
+S="$T/sim"; mkdir -p "$S/default" "$S/drive/tools/OpenXR-Simulator" "$S/drive/tools/OpenXR-Simulator.before-v1.7.1" "$S/state"
+for d in "$S/default" "$S/drive/tools/OpenXR-Simulator" "$S/drive/tools/OpenXR-Simulator.before-v1.7.1"; do
+  printf x > "$d/openxr_simulator.dll"; printf '{}' > "$d/openxr_simulator.json"; done
+echo "fork v1.5.1" > "$S/default/lanes-release.txt"; echo "original v1.7.1" > "$S/drive/tools/OpenXR-Simulator/lanes-release.txt"
+sim() { LANES_BOARD="$T/a" LANES_CONFIG="$T/a.conf" LANES_HANDFREEZE_DIR="$T/hf" LANES_STATE_DIR="$S/state" \
+        LANES_OPENXRSIM_NOREG=1 LANES_OPENXRSIM_DIR="$S/default" LANES_OPENXRSIM_SEARCH="$S/drive" \
+        LANES_OPENXRSIM_ACTIVE="$S/default/openxr_simulator.json" "$PY" "$TOOL" "$@"; }
+out="$(sim brief)"
+check "two simulator copies of different releases are flagged at the start" 'echo "$out" | grep -q "OPENXR SIMULATOR: this PC has 2 copies"'
+check "... both releases are named" 'echo "$out" | grep -q "fork v1.5.1 + original v1.7.1"'
+check "... and the one games are pointed at" 'echo "$out" | grep -q "games are pointed at fork v1.5.1"'
+check "... install's own kept copy is not counted" '! echo "$out" | grep -q "3 copies"'
+check "... and no folder name goes into the note" '! grep -q "drive\|sim/" "$T/a/installed/PCA.json"'
+echo "original v1.7.1" > "$S/default/lanes-release.txt"
+out="$(sim brief)"
+check "two copies of the same release say nothing" '! echo "$out" | grep -q "OPENXR SIMULATOR"'
+export LANES_INSTALLED_NO_SIM=1
 
 echo "installed-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

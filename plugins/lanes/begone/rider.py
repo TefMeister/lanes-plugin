@@ -6,6 +6,9 @@ look every few seconds and one process look every PROCESS_LOOK_EVERY_S.
     python rider.py run                     the loop itself, in the foreground
     python rider.py install | uninstall     start with Windows for this user (Startup folder; no admin) / undo that
     python rider.py file <log> [--game <project>]    file one recording by hand
+    python rider.py record-off [--minutes N] [--by "<who>"]   no automatic recording for a while (another
+                                            program needs OBS for itself); runs out by itself (default 2 h)
+    python rider.py record-on               automatic recording again, now
 
 Was BeG0nE's camera-jitter/ride-along/ride.py, which knew one tool. This one reads every tool.json beside it, so a
 new tool is filed without touching this file. Where reports go: begone_common.home(); raw recordings are read from
@@ -186,6 +189,50 @@ def record_wanted():
     return bc.read_conf().get("begone_record", "").lower() in ("yes", "on", "true", "1") and os.path.isfile(REC_TOOL)
 
 
+# F-400 (0.137.1): the automatic recording opened OBS at every game start, so another program that records with OBS
+# (PCVR Performance Optimizer's video recorder, 2026-12-12) found OBS taken and the setting had to be switched off
+# by hand for each run. Now that program (or a person) asks for a pause: one small file with an end time, so a
+# pause that nobody ends runs out by itself and the recording never stays off for good.
+REC_PAUSE = os.path.join(os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes"),
+                         "begone-record-off.json")
+REC_PAUSE_DEFAULT_MIN = 120
+REC_PAUSE_MAX_MIN = 720
+
+
+def record_paused(now=None):
+    """(who asked, until when as text) while a pause holds, else None; a pause that has run out is removed"""
+    try:
+        with open(REC_PAUSE, encoding="utf-8") as f:
+            d = json.load(f)
+        until = float(d.get("until", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    if until <= (now if now is not None else time.time()):
+        try:
+            os.remove(REC_PAUSE)
+        except OSError:
+            pass
+        return None
+    return str(d.get("by") or "someone"), time.strftime("%H:%M", time.localtime(until))
+
+
+def record_off(minutes=REC_PAUSE_DEFAULT_MIN, by=""):
+    minutes = max(1, min(int(minutes), REC_PAUSE_MAX_MIN))
+    os.makedirs(os.path.dirname(REC_PAUSE), exist_ok=True)
+    with open(REC_PAUSE, "w", encoding="utf-8") as f:
+        json.dump({"until": time.time() + minutes * 60, "by": by or "a person"}, f)
+    who, until = record_paused()
+    return f"BeG0nE: no automatic recording until {until} (asked by {who}); `rider.py record-on` ends it sooner."
+
+
+def record_on():
+    try:
+        os.remove(REC_PAUSE)
+    except OSError:
+        return "BeG0nE: automatic recording was not paused."
+    return "BeG0nE: automatic recording is back on."
+
+
 def recording_now():
     try:
         with open(REC_STATE, encoding="utf-8") as f:
@@ -214,6 +261,10 @@ def start_recording(head, game, vr_exes=()):
     # every way out says why in ride.log (0.116.x: "the rider's log says why it started or did not start OBS")
     if not record_wanted():
         say("not recording: begone_record is off in lanes.conf (or obs-rec.py is missing)")
+        return False
+    paused = record_paused()
+    if paused:
+        say("not recording: paused until %s (asked by %s), so OBS is left to that program" % (paused[1], paused[0]))
         return False
     if recording_now():
         say("not recording: OBS is already recording (obs-rec-state.json), so OBS is not started again")
@@ -607,6 +658,10 @@ if __name__ == "__main__":
     elif cmd == "status": status()
     elif cmd == "install": install()
     elif cmd == "uninstall": uninstall()
+    elif cmd == "record-off":
+        print(record_off(a[a.index("--minutes") + 1] if "--minutes" in a else REC_PAUSE_DEFAULT_MIN,
+                         a[a.index("--by") + 1] if "--by" in a else ""))
+    elif cmd == "record-on": print(record_on())
     elif cmd == "file" and len(a) >= 2:
         ext = os.path.splitext(a[1])[1]
         t = next((t for t in bc.tools() if t.get("log_ext") == ext), None)

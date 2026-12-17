@@ -105,12 +105,83 @@ def registered_folders():
     return out
 
 
+# F-419 (0.137.1): the Workshop had an old copy where Lanes looks and a newer one on D: that nothing pointed at; games
+# ran the old one and one froze after a frame (2026-12-12). So: which copy every game is pointed at is read from
+# Windows, and a quick look a few folders deep on every drive finds copies nothing points at.
+SEARCH_BUDGET_S = 3.0      # the look for stray copies never takes longer than this
+SEARCH_DEPTH = 3           # ... and never goes deeper than this many folders below a drive
+SEARCH_KEEP_H = 24         # ... and its answer is kept this long
+SEARCH_SKIP = {"windows", "$recycle.bin", "system volume information", "programdata", "node_modules", ".git",
+               "steamapps", "winsxs"}
+
+
+def active_folder():
+    """the folder of the simulator every OpenXR game on this PC is pointed at now (the XR_RUNTIME_JSON setting, else
+    Windows' active runtime), or None when games are pointed at a real headset's runtime"""
+    names = [os.environ.get("LANES_OPENXRSIM_ACTIVE") or os.environ.get("XR_RUNTIME_JSON") or ""]
+    if not os.environ.get("LANES_OPENXRSIM_NOREG") and sys.platform == "win32":
+        import winreg
+        try:
+            k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Khronos\OpenXR\1", 0,
+                               winreg.KEY_READ | winreg.KEY_WOW64_64KEY)
+            names.append(str(winreg.QueryValueEx(k, "ActiveRuntime")[0]))
+        except OSError:
+            pass
+    for name in names:
+        if name and os.path.basename(name).lower().startswith("openxr_simulator") and os.path.isfile(name):
+            return os.path.normpath(os.path.dirname(name))
+    return None
+
+
+def search_roots():
+    named = os.environ.get("LANES_OPENXRSIM_SEARCH")
+    if named is not None:
+        return [r for r in named.split(os.pathsep) if r]
+    if os.environ.get("LANES_OPENXRSIM_NOREG") or sys.platform != "win32":
+        return []
+    return [f"{c}:\\" for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.isdir(f"{c}:\\")]
+
+
+def stray_folders():
+    """folders holding the simulator that nothing names: a quick look a few folders deep, kept for a day"""
+    import time
+    roots = search_roots()
+    st = load_state()
+    kept = st.get("strays") or {}
+    if kept.get("roots") == roots and time.time() - float(kept.get("at", 0)) < SEARCH_KEEP_H * 3600:
+        return [d for d in kept.get("found", []) if os.path.isfile(os.path.join(d, DLL64)) and ".before-" not in d]
+    end, found, level = time.time() + SEARCH_BUDGET_S, [], list(roots)
+    for _depth in range(SEARCH_DEPTH + 1):
+        nxt = []
+        for d in level:
+            if time.time() > end:
+                break
+            try:
+                with os.scandir(d) as it:
+                    for e in it:
+                        if e.name.lower() == DLL64:
+                            found.append(os.path.normpath(d))
+                        elif (e.is_dir(follow_symlinks=False) and e.name.lower() not in SEARCH_SKIP
+                              and ".before-" not in e.name):      # install's own kept copy of the release before
+                            nxt.append(e.path)
+            except OSError:
+                continue
+        level = nxt
+    if roots:
+        try:
+            st["strays"] = {"at": time.time(), "roots": roots, "found": found}
+            save_state(st)
+        except OSError:
+            pass
+    return found
+
+
 def find_copies():
     """every folder holding the simulator on this PC, the lanes.conf one first (0.105.2, 2026-11-06: the home PC had
     two copies, the one its games use and the default one; only the default one was reported and updated, so the copy
-    in use stayed old without a word)"""
+    in use stayed old without a word). 0.137.1: also the copy games are pointed at, and copies nothing points at."""
     out = []
-    for d in [conf_folder(), DEFAULT_DIR] + registered_folders():
+    for d in [conf_folder(), DEFAULT_DIR] + registered_folders() + [active_folder()] + stray_folders():
         if d and os.path.isfile(os.path.join(d, DLL64)):
             d = os.path.normpath(d)
             if os.path.normcase(d) not in [os.path.normcase(x) for x in out]:
@@ -166,8 +237,13 @@ def save_state(st):
         json.dump(st, f)
 
 
+def same_folder(a, b):
+    return bool(a and b) and os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
 def status(as_json):
     copies = find_copies()
+    active = active_folder()
     folder = copies[0] if copies else None
     src, have = marker(folder) if folder else (None, "")
     latest, err, tags = "", None, {}
@@ -182,7 +258,7 @@ def status(as_json):
     for c in copies:
         c_src, c_have = marker(c)
         c_latest = tags.get(source_of(c), "")
-        rows.append({"folder": c, "source": c_src, "release": c_have or None,
+        rows.append({"folder": c, "source": c_src, "release": c_have or None, "in_use": same_folder(c, active),
                      "newer": bool(c_latest) and c_have != c_latest, "latest_release": c_latest or None})
     # A copy put in by hand has no release note, so its age cannot be read. It used to count as up to date, and the dev
     # PC sat on 1.5.x for months while 1.6.0 added the frame checks a real headset makes (2026-11-06: Silent Hill 2's
@@ -192,7 +268,7 @@ def status(as_json):
     newer = any(r["newer"] for r in rows)
     st = load_state()
     info = {"installed": folder is not None, "folder": folder, "source": src, "release": have or None,
-            "release_unknown": unknown, "copies": rows,
+            "release_unknown": unknown, "copies": rows, "active": active,
             "has_32bit": bool(folder) and os.path.isfile(os.path.join(folder, DLL32)),
             "latest_release": latest or None, "newer": newer, "declined": bool(st.get("declined")), "error": err,
             "bench": bench_status() if as_json else None}
@@ -208,8 +284,14 @@ def status(as_json):
         if len(rows) > 1:
             print(f"{len(rows)} copies on this PC; 'openxr-sim.py install' updates every one:")
             for r in rows:
-                print("  %s: %s%s" % (r["folder"], r["release"] or "release unknown",
-                                      ", newer out: %s" % r["latest_release"] if r["newer"] else ""))
+                print("  %s: %s%s%s" % (r["folder"], r["release"] or "release unknown",
+                                        ", newer out: %s" % r["latest_release"] if r["newer"] else "",
+                                        "  <- every game is pointed at this one" if r["in_use"] else ""))
+            used = [r for r in rows if r["in_use"]]
+            if used and (used[0]["newer"] or not used[0]["release"]) and any(
+                    r["release"] and not r["newer"] for r in rows if not r["in_use"]):
+                print("!! Games are pointed at an OLDER copy while a newer one sits unused: "
+                      "'openxr-sim.py install' brings every copy up to date.")
         elif newer and unknown:
             print(f"Its release cannot be read, so it may be old. The newest is {latest}: "
                   "'openxr-sim.py install' puts it in and keeps this copy beside it.")

@@ -195,7 +195,16 @@ def main(argv):
         # holds "bench" while it runs; a start is refused while another program holds it.
         sys.path.insert(0, os.path.dirname(HERE))
         import clash
-        with clash.hold("bench"):
+        game = ""
+        if argv[0] == "start" and len(argv) == 2:
+            # F-462, F-466 (0.137.1): which game it is switched on for, so a /ms or /lm session holding THIS game
+            # lets its own launcher's VR Bench through (Village's test icon was refused, 2026-12-16 and 12-17)
+            try:
+                import vb_layer
+                game = game_projects(vb_layer.resolve_exe(argv[1]))
+            except Exception:  # noqa: BLE001  unknown game: the guard treats it as any game
+                game = ""
+        with clash.hold("bench", game=game):
             return learn(argv[1:]) if argv[0] == "learn" else (start(argv[1]) if len(argv) == 2 else main([]))
     if argv[:1] == ["profile"]:
         return profile()

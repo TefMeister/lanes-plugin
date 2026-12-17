@@ -1261,6 +1261,14 @@ else
 fi
 
 echo
+echo "od.py - the four false alarms of the 2026-12-14 scan stay gone (0.137.1, F-447)"
+if out=$("$PY" "$HERE/od_false_alarms_test.py" 2>&1); then
+  ok "$(printf '%s\n' "$out" | tail -n 1)"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "od_false_alarms_test.py failed"
+fi
+echo
 echo "clash.py - what must not run at the same time is kept apart, on one PC and across both (lanes-next)"
 if out=$("$PY" "$HERE/clash_test.py" 2>&1); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"

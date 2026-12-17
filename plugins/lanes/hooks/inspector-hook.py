@@ -151,7 +151,8 @@ def pre_commit(data):
         repo = inspector.repo_of(d) if os.path.isdir(d) else None
         if not repo:
             continue
-        msg = inspector.gate(repo, include_all, carry=bool(inspector.CARRY_RE.search(command)))
+        msg = inspector.gate(repo, include_all, carry=bool(inspector.CARRY_RE.search(command)),
+                             session=data.get("session_id") or None)
         if msg:
             sys.stderr.write(msg + "\n")
             return 2

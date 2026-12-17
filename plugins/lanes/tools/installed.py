@@ -19,7 +19,7 @@ and on a one-PC setup nothing else did, so every session there ended NOT SAVED f
 
 APPS it can find by itself (scan): Hand Freeze, VR Bench, Window View, Hand Poser, Grip Zones, Holster Zones, Gun
 Poser, Animation & Timing. A new app of ours adds one line to APPS.
-Tests set LANES_BOARD, LANES_CONFIG, LANES_HANDFREEZE_DIR and LANES_VRBENCH_LAYER_DIR.
+Tests set LANES_BOARD, LANES_CONFIG, LANES_HANDFREEZE_DIR, LANES_VRBENCH_LAYER_DIR and LANES_INSTALLED_NO_SIM.
 """
 import datetime
 import json
@@ -72,8 +72,34 @@ def app_found(folder, exe):
     return find
 
 
+def simulator_found():
+    """the OpenXR Simulator: EVERY copy on this PC and which one games are pointed at (0.137.1, F-419: the Workshop's
+    note named one old copy while a newer one sat unused on another drive). No folder names: the note goes to GitHub."""
+    if os.environ.get("LANES_INSTALLED_NO_SIM"):     # tests: this PC's own copies must not turn up in a fixture
+        return None
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("openxr_sim", os.path.join(HERE, "openxr-sim.py"))
+        sim = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sim)
+        copies, active = sim.find_copies(), sim.active_folder()
+    except Exception:  # noqa: BLE001  a start-up check must never fail on this
+        return None
+    if not copies:
+        return None
+
+    def name(c):
+        src, tag = sim.marker(c)
+        return ("%s %s" % (src, tag)).strip() if tag else "release unknown"
+    if len({name(c) for c in copies}) == 1:
+        return name(copies[0])      # one copy, or several of the same release: nothing to tell apart
+    used = [name(c) for c in copies if sim.same_folder(c, active)]
+    return "%d copies: %s; games are pointed at %s" % (
+        len(copies), " + ".join(name(c) for c in copies), used[0] if used else "none of them (a real headset)")
+
+
 # app name -> how to find it on this PC (returns the release, or None when absent)
-APPS = {"Hand Freeze": handfreeze_found, "VR Bench": vrbench_found,
+APPS = {"Hand Freeze": handfreeze_found, "VR Bench": vrbench_found, "OpenXR Simulator": simulator_found,
         "Window View": app_found("WindowView", "WindowView.exe"), "Hand Poser": app_found("HandPoser", "HandPoser.exe"),
         "Grip Zones": app_found("GripZones", "GripZones.exe"),
         "Holster Zones": app_found("HolsterZones", "HolsterZones.exe"),
@@ -210,8 +236,14 @@ def brief(b, me):
             have = mine.get(app, {}).get("release")
             if have is None:
                 lines.append(f"{pc} has {app} ({rel}, since {info.get('since', '?')}); this PC does not.")
+            elif app == "OpenXR Simulator":
+                pass    # each PC keeps its own copies; several copies on one PC are flagged below, not compared
             elif have != rel and "unknown" not in (have + rel):
                 lines.append(f"{app}: {pc} has {rel}, this PC has {have}.")
+    sim = mine.get("OpenXR Simulator", {}).get("release", "")
+    if " copies: " in sim:
+        print("OPENXR SIMULATOR: this PC has %s. One copy is enough: `openxr-sim.py status` names the folders, "
+              "`openxr-sim.py install` brings every copy up to date." % sim)
     if lines:
         print("OUR APPS ON YOUR OTHER PCs (installed.py; their own notes, so trust them over older reminders):")
         for line in lines:

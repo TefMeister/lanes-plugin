@@ -50,6 +50,30 @@ VERSION_RE = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(?![\w])|(?<![\w.])v(\d
 CURRENT_RE = re.compile(r"current|latest|newest|download|get it|released", re.I)
 # A phrase in quotes is a page TALKING ABOUT the check (the plugin README does), not a status claim.
 UNRELEASED_RE = re.compile(r"(?<![\"'“`])(?:nothing here is released|no releases yet|not released yet|nothing released)", re.I)
+# F-447 (0.137.1), four false alarms of the 2026-12-14 scan:
+# a commit that only takes private details out is a clean-up, not the project moving (RE Village scope)
+CLEANUP_SUBJECT_RE = re.compile(r"^\s*privacy\b|whose history was cleaned|history cleaned|home-folder paths? taken out",
+                                re.I)
+# a paused row names the version of SOMEONE ELSE'S mod (Psychonauts: another maker's 0.1.0), never ours
+PAUSED_ROW_RE = re.compile(r"⏸|\bpaused\b", re.I)
+OTHER_REPO_RE = re.compile(r"github\.com/[\w.-]+/([\w.-]+)", re.I)
+
+
+def says_unreleased(text, own=""):
+    """True when a page says of ITSELF that nothing is released. A line that says it about another project (it
+    links to another repo on that line or the one before: "our Silent Hill 2 project; it is not released yet") is
+    not a claim about this one."""
+    lines = text.splitlines()
+    for n, line in enumerate(lines):
+        if not UNRELEASED_RE.search(line):
+            continue
+        near = (lines[n - 1] if n else "") + " " + line
+        others = [m for m in OTHER_REPO_RE.findall(near) if m.lower().rstrip(".") != (own or "").lower()]
+        if not others:
+            return True
+    return False
+
+
 PRIVATE_RE = re.compile(r"private until|\*\*private[,.]", re.I)
 STATUS_RE = re.compile(r"^#+\s*status\b|\bstatus:", re.I | re.M)
 # 0.135.2 (F-103, F-111): a line that tells the history ("Gun Poser came in this download for one day (v1.1, v1.2)")
@@ -191,7 +215,7 @@ def check_repo(repo, clone, now, owner=""):
         ref, text = front_page(clone, page)
         if text is None:
             continue
-        if rel and UNRELEASED_RE.search(text):
+        if rel and says_unreleased(text, repo.get("name") or ""):
             flags.append(f"{page} says nothing is released, but there is a release")
         if PRIVATE_RE.search(text):
             flags.append(f"{page} says it is private, but the repo is public")
@@ -274,7 +298,8 @@ def work_since(clone, sub, since):
     ref = front_page(clone, "README.md")[0] or "HEAD"
     spec = ["--", sub or "."] + [f":(exclude,glob){p}" for p in NOT_WORK]
     rc, out = git(clone, "log", "--format=%s%x09%cs", f"--since={since.isoformat()}T23:59:59", ref, *spec)
-    return [tuple(line.rsplit("\t", 1)) for line in out.splitlines() if "\t" in line] if rc == 0 else []
+    return [tuple(line.rsplit("\t", 1)) for line in out.splitlines()
+            if "\t" in line and not CLEANUP_SUBJECT_RE.search(line)] if rc == 0 else []
 
 
 def summary_pages(pages, clones, releases, now, owner):
@@ -349,7 +374,7 @@ def summary_pages(pages, clones, releases, now, owner):
         latest = tag_version(rel)
         # INDEX.json's version is its latest_release, already compared above; said twice it read as two faults
         if latest and not sub and not what.startswith("INDEX.json") and latest not in versions(text) \
-                and any(v < latest for v in versions(text)):
+                and not PAUSED_ROW_RE.search(text) and any(v < latest for v in versions(text)):
             out.setdefault(repo, []).append(f"{what} names an older version than the newest release {rel}")
     return out
 

@@ -276,6 +276,40 @@ def main():
     check(not C.check(c2, "live", session=me_tool, fetch=False)[0], "F-450: ... and an unknown game too")
     C.release(c2, "live", "visceral-re8-vr")
     check(C.take(c2, "live", session="G1")[0], "the /ms session holds the game again")
+    # F-462, F-466 (0.137.1): the hook's lock says "all" (the game is not known when /ms is typed); the session's
+    # game is read from the project guard's note or its live claim, and that game's own launcher may switch on
+    # VR Bench (no session) and start the game
+    import json as _json
+    held_dir = os.path.join(C.STATE_DIR, "projects-held")
+    os.makedirs(held_dir, exist_ok=True)
+    note = os.path.join(held_dir, "visceral-re8-vr.json")
+    check(not C.check(c2, "bench", session=me_tool, fetch=False, game="visceral-re8-vr")[0],
+          "F-466: with no sign which game the session is on, its launcher's VR Bench is still refused")
+    with open(note, "w", encoding="utf-8") as f:
+        _json.dump({"session": "G1"}, f)
+    ok, line = C.check(c2, "bench", session=me_tool, fetch=False, game="re-village-scope-vr,visceral-re8-vr")
+    check(ok, "F-466: the session's own game's launcher may switch on VR Bench: " + line)
+    check(C.check(c2, "live", "visceral-re8-vr", session=me_tool, fetch=False)[0],
+          "F-462: ... and start that game, though the session's lock says 'all'")
+    check(not C.check(c2, "bench", session=me_tool, fetch=False, game="silent-hill-2-remake-vr")[0],
+          "F-466: ... another game's launcher is still refused")
+    check(not C.check(c2, "bench", session=me_tool, fetch=False)[0], "F-466: ... and VR Bench for no named game too")
+    check(not C.check(c2, "menu", session=me_tool, fetch=False, game="visceral-re8-vr")[0],
+          "F-466: ... and Menu-o-matiC from outside the session stays refused")
+    os.remove(note)
+    sdir = os.path.join(C.FL.board(c2) or "", "status")
+    if C.FL.board(c2):
+        os.makedirs(sdir, exist_ok=True)
+        claim = os.path.join(sdir, "zz-claim-test-vr.md")
+        with open(claim, "w", encoding="utf-8") as f:
+            f.write("# board\nLIVE: /ms %s %s\nOPEN (today):\n" % (C.datetime.now().strftime("%Y-%m-%d %H:%M"), C.FL.me(c2)))
+        check(C.check(c2, "bench", session=me_tool, fetch=False, game="zz-claim-test-vr")[0],
+              "F-462: the game is also read from the session's live claim on the board")
+        with open(claim, "w", encoding="utf-8") as f:
+            f.write("# board\nLIVE: /pd %s %s\nOPEN (today):\n" % (C.datetime.now().strftime("%Y-%m-%d %H:%M"), C.FL.me(c2)))
+        check(not C.check(c2, "bench", session=me_tool, fetch=False, game="zz-claim-test-vr")[0],
+              "F-462: ... a /pd claim is no game session")
+        os.remove(claim)
     ok, line = C.take(c2, "bench", session=me_tool, owner="G1")
     check(ok, "the game session's own VR Bench runs: " + line)
     C.release(c2, "bench")

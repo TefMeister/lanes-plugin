@@ -495,9 +495,53 @@ def dead_tool_lock(rec):
     return bool(m) and rec["where"] == "this PC" and not pid_alive(int(m.group(1)))
 
 
-def blockers(c, name, project, session, remote, owner=""):
+LIVE_LINE = re.compile(r"^LIVE:\s+/(?:lm|ms)\s+(\d{4}-\d\d-\d\d)\s+(\d\d:\d\d)\s+(.+?)\s*$", re.M)
+
+
+def session_games(c, rec):
+    """the game(s) a held game-session lock is for (F-462, F-466, 0.137.1). The hook takes a /lm or /ms lock when the
+    command is typed, before the game is known, so its project is "all"; the session then says which game by its
+    live claim on the board and by the project guard's note. Both are read here, so the lock itself stays as it was."""
+    p = rec.get("project") or ALL
+    if p != ALL:
+        return set(p.split(","))
+    found, sid = set(), rec.get("session", "")
+    held = os.path.join(STATE_DIR, "projects-held")
+    try:
+        import json
+        for f in os.listdir(held) if sid else []:
+            try:
+                with open(os.path.join(held, f), encoding="utf-8") as h:
+                    if json.load(h).get("session") == sid:
+                        found.add(f[:-len(".json")])
+            except (OSError, ValueError, AttributeError):
+                pass
+    except OSError:
+        pass
+    try:
+        b, me = FL.board(c), FL.me(c)
+        sdir = os.path.join(b, "status") if b else ""
+        for f in os.listdir(sdir) if sdir and os.path.isdir(sdir) else []:
+            if not f.endswith(".md"):
+                continue
+            with open(os.path.join(sdir, f), encoding="utf-8", errors="replace") as h:
+                for day, clock, machine in LIVE_LINE.findall(h.read()):
+                    try:
+                        age = (datetime.now() - datetime.strptime(day + " " + clock, "%Y-%m-%d %H:%M")).total_seconds()
+                    except ValueError:
+                        continue
+                    if machine == me and age < STALE_H * 3600:
+                        found.add(f[:-len(".md")])
+    except Exception:  # noqa: BLE001  the lookup never stops a check
+        pass
+    return found
+
+
+def blockers(c, name, project, session, remote, owner="", game=""):
     """the held locks that stop `name` on `project` from starting now (stale ones and this session's own are skipped).
-    owner (0.114.0): the session a tool runs for; that session's own locks (its game) do not stop its own tool."""
+    owner (0.114.0): the session a tool runs for; that session's own locks (its game) do not stop its own tool.
+    game (0.137.1): the game a tool with no project of its own (VR Bench's start) is switched on for."""
+    mine = project if name == "live" else game
     me = FL.me(c)
     found = []
     for rec in local_locks() + remote:
@@ -519,11 +563,13 @@ def blockers(c, name, project, session, remote, owner=""):
             continue    # 0.114.0: a program never stops its own session's take (VR Bench holds "bench", then the game)
         if owner and rec.get("session") == owner:
             continue    # 0.114.0: the session this tool runs for (VR Bench in a /lm session drives that session's game)
-        if (name == "live" and rec["job"] == "live" and not owner and (session or "").startswith("tool-")
-                and project not in ("", ALL) and rec["project"] in project.split(",")
+        if (name in ("live", "bench") and rec["job"] == "live" and not owner and (session or "").startswith("tool-")
+                and mine not in ("", ALL, None) and session_games(c, rec) & set(mine.split(","))
                 and not str(rec.get("session", "")).startswith("tool-") and rec.get("by") != "collector"):
             continue    # F-450 (0.136.3): a program the person started outside any session (PCVR Performance
-            #             Optimizer's Start) starting THE SAME game a /ms or /lm session holds: that session's own game
+            #             Optimizer's Start) starting THE SAME game a /ms or /lm session holds: that session's own game.
+            #             F-462, F-466 (0.137.1): the same for VR Bench switched on by that game's own launcher, and
+            #             the session's game is read from its claim when the lock itself says "all"
         if on_this_pc and rec["where"] == "GitHub" and any(
                 l["job"] == rec["job"] and l["project"] == rec["project"] for l in local_locks()):
             continue    # the GitHub copy of a lock already counted from this PC's own file
@@ -548,7 +594,7 @@ def say_blocked(c, name, project, recs):
             % (what, where, since, me_label, j["why"] if r["job"] == name else JOBS[name]["why"], STALE_H, how))
 
 
-def check(c, name, project=ALL, session="", fetch=True, owner=""):
+def check(c, name, project=ALL, session="", fetch=True, owner="", game=""):
     """(free_to_start, line)"""
     if name not in JOBS:
         return True, "CLASH GUARD: '%s' is not in the table; nothing to check." % name
@@ -562,11 +608,11 @@ def check(c, name, project=ALL, session="", fetch=True, owner=""):
             return False, ("CLASH GUARD: GitHub could not be reached, so it cannot be checked that %s is not running on "
                            "the other PC. Try again when GitHub answers." % j["label"])
         remote = remote_locks(b)
-    recs = blockers(c, name, project or ALL, session, remote, owner)
+    recs = blockers(c, name, project or ALL, session, remote, owner, game)
     return (False, say_blocked(c, name, project, recs)) if recs else (True, "CLASH GUARD: %s is free to start." % j["label"])
 
 
-def take(c, name, project=ALL, session="", force=False, owner="", by=""):
+def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""):
     """(ok, line). Holds it on this PC, and on GitHub when it clashes across PCs. force = the person said so.
     by = "collector": the lock of a game started by hand (F-339), which stops only a game session for another game."""
     if name not in JOBS:
@@ -593,7 +639,7 @@ def take(c, name, project=ALL, session="", force=False, owner="", by=""):
     local = os.path.join(LOCAL_DIR, k + ".lock")
     if reach(name) == EVERY and b:
         for _attempt in range(TAKE_ATTEMPTS):
-            ok, line = (True, "") if force else check(c, name, project, session, owner=owner)
+            ok, line = (True, "") if force else check(c, name, project, session, owner=owner, game=game)
             if not ok:
                 return False, line
             write_local(local, rec)   # here first: a GitHub lock of this PC with no file here counts as left over
@@ -604,7 +650,7 @@ def take(c, name, project=ALL, session="", force=False, owner="", by=""):
             return False, "CLASH GUARD: could not put the lock on GitHub. Try again in a minute."
     else:
         if not force:
-            ok, line = check(c, name, project, session, fetch=False, owner=owner)
+            ok, line = check(c, name, project, session, fetch=False, owner=owner, game=game)
             if not ok:
                 return False, line
         write_local(local, rec)
@@ -665,8 +711,8 @@ class hold:
     carries the program's id, so one that crashed holds nothing). Blocked: prints the one line and exits 1. The guard
     switched off, or broken: the tool just runs (never fails closed on its own error)."""
 
-    def __init__(self, name, project=ALL):
-        self.name, self.project, self.held = name, project, False
+    def __init__(self, name, project=ALL, game=""):
+        self.name, self.project, self.held, self.game = name, project, False, game
 
     def __enter__(self):
         try:
@@ -675,7 +721,7 @@ class hold:
                 return self
             c = FL.conf()
             ok, line = take(c, self.name, self.project, "tool-%d" % os.getpid(),
-                            owner=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+                            owner=os.environ.get("CLAUDE_CODE_SESSION_ID", ""), game=self.game)
         except Exception:
             return self
         if not ok:
