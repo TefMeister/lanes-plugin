@@ -65,15 +65,14 @@ def zip_members(clone, tag):
     it keeps none. F-447 (0.137.1): a script that is not in the add-on's zip changed, and the download read as behind
     (CubeKit's Forge scripts, 2026-12-14)."""
     import io
-    import subprocess
     import zipfile
     version = tag.lstrip("vV")
     _, tracked = git(clone, "ls-tree", "-r", "--name-only", tag, "dist")
     for path in tracked.splitlines():
         if path.endswith(".zip") and version and version in os.path.basename(path):
             try:
-                raw = subprocess.run(["git", "-C", clone, "show", f"{tag}:{path}"], capture_output=True,
-                                     timeout=GIT_TIMEOUT_S, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                raw = hidden.run(["git", "-C", clone, "show", f"{tag}:{path}"], capture_output=True,
+                                 timeout=GIT_TIMEOUT_S)
                 with zipfile.ZipFile(io.BytesIO(raw.stdout)) as z:
                     return {os.path.basename(n) for n in z.namelist() if not n.endswith("/")}
             except Exception:  # noqa: BLE001  an unreadable zip: count every change, as before

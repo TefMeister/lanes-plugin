@@ -80,7 +80,8 @@ for i in range(count):
     if os.path.exists(dst):          # made before: kept, only checked again (a re-run is a re-check)
         made.append(dst); continue
     r = subprocess.run([sys.executable, os.path.join(HERE, "comfy_gen.py"), prompt, "mp_" + name, str(seed), str(W), str(H)],
-                       capture_output=True, text=True).stdout
+                       capture_output=True, text=True,   # window-ok: run from a console, output captured
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     line = [l for l in r.splitlines() if l.startswith("OUT")]
     if not line:
         print("picture failed", seed, r[-300:], flush=True); continue
@@ -103,7 +104,8 @@ if "--free" in sys.argv:
     except (Exception, SystemExit):   # ComfyUI already closed: nothing to free
         pass
 
-r = subprocess.run([CHECK_PY, os.path.join(HERE, "pic_check.py"), kind] + made, capture_output=True, text=True)
+r = subprocess.run([CHECK_PY, os.path.join(HERE, "pic_check.py"), kind] + made, capture_output=True, text=True,  # window-ok: captured
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 checks = r.stdout.strip().splitlines()
 open(os.path.join(out, name + "_checks.txt"), "w", encoding="utf-8").write(prompt + "\n\n" + "\n".join(checks) + "\n")
 verdict = {f: next((l for l in checks if l[5:].startswith(f + "  ")), "FAIL ? ?") for f in made}   # paths may hold spaces
