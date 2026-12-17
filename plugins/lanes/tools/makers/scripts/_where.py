@@ -6,6 +6,7 @@ These scripts are copied into <makers_dir>/scripts by tools/makers.py, so every 
   <makers_dir>/voices                                      Kokoro and Chatterbox's own Python
 ComfyUI's address: LANES_COMFY_URL, else the first of 127.0.0.1:8188 / :8000 that answers.
 """
+import json
 import os
 import urllib.request
 
@@ -29,6 +30,34 @@ def comfy_url():
     raise SystemExit("ComfyUI is not running: open the ComfyUI app first (its window can stay in the background)")
 
 
-def model(name):
-    """A model file as ComfyUI names it (inside the joined LanesMakers folder)."""
-    return LINK + "\\" + name
+_LISTED = {}   # (node, input) -> the model names ComfyUI lists, asked once per run
+
+
+def _listed(node, key):
+    """The names ComfyUI offers for one loader's input (GET /object_info/<node>), or [] when it does not answer."""
+    if (node, key) not in _LISTED:
+        names = []
+        try:
+            url = os.environ.get("LANES_COMFY_URL", "").rstrip("/") or comfy_url()
+            with urllib.request.urlopen(f"{url}/object_info/{node}", timeout=5) as r:
+                info = json.loads(r.read().decode("utf-8"))
+            first = info.get(node, {}).get("input", {}).get("required", {}).get(key, [[]])[0]
+            names = [n for n in first if isinstance(n, str)]
+        except (OSError, ValueError, SystemExit, AttributeError, IndexError):
+            names = []
+        _LISTED[(node, key)] = names
+    return _LISTED[(node, key)]
+
+
+def model(name, node="CheckpointLoaderSimple", key="ckpt_name"):
+    """A model file as ComfyUI names it. 0.137.2 (F-470): ComfyUI is asked where it lists the file: inside the joined
+    LanesMakers folder first, else any listed path ending in the file name (a PC whose models sit under an older
+    link, or straight in checkpoints); not listed, or no answer: the LanesMakers name as before."""
+    want = LINK + "\\" + name
+    names = _listed(node, key)
+    if want in names or LINK + "/" + name in names:
+        return want if want in names else LINK + "/" + name
+    for n in names:
+        if n.replace("/", "\\").split("\\")[-1] == name:
+            return n
+    return want

@@ -14,7 +14,7 @@ model = sys.argv[5] if len(sys.argv) > 5 else "small_sfx"
 
 wf = {
     "ck": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": _where.model(f"stable_audio_3_{model}.safetensors")}},
-    "te": {"class_type": "CLIPLoader", "inputs": {"clip_name": _where.model("t5gemma_b_b_ul2.safetensors"), "type": "stable_audio", "device": "default"}},
+    "te": {"class_type": "CLIPLoader", "inputs": {"clip_name": _where.model("t5gemma_b_b_ul2.safetensors", "CLIPLoader", "clip_name"), "type": "stable_audio", "device": "default"}},
     "pos": {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["te", 0]}},
     "neg": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["te", 0]}},
     "lat": {"class_type": "EmptyLatentAudio", "inputs": {"seconds": secs, "batch_size": 1}},

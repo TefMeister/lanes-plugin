@@ -231,6 +231,8 @@ def send_one(repo_name, f, quiet_when_nothing=False, note="", repo=None):
         side = side_copies(repo_name) if repo == os.path.join(root(), repo_name) else []
         if side:                                                   # 0.135.2: the step was saved in a side root
             return max(send_one(repo_name, f, quiet_when_nothing, note, repo=r) for r in side)
+        if note:                                                   # 0.137.2 (F-469): the sentence still goes
+            return send_note_only(repo_name, repo, branch, f, note)
         if not quiet_when_nothing:
             print("parcel: %s has no saved step that is not on GitHub already" % repo_name)
         return 0
@@ -270,6 +272,28 @@ def send_one(repo_name, f, quiet_when_nothing=False, note="", repo=None):
     label.update(sha256=sha256(bundle), bytes=os.path.getsize(bundle))
     write_json(os.path.join(f["outbox"], pid + ".json"), label)
     print("parcel: %s handed over, %s step(s), %.1f MB%s" % (repo_name, count, os.path.getsize(bundle) / 1e6, extra))
+    return 0
+
+
+def send_note_only(repo_name, repo, branch, f, note):
+    """0.137.2 (F-469, 2026-12-17): the steps are already on GitHub (the session pushed them itself) but there is a
+    front-page sentence: hand the sentence alone to the Keeper. It reads notes from "on GitHub" receipts, so an
+    answered label with no steps carries it (put straight into done: there is nothing to upload). The same sentence
+    for the same tip goes once."""
+    _, tip = git(["rev-parse", "HEAD"], repo)
+    for _, r in labels(f["receipts"]):
+        if r.get("repo") == repo_name and r.get("tip") == tip and r.get("note") == note:
+            print("parcel: %s: this sentence is already with the Keeper" % repo_name)
+            return 0
+    pid = "%s__%s__%s__%s__note" % (repo_name, branch.replace("/", "-"), time.strftime("%Y%m%d-%H%M%S"), tip[:10])
+    d = {"id": pid, "repo": repo_name, "branch": branch, "tip": tip, "base": tip, "steps": 0, "subjects": [],
+         "from": conf().get("machine_name", ""), "note": note, "sent": time.strftime("%Y-%m-%d %H:%M:%S"),
+         "note_only": True}
+    write_json(os.path.join(f["done"], pid + ".json"), d)
+    receipt(f, d, ON_GITHUB, "a note only: the steps were already on GitHub")
+    print("parcel: %s: nothing left to upload; the front-page note is handed over to the Keeper" % repo_name)
+    if this_pc():
+        wake_local_keeper()
     return 0
 
 

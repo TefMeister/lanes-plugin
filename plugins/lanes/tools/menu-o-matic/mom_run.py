@@ -45,6 +45,16 @@ def say(**fields):
     print(json.dumps(fields, ensure_ascii=False), flush=True)
 
 
+def lost_dir_of(a):
+    """0.137.2 (F-473, 2026-12-17): where a lost step's pictures go. Given (--lost-dir): that folder. Not given: a fixed
+    work folder in the Lanes state folder, never the folder Menu-o-matiC was started from (run from its own folder, the
+    pictures landed inside the Lanes code clone and the close-out box said NOT SAVED)."""
+    if getattr(a, "lost_dir", None):
+        return a.lost_dir
+    state = os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes")
+    return os.path.join(state, "menu-o-matic-lost")
+
+
 def lost(route, index, step, hwnd, lost_dir, distance, reason):
     """Save what the screen showed (a full half-size picture and the checkpoint patch) and report."""
     import mom_window as W
@@ -323,4 +333,4 @@ def cmd_run(a):
     """Run one or more route files in a row (a menu route, then a movement route). --from applies to the first."""
     mode = "force" if getattr(a, "check", False) else "off" if getattr(a, "no_check", False) else "auto"
     for n, path in enumerate(a.routes):
-        run_route(R.load(path), a.start if n == 0 else 0, a.timeout, a.lost_dir, mode)
+        run_route(R.load(path), a.start if n == 0 else 0, a.timeout, lost_dir_of(a), mode)

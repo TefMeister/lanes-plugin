@@ -537,7 +537,7 @@ def session_games(c, rec):
     return found
 
 
-def blockers(c, name, project, session, remote, owner="", game=""):
+def blockers(c, name, project, session, remote, owner="", game="", continue_run=False):
     """the held locks that stop `name` on `project` from starting now (stale ones and this session's own are skipped).
     owner (0.114.0): the session a tool runs for; that session's own locks (its game) do not stop its own tool.
     game (0.137.1): the game a tool with no project of its own (VR Bench's start) is switched on for."""
@@ -559,6 +559,9 @@ def blockers(c, name, project, session, remote, owner="", game=""):
             continue
         if session and rec.get("session") == session:
             continue    # this session's own lock: running its own parts, or starting it again
+        if continue_run and rec["job"] == "live" and rec.get("by") == "fullauto" and on_this_pc:
+            continue    # F-471 (0.137.2): a /fullauto run's hand-on window (/lanes:fullauto --continue) carries on
+            #             the run that holds the game session; its own run's lock does not stop it
         if rec.get("session") == "tool-%d" % os.getpid() and not (session or "").startswith("tool-"):
             continue    # 0.114.0: a program never stops its own session's take (VR Bench holds "bench", then the game)
         if owner and rec.get("session") == owner:
@@ -594,7 +597,7 @@ def say_blocked(c, name, project, recs):
             % (what, where, since, me_label, j["why"] if r["job"] == name else JOBS[name]["why"], STALE_H, how))
 
 
-def check(c, name, project=ALL, session="", fetch=True, owner="", game=""):
+def check(c, name, project=ALL, session="", fetch=True, owner="", game="", continue_run=False):
     """(free_to_start, line)"""
     if name not in JOBS:
         return True, "CLASH GUARD: '%s' is not in the table; nothing to check." % name
@@ -608,13 +611,14 @@ def check(c, name, project=ALL, session="", fetch=True, owner="", game=""):
             return False, ("CLASH GUARD: GitHub could not be reached, so it cannot be checked that %s is not running on "
                            "the other PC. Try again when GitHub answers." % j["label"])
         remote = remote_locks(b)
-    recs = blockers(c, name, project or ALL, session, remote, owner, game)
+    recs = blockers(c, name, project or ALL, session, remote, owner, game, continue_run)
     return (False, say_blocked(c, name, project, recs)) if recs else (True, "CLASH GUARD: %s is free to start." % j["label"])
 
 
-def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""):
+def take(c, name, project=ALL, session="", force=False, owner="", by="", game="", continue_run=False):
     """(ok, line). Holds it on this PC, and on GitHub when it clashes across PCs. force = the person said so.
-    by = "collector": the lock of a game started by hand (F-339), which stops only a game session for another game."""
+    by = "collector": the lock of a game started by hand (F-339), which stops only a game session for another game.
+    by = "fullauto" + continue_run (F-471, 0.137.2): a /fullauto run's own hand-on window passes the run's lock."""
     if name not in JOBS:
         return False, "CLASH GUARD: unknown job '%s'. Known: %s" % (name, ", ".join(JOBS))
     if JOBS[name].get("by"):
@@ -639,7 +643,7 @@ def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""
     local = os.path.join(LOCAL_DIR, k + ".lock")
     if reach(name) == EVERY and b:
         for _attempt in range(TAKE_ATTEMPTS):
-            ok, line = (True, "") if force else check(c, name, project, session, owner=owner, game=game)
+            ok, line = (True, "") if force else check(c, name, project, session, owner=owner, game=game, continue_run=continue_run)
             if not ok:
                 return False, line
             write_local(local, rec)   # here first: a GitHub lock of this PC with no file here counts as left over
@@ -650,7 +654,7 @@ def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""
             return False, "CLASH GUARD: could not put the lock on GitHub. Try again in a minute."
     else:
         if not force:
-            ok, line = check(c, name, project, session, fetch=False, owner=owner, game=game)
+            ok, line = check(c, name, project, session, fetch=False, owner=owner, game=game, continue_run=continue_run)
             if not ok:
                 return False, line
         write_local(local, rec)

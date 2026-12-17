@@ -68,7 +68,9 @@ def guard(data):
     job = clash.COMMAND_JOBS.get(name or "")
     if not job:
         return 0
-    ok, line = clash.take(c, job, project_of(job, args), session, force=bool(args[:1] == ["force"]))
+    run = name == "fullauto"   # F-471 (0.137.2): the run's lock says so; its hand-on windows (--continue) pass it
+    ok, line = clash.take(c, job, project_of(job, args), session, force=bool(args[:1] == ["force"]),
+                          by="fullauto" if run else "", continue_run=run and "--continue" in args)
     if ok:
         return 0
     sys.stderr.write(line + "\n(Typing \"force\" right after the command starts it anyway.)\n")

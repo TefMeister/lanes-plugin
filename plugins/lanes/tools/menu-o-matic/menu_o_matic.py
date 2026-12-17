@@ -537,7 +537,7 @@ def register_common(sub):
     s.add_argument("--screen"); s.add_argument("--avoid"); s.add_argument("--end"); s.set_defaults(f=cmd_brief)
     s = sub.add_parser("run"); s.add_argument("routes", nargs="+")
     s.add_argument("--from", dest="start", type=int, default=0)
-    s.add_argument("--lost-dir", default="menu-o-matic-lost")
+    s.add_argument("--lost-dir", default=None, help="where a lost step's pictures go (default: the Lanes state folder's menu-o-matic-lost, F-473)")
     s.add_argument("--timeout", type=float, default=DEFAULT_WAIT_TIMEOUT_S)
     g = s.add_mutually_exclusive_group()
     g.add_argument("--check", action="store_true", help="look at every expect on this run")

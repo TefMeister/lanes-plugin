@@ -383,6 +383,22 @@ def main():
     C.release(c1, "live", "fallout")
     check(not C.local_locks(), "nothing is left held")
 
+    # 0.137.2 (F-471, 2026-12-17, the Mad Max hand-on): a /fullauto run holds the game session from the window it was
+    # typed in; the hand-on window it opens starts with "/lanes:fullauto --continue" and must not be stopped by its
+    # own run's lock, while a fresh /fullauto, an /lm or a game started by hand still is.
+    on("pc1")
+    check(C.take(c1, "live", session="RUN", by="fullauto")[0], "a /fullauto run holds the game session")
+    ok, line = C.take(c1, "live", session="HANDON", by="fullauto", continue_run=True)
+    check(ok, "its own hand-on window (--continue) passes the run's lock: " + line)
+    check(not C.take(c1, "live", session="OTHER", by="fullauto")[0], "a second, fresh /fullauto is still refused")
+    check(not C.take(c1, "live", "village", session="LM")[0], "and so is an /lm on another game")
+    C.release(c1, "live")
+    check(C.take(c1, "live", session="PLAIN")[0], "an ordinary game session holds it (not a /fullauto run)")
+    check(not C.take(c1, "live", session="NOTRUN", continue_run=True)[0],
+          "--continue passes only a lock a /fullauto run took (by fullauto)")
+    C.release(c1, "live")
+    check(not [r for r in C.local_locks() if r["job"] == "live"], "no game session is left held after the run")
+
     print("clash guard: %s" % ("all checks pass" if not fails else "%d check(s) FAILED" % fails))
     return 1 if fails else 0
 
