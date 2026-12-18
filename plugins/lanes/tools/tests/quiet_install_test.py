@@ -189,6 +189,24 @@ said = buf.getvalue()
 check(rc == 0 and [d["package"] for d in direct] == ["Some.UserApp"] and "ok   upgrade Some.UserApp" in said
       and "as the user" in said, "F-056: a user-scope program refused by the admin task is done again as the user")
 
+# ----- F-104 (2026-12-18): Rust already here: rustup updates itself, hidden, never its winget installer -----
+RASKED = os.path.join(T, "rustup-asked.txt")
+RFAKE = os.path.join(T, "rustup.cmd")
+with open(RFAKE, "w", encoding="ascii") as f:      # a pretend rustup: writes down its orders
+    f.write("@echo off\r\necho %*>>\"" + RASKED + "\"\r\necho stable updated\r\nexit /b 0\r\n")
+open(ASKED, "w").close()
+rc, out = qi(["run", "winget:Rustlang.Rustup", "winget:Good.App", "--upgrade"], env(LANES_QI_RUSTUP=RFAKE,
+                                                                                    LANES_QI_FAKE_RUNNING=""))
+r_asked = open(RASKED, encoding="ascii").read() if os.path.isfile(RASKED) else ""
+check(rc == 0 and "self update" in r_asked and "update --no-self-update" in r_asked and "Rustlang.Rustup" not in asked()
+      and "upgrade --id Good.App" in asked() and "ok   upgrade Rustlang.Rustup" in out,
+      "F-104: an upgrade of Rust is done by rustup itself (hidden), never by its installer; the others still go by winget")
+rc, out = qi(["run", "winget:Rustlang.Rustup", "--upgrade"], env(LANES_QI_RUSTUP=RFAKE, LANES_QI_FAKE_RUNNING="cargo.exe"))
+check("left out" in out and "cargo.exe" in out, "F-104: Rust in use (cargo running) is left out, saying so")
+open(ASKED, "w").close()
+rc, out = qi(["run", "winget:Rustlang.Rustup"], env(LANES_QI_RUSTUP="", LANES_QI_FAKE_RUNNING=""))
+check("install --id Rustlang.Rustup" in asked(), "F-104: no Rust on the PC yet: the first install still goes by winget")
+
 shutil.rmtree(T, ignore_errors=True)
 print("quiet_install_test: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

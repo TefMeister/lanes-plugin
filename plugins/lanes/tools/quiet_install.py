@@ -30,6 +30,9 @@ WHEN IT IS NOT SET UP (or the extra is off, or the runner changed with a Lanes u
   at the end for the person. A program whose maker offers only their own installer (not in the catalogue) is not
   handled here at all: say so and list it.
 
+RUST (F-104, 0.137.3): an upgrade of Rustlang.Rustup on a PC that has rustup is done by rustup itself (self update,
+  then update --no-self-update), hidden, as the user, never by its winget installer (it hung 16 minutes once).
+
 Tests set LANES_QUIET_ROOT (the folder), LANES_QUIET_FAKE (run the runner directly, no task) and LANES_QUIET_WINGET.
 """
 import hashlib
@@ -208,7 +211,46 @@ IN_USE_EXES = {   # programs whose running processes hold their install folder (
     "astral-sh.uv": ("uv.exe", "uvx.exe"), "git.git": ("git.exe", "bash.exe", "sh.exe"),
     "obsproject.obsstudio": ("obs64.exe",), "python.python": ("python.exe", "pythonw.exe"),
     "blenderfoundation.blender": ("blender.exe",),
+    "rustlang.rustup": ("rustup.exe", "cargo.exe", "rustc.exe"),
 }
+
+# F-104 (2026-12-18): Rust's winget installer, run on a PC that already has Rust, starts rustup-init, which sat 16
+# minutes on "Updating existing toolchain" in a visible window with no question and could not be stopped (2026-11-11).
+# Rust lives in this user's own folder (~/.cargo), so an upgrade needs no Yes click: rustup does it itself, hidden,
+# with its own non-interactive steps. The first install (no rustup yet) still goes by winget.
+RUSTUP_STEPS = (["self", "update"], ["update", "--no-self-update"])
+
+
+def rustup_exe():
+    """this user's rustup, or None (tests: LANES_QI_RUSTUP, '' = none)"""
+    forced = os.environ.get("LANES_QI_RUSTUP")
+    if forced is not None:
+        return forced or None
+    import shutil
+    mine = os.path.join(os.path.expanduser("~"), ".cargo", "bin", "rustup.exe")
+    return shutil.which("rustup") or (mine if os.path.isfile(mine) else None)
+
+
+def run_rustup(it, exe, limit_min=DIRECT_LIMIT_MIN):
+    """Rust brought up to date by rustup itself: one answer like the runner's"""
+    said_all = []
+    for step in RUSTUP_STEPS:
+        try:
+            p = hidden.Popen([exe] + step, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                             text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
+                             shell=exe.lower().endswith((".cmd", ".bat")))
+        except OSError as e:
+            return dict(it, status="error", tail=str(e))
+        try:
+            said, _ = p.communicate(timeout=limit_min * MIN_S)
+        except subprocess.TimeoutExpired:
+            hidden.run([system_exe("taskkill.exe"), "/T", "/F", "/PID", str(p.pid)], capture_output=True,
+                       creationflags=NO_WINDOW)
+            return dict(it, status="timeout", tail="rustup %s still running after %g minutes" % (" ".join(step), limit_min))
+        said_all += [l.strip() for l in (said or "").splitlines() if re.search(r"[A-Za-z0-9]{3}", l)]
+        if p.returncode != 0:
+            return dict(it, status="ran", exit=p.returncode, tail=" | ".join(said_all[-4:]))
+    return dict(it, status="ran", exit=0, tail=" | ".join(said_all[-4:]))
 
 
 def in_use(package):
@@ -353,11 +395,20 @@ def run(argv):
             print("QUIET INSTALLS: %s left out: %s is running (other sessions use it); try again when they are closed."
                   % (it["package"], ", ".join(running)))
             items.remove(it)
-    if not items or len(items) > MAX_ITEMS:
+    own = []      # F-104: programs that bring themselves up to date (Rust), done as the user, hidden
+    for it in list(items):
+        if it["action"] == "upgrade" and it["package"].lower() == "rustlang.rustup" and not it.get("version"):
+            exe = rustup_exe()
+            if exe:
+                own.append(run_rustup(it, exe, limit_min))
+                items.remove(it)
+    if (not items and not own) or len(items) > MAX_ITEMS:
         print("QUIET INSTALLS: nothing to install." if not items else "QUIET INSTALLS: at most %d at a time." % MAX_ITEMS)
         return 1 if bad or items else 0
     ok, why = ready()
-    if ok:
+    if not items:
+        answers, how = [], "by the program itself"
+    elif ok:
         answer, err = order(items, wait_min)
         if answer is None or answer.get("error"):
             print("QUIET INSTALLS: %s" % (err or answer.get("error")))
@@ -376,6 +427,9 @@ def run(argv):
         print("QUIET INSTALLS: %s. Installing the ordinary way; anything that waits for a Yes click is skipped." % why)
         answers = run_direct(items, limit_min)
         how = "the ordinary way"
+    if own:
+        answers = own + answers
+        how += "; Rust by rustup itself" if items else ""
     worst, skipped = 0, []
     for one in answers:
         good, words = verdict(one)
