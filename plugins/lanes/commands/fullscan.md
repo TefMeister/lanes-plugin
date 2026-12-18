@@ -7,7 +7,7 @@ description: "(Full scan) The weekly check-up in one go: Gold Digger, research, 
 go through everything in one go ... these slash commands still have to be available separately as well of course"*;
 the name chosen the same day. PROTOCOL §36.
 
-**Role: Keeper** (one-PC roles, 0.120.0, PROTOCOL §50): the first reply of this window says so in one line, beside the version line: `🧰 Keeper — uploads, the front page, the index and the regular check-ups`.
+**Role: Keeper** (one-PC roles, 0.120.0, PROTOCOL §50): the first reply of this window says so in one line, beside the version line: `🪶📜 Keeper — uploads, the front page, the index and the regular check-ups`.
 
 **The habit: as often as `fullscan_every =` in lanes.conf says** (`month` = from the 1st of each month in which it
 has not run; a number = that many days; 7 when it is not set; 0.125.2, Tefa: "we'll do this once a month now"), on
