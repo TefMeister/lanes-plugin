@@ -1972,7 +1972,7 @@ setup"*. One PC is the recommended setup (`docs/ONE-PC.md`); two PCs (`docs/TWO-
 - **Three roles, by the command a window starts with:** **Developer** (`/pd`, `/gr`, `/sr`, `/gd`: no game running),
   **Tester** (`/lm`, `/ms`, `/lanes:bench`, `/lanes:menu`: the only role that starts a game, the headset or VR Bench),
   **Keeper** (`/lanes:keeper`, `/fullscan`, `/gu`, `/od`, `/gs`, `/ch`: uploads, front page, index, check-ups; writes no
-  code). Each command's first reply says its role in one line beside the version line, with the role's own icon: `🧰 Developer — ...` (a red toolbox), `🎮 Tester — ...` (a game controller), `🪶📜 Keeper — ...` (a feather and paper; Tefa 2026-12-18).
+  code). Each command's first reply says its role in one line beside the version line, with the role's own icon: `🧰 Developer — ...` (a red toolbox), `🎮 Tester — ...` (a game controller), `📜 Keeper — ...` (a piece of paper; Tefa 2026-12-18).
 - **Nothing new keeps them apart:** the lane claim, the clash guard (§45), the full scan first (§48), one writer per file.
 - **Saving on one PC** is the `keeper` extra with `keeper_mode = this_pc` (§47): the upload runs in the background, a
   Keeper window opens only when there is a job and closes after. **The wake on one PC (0.120.0):** the background

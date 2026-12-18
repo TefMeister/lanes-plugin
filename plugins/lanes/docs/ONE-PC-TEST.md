@@ -14,6 +14,6 @@ Before: `keeper = on`, `keeper_mode = this_pc` in `lanes.conf`; a small test pro
 | O5 | A weekly job due (or `keeper.py due` showing one) | Every new window prints it at the top with the exact thing to type, until `keeper.py done <job>` |
 | O6 | A `/pd` window claims a game, then a `/lm` window is started on the same game | The `/lm` window is refused by the claim, and says who holds it |
 | O7 | Two windows try a clashing job at once (two `/gu`, or a `/gu` while `/fullscan` runs) | The second waits or is refused by the clash guard; nothing is done twice |
-| O8 | The first reply of a `/pd`, a `/lm` and a `/lanes:keeper` window | Each says its role in one line (`🧰 Developer`, `🎮 Tester`, `🪶📜 Keeper`) |
+| O8 | The first reply of a `/pd`, a `/lm` and a `/lanes:keeper` window | Each says its role in one line (`🧰 Developer`, `🎮 Tester`, `📜 Keeper`) |
 | O9 | A session start | No line about another PC (no "Keeper PC off", no "the other PC is behind", no other PC's save state) |
 | O10 | `python tools/machine-name.py retire <a PC that left>` (when there was one) | Its files are under `retired/`, its name is gone from `machines.txt`, and the next session start prints nothing about it |
