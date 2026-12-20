@@ -132,7 +132,18 @@ class Row:
         self.tag = first.split("]", 1)[0].strip()
         self.gate = " ".join(self.tag.upper().split()[:2]) if self.tag.upper().startswith("VR ") else \
             self.tag.upper().split()[0] if self.tag else ""
-        self.text = " ".join(l.strip() for l in lines)
+
+    @property
+    def text(self):
+        # F-481 (0.137.4): a row is its own first line: its ID tags, build and words are read there, always. A line
+        # under it (a wrapped tail, or an old "*(closed ...)*" row left in the block) never adds open IDs: before,
+        # the read used the first line but the stay-check after a tick read every line, so a fully ticked row "still
+        # had" the IDs of the closed row glued under it and could never close.
+        return self.lines[0].strip()
+
+    @property
+    def full(self):
+        return " ".join(l.strip() for l in self.lines)
 
     @property
     def end(self):
@@ -286,12 +297,7 @@ def save(b, paths, message, args):
 # ----- closing -----
 def tick(row, fid):
     """put the ✅ on one ID of a row; True when every ID on the row is ticked"""
-    for k, l in enumerate(row.lines):
-        new = re.sub(r"\[ID %s\]" % re.escape(fid), "[ID %s ✅]" % fid, l)
-        if new != l:
-            row.lines[k] = new
-            break
-    row.text = " ".join(l.strip() for l in row.lines)
+    row.lines[0] = re.sub(r"\[ID %s\]" % re.escape(fid), "[ID %s ✅]" % fid, row.lines[0], count=1)
     return not row.ids(open_only=True)
 
 
@@ -325,7 +331,7 @@ def close_rows(b, project, lines, rows, picks, quote, label, args):
     stamp = date.today().isoformat()
     new = []
     for row, how, fid in gone:
-        new.append("- ✅ %s %s %s, %s: \"%s\". The row: %s" % (stamp, fid, how, person(), quote, row.text))
+        new.append("- ✅ %s %s %s, %s: \"%s\". The row: %s" % (stamp, fid, how, person(), quote, row.full))
     head = 4 if len(closed) >= 4 else len(closed)
     closed[head:head] = new
     write(cpath, closed)

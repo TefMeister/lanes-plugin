@@ -155,6 +155,14 @@ has "Feature:** Ladder climb" "$(cat "$T/pc1/proj/Ladder climb/"*/CHANGES.md)" "
 has "holds v1.0.0-b$NEXT" "$(pc pc1 which proj)" "which still works with feature folders"
 out=$(pc pc1 restore proj "$((10#$FNUM))" --yes); has "done: the app folder holds Ladder climb/" "$out" "restore finds a build in a feature folder"
 pc pc1 restore proj "$((10#$NEXT))" --yes >/dev/null
+# F-490 (0.137.4): a --feature in another letter case joins the existing folder under ITS spelling, and is committed
+out=$(pc pc1 snap proj "ladder case try" --note "same feature, other case" --feature "ladder CLIMB")
+has "Ladder climb/v1.0.0-b" "$out" "snap --feature in another letter case uses the existing folder's spelling"
+untracked=$(git -C "$T/pc1" status --porcelain --untracked-files=all)
+hasnt "ladder case try" "$untracked" "the other-case feature build is committed, nothing left untracked"
+has "Ladder climb: 2 build(s)" "$(pc pc1 features proj)" "features: one folder, not two spellings"
+has "ladder case try" "$(pc pc1 list proj --feature "LADDER climb")" "list --feature ignores letter case"
+pc pc1 restore proj "$((10#$NEXT))" --yes >/dev/null
 
 echo "the originals (0.46.0)"
 echo original-settings > "$APP/mods/data/settings.ini"

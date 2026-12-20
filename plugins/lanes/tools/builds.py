@@ -421,12 +421,31 @@ def safe_title(t):
     return re.sub(r"[^\w .,+()-]", "", t).strip()[:TITLE_MAX].strip()
 
 
+def feature_folder(root, project, feature):
+    """the folder name for --feature: an existing feature folder's own spelling when only the letter case differs
+    (F-490, 0.137.4: "shadows" beside the folder "Shadows" wrote into that folder on Windows but staged the new
+    spelling, so the build's files stayed untracked while it printed 'github: pushed')"""
+    want = safe_title(feature) if feature else ""
+    if not want:
+        return ""
+    pdir = os.path.join(root, project)
+    try:
+        names = os.listdir(pdir)
+    except OSError:
+        return want
+    if want in names:
+        return want
+    same = [n for n in names if n.casefold() == want.casefold() and os.path.isdir(os.path.join(pdir, n))]
+    return same[0] if same else want
+
+
 def build_name(root, project, conf, num, title, feature, ours):
     """The build's folder name, its title shortened when the longest file would pass Windows' path limit (2026-11-14,
     Village holsters b119: WinError 3 after 176 of 322 files). Refused before anything is copied when even a short
     title cannot fit."""
     head = f"v{conf['series']}-b{num:03d} - "
-    feat = f"{safe_title(feature)}/" if feature and safe_title(feature) else ""
+    folder = feature_folder(root, project, feature)
+    feat = f"{folder}/" if folder else ""
     longest = max([len(rel) + len(RELEASE_STUB) for rel in ours] + [len("MANIFEST.sha256")])
     base = len(os.path.abspath(os.path.join(root, project))) + 1 + len(feat) + len(head) + 1
     room = WIN_PATH_MAX - base - longest
@@ -705,9 +724,9 @@ def cmd_push(_a):
 def cmd_list(a):
     root = builds_root()
     conf = read_project(root, a.project)
-    want = safe_title(a.feature) if a.feature else None
+    want = safe_title(a.feature).casefold() if a.feature else None
     for _, n in builds(root, a.project, conf):
-        if want is None or feature_of(n) == want:
+        if want is None or feature_of(n).casefold() == want:
             print(n)
 
 

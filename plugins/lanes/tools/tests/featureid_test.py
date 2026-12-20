@@ -280,5 +280,24 @@ _a = FIDMOD.Row(0, ["  [VR USER] `[ID GY-001]` WEAR b015: the reload."])
 _b = FIDMOD.Row(0, ["  [VR USER] `[ID GY-001]` \u23f8\ufe0f HOLD (waits, 2026-12-10): WEAR b015: the reload."])
 check(_a.key() == _b.key(), "a hold never changes a row's key (a list ticked before the hold still finds the row)")
 
+# F-481 (0.137.4): a fully ticked row with an old "*(closed ...)*" row glued under it closes, by its row number
+B3 = os.path.join(T, "board3")
+os.makedirs(os.path.join(B3, "status"))
+with open(os.path.join(B3, "status", "game-w.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("## 1. Game W\n\nOPEN (2026-12-18):\n"
+            "  [USER] `[ID GW-001 \u2705]` `[ID GW-002 \u2705]` WEAR b035: the wear report, sorted.\n"
+            "  *(closed 2026-11-28: answered; the hands are `[ID GW-002]`)* [VR USER] `[ID GW-005]` `[ID GW-003]` WEAR b034.\n"
+            "  [PD] `[ID GW-003]` the work row.\n\n### Log\n")
+with open(os.path.join(B3, "feature-ids.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("# Feature IDs\n\n## Game W (GW) <!-- game-w -->\n- GW-001 a\n- GW-002 b\n- GW-003 c\n- GW-005 d\n")
+for a in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "start"]):
+    sh(["git", "-C", B3, "-c", "core.autocrlf=false"] + a)
+rc, out = sh([sys.executable, FID, "close", "game-w", "--row", "1", "--quote", "all done", "--board", B3, "--no-push"],
+             env=ENV)
+with open(os.path.join(B3, "status", "game-w.md"), encoding="utf-8") as f:
+    b3 = f.read()
+check(rc == 0 and "CLOSED" in out and "WEAR b035" not in b3 and "the work row" in b3,
+      "a fully ticked row closes even with an old closed row under it (%s)" % out[:140].replace("\n", " | "))
+
 print("%d failure(s)" % fails)
 sys.exit(1 if fails else 0)
