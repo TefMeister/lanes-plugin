@@ -134,6 +134,21 @@ def latest(repo):
         return None
 
 
+def releases(repo):
+    """F-495 (0.137.6): the repo's last 30 releases, newest first ([] when GitHub does not answer)."""
+    fake = os.environ.get("LANES_OUTSIDE_FAKE")
+    if fake:
+        return json.load(open(fake, encoding="utf-8")).get(repo + " releases") or []
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=30",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "lanes-plugin"})
+    try:
+        with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
+            out = json.load(r)
+            return out if isinstance(out, list) else []
+    except Exception:
+        return []
+
+
 def fetch(url, dest):
     if url.startswith("file:"):
         shutil.copyfile(url[5:], dest)

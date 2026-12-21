@@ -32,6 +32,23 @@ def is_that_release(program_file, rel):
     return os.path.getmtime(program_file) >= when - SLACK_DAYS * 86400
 
 
+def by_date(program_file, rels):
+    """F-495 (0.137.6): the newest release that was out when the program file was written (its publish time no later
+    than the file's date plus SLACK_DAYS), or "". Used when the file is older than the newest release, so the list can
+    say how far behind it is instead of "release unknown"."""
+    if not os.path.isfile(program_file):
+        return ""
+    mtime = os.path.getmtime(program_file)
+    best, tag = None, ""
+    for rel in rels or []:
+        when = published(rel)
+        if when is None or not rel.get("tag_name") or rel.get("draft") or when - SLACK_DAYS * 86400 > mtime:
+            continue
+        if best is None or when > best:
+            best, tag = when, rel["tag_name"]
+    return tag
+
+
 def judge(folder, program_file, rel, marker="lanes-release.txt"):
     """For an installed app with no note: the release tag it is judged to be, or "" (unknown). Nothing is written
     into the app's folder: a developer's own build installed by hand is never labelled as a release."""

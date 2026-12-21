@@ -99,6 +99,45 @@ def main():
             _o.installed_by_hand, _o.got = _keep2
     finally:
         _o.latest, _rd.judge = _keep
+    # F-495 (0.137.6): an app installed from its own download, older than the newest release, names the release that
+    # was out when its file was written (not "release unknown"), and installed.py reads that with no network
+    t2 = tempfile.mkdtemp()
+    _keep3 = (_o.latest, _o.releases, _o.apps_dir, os.environ.get("LANES_STATE_DIR"), os.environ.get("LANES_OURS_APPS"))
+    try:
+        os.environ["LANES_STATE_DIR"] = os.path.join(t2, "state")
+        os.environ["LANES_OURS_APPS"] = os.path.join(t2, "Programs")
+        _t = _o.TOOLS[_name]
+        d = os.path.join(t2, "Programs", _t["folder"])
+        os.makedirs(d)
+        prog = os.path.join(d, _t["exe"])
+        open(prog, "w").write("program")
+        day = 86400
+        import time as _time
+        now = _time.time()
+        os.utime(prog, (now - 40 * day, now - 40 * day))
+        stamp = lambda ago: _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(now - ago * day))
+        rels = [{"tag_name": "v1.17", "published_at": stamp(2)}, {"tag_name": "v1.15", "published_at": stamp(45)},
+                {"tag_name": "v1.14", "published_at": stamp(90)}]
+        _o.apps_dir = lambda: os.path.join(t2, "Programs")
+        _o.latest = lambda repo: rels[0]
+        _o.releases = lambda repo: rels
+        state = _o.by_hand_state(_name)
+        check(state == "v1.15 by date" and len(state) <= 18, "a by-hand app older than the newest names its release by date (%r)" % state)
+        import installed as _inst
+        finder = _inst.app_found(_t["folder"], _t["exe"])
+        check(finder() == "v1.15 by date", "installed.py names it too, with no network (%r)" % finder())
+        open(prog, "w").write("a new install")
+        check(finder() == "release unknown", "a changed program file is not given the old judgement")
+        os.utime(prog, (now - 200 * day, now - 200 * day))
+        check(_o.by_hand_state(_name) == "own/older build", "older than every release still says so")
+    finally:
+        _o.latest, _o.releases, _o.apps_dir = _keep3[:3]
+        for k, v in (("LANES_STATE_DIR", _keep3[3]), ("LANES_OURS_APPS", _keep3[4])):
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(t2, ignore_errors=True)
     print(f"ours: {'FAIL' if fails else 'all passed'}")
     return 1 if fails else 0
 

@@ -68,8 +68,23 @@ def app_found(folder, exe):
             with open(os.path.join(d, "lanes-release.txt"), encoding="utf-8") as f:
                 return f.read().strip() or "release unknown"
         except OSError:
-            return "release unknown"
+            return judged_by_hand(folder, os.path.join(d, exe)) or "release unknown"
     return find
+
+
+def judged_by_hand(folder, program_file):
+    """F-495 (0.137.6): an app installed from its own download has no Lanes note; the update check (ours.py) judges
+    its release from the program file's date and notes it for this file and size. A changed file = no answer."""
+    p = os.path.join(os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes"),
+                     "by-hand-releases.json")
+    try:
+        rec = json.load(open(p, encoding="utf-8")).get(folder) or {}
+        st = os.stat(program_file)
+        if rec.get("release") and rec.get("mtime") == int(st.st_mtime) and rec.get("size") == st.st_size:
+            return rec["release"]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
 
 
 def simulator_found():

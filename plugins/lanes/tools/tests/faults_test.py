@@ -178,6 +178,18 @@ FMOD.store(B, _book)
 rc, out = f(["check", "--close"])
 check("a fault nobody fixed" in read("FAULTS.md").split("## FIXED")[0], "a row that says it is not fixed is never closed by the check")
 
+# 4c. F-496 (0.137.6): a written fix that waits for a run nobody has done yet is not proved by silence
+_book = FMOD.load(B)
+for _i, _words in enumerate(("test passes here, to be seen on the Workshop's next job", "built, to be worn",
+                             "not yet re-tried by a stranger", "not run yet", "seen working only with its next game run")):
+    _book.rows["written"].append("- `F-09%d` lanes · 🟡 written %s (%s) · a run-only fault %d" % (_i + 1, OLD, _words, _i))
+FMOD.store(B, _book)
+rc, out = f(["check", "--close"])
+_open = read("FAULTS.md").split("## FIXED")[0]
+check(all("a run-only fault %d" % _i in _open for _i in range(5)),
+      "a fix that waits for a run (to be seen, to be worn, not run yet ...) is never closed by silence")
+check("waits for a run" in out, "the check lists them as waiting for a run (%s)" % out[-120:])
+
 # 5. the Keeper's code job becomes a Lanes fault
 rc, out = sh([sys.executable, os.path.join(TOOLS, "keeper.py"), "tofault", "2026-11-11-224001-lanes-test.md"], env=ENV)
 check(rc == 0 and "is now Lanes fault F-" in out, "a Keeper code job becomes a Lanes fault (%s)" % out[-90:])

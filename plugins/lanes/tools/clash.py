@@ -490,9 +490,13 @@ def pid_alive(pid):
     return os.path.exists("/proc/%d" % pid)
 
 
-def dead_tool_lock(rec):
+def dead_tool_lock(rec, me=""):
+    """a program's lock whose program has ended. me (F-494, 0.137.6): also the GitHub copy of a lock THIS PC took: the
+    end drops the file here first and GitHub after, and while the GitHub half lagged (2026-12-21 04:00) the ended
+    `gd.py sifted` refused the same session's next two. Only this PC can tell whether its own program still runs."""
     m = re.match(r"^tool-(\d+)$", rec.get("session", ""))
-    return bool(m) and rec["where"] == "this PC" and not pid_alive(int(m.group(1)))
+    here = rec.get("where") == "this PC" or (bool(me) and rec.get("machine") == me)
+    return bool(m) and here and not pid_alive(int(m.group(1)))
 
 
 LIVE_LINE = re.compile(r"^LIVE:\s+/(?:lm|ms)\s+(\d{4}-\d\d-\d\d)\s+(\d\d:\d\d)\s+(.+?)\s*$", re.M)
@@ -545,7 +549,7 @@ def blockers(c, name, project, session, remote, owner="", game="", continue_run=
     me = FL.me(c)
     found = []
     for rec in local_locks() + remote:
-        if rec["job"] not in JOBS or age_h(rec["when"]) >= JOBS[rec["job"]].get("stale_h", STALE_H) or dead_tool_lock(rec):
+        if rec["job"] not in JOBS or age_h(rec["when"]) >= JOBS[rec["job"]].get("stale_h", STALE_H) or dead_tool_lock(rec, me):
             continue
         if window_gone(rec, me):
             continue    # 0.131.0: its window has closed, so whatever it held is over

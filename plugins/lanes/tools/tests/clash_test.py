@@ -170,6 +170,24 @@ def main():
         child.kill()
     C.release(c1, "menu")
 
+    # F-494 (2026-12-21 04:00): Gold Digger's step lock is dropped here first, then on GitHub; when the GitHub half
+    # lags, the GitHub copy of THIS PC's ended program refused the same session's next `gd.py sifted`
+    on("pc1")
+    dead = {"machine": "PC1", "since": C.now_text(), "job": "gd", "project": "all", "session": "tool-999999"}
+    git(c1["board"], "fetch", "-q")
+    check(L.push_change(c1["board"], C.lock_text(dead), "test: an ended program's lock left on GitHub", rel=C.remote_rel("gd", "gd")),
+          "(set-up) an ended program's Gold Digger lock sits on GitHub, none here")
+    ok, line = C.take(c1, "gd", session="tool-%d" % os.getpid())
+    check(ok, "the GitHub copy of this PC's ended program holds nothing: " + line)
+    C.release(c1, "gd")
+    on("pc2")
+    git(c1["board"], "fetch", "-q")
+    check(L.push_change(c1["board"], C.lock_text(dead), "test: again", rel=C.remote_rel("gd", "gd")), "(set-up) again")
+    check(not C.take(c2, "gd", session="tool-%d" % os.getpid())[0],
+          "... but the other PC cannot tell whether that program runs, so it still waits")
+    on("pc1")
+    C.release(c1, "gd")
+
     # a lock that ran out is taken away, not only ignored (0.107.0: three sat on GitHub for three days, their files
     # still on the PC that took them, so the sweep's "no file here" rule never matched)
     on("pc1")

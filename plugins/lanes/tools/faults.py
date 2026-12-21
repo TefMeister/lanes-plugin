@@ -47,6 +47,10 @@ import featureid as FID  # noqa: E402
 
 FEATURE = "faults"
 CHECK_DAYS = 14                        # a written fix with no sign of the fault for this long is checked
+# F-496 (0.137.6): words that say a written fix has not been seen working yet, because it needs a run nobody did
+WAITS_FOR_RUN_RE = re.compile(r"to be (?:seen|worn|tested|tried|checked)|not (?:yet )?(?:re-?)?(?:tried|tested|run|worn|seen)"
+                              r"|not run yet|untested|seen working only|waits? for (?:a|the|its) (?:next )?(?:run|job|test|"
+                              r"tour|game run)|still waits for", re.I)
 FILE = "FAULTS.md"
 NEW_HEAD = """# Faults
 
@@ -316,7 +320,7 @@ def cmd_check(b, args):
     book = load(b)
     close = "--close" in args
     later = "\n".join(r for k in ("queue", "games") for r in book.rows[k])
-    due = []
+    due, runs = [], []
     for r in book.rows["written"]:
         m = ROW_RE.match(r)
         fid = m.group(1) if m else ""
@@ -324,9 +328,13 @@ def cmd_check(b, args):
         if re.search(r"not fixed|no fix yet|unfixed", r, re.I):
             continue
         if due_for_check(r) and not (fid and re.search(r"\b%s\b" % re.escape(fid), later)):
-            due.append(r)
+            # F-496 (0.137.6): silence proves a fix only when the fault would show by itself in ordinary use; a fix
+            # that waits for a run nobody has done yet (a headset tour, a stranger's job) is listed, never closed
+            (runs if WAITS_FOR_RUN_RE.search(r) else due).append(r)
     for r in due:
         print("  %s  %s" % ("CHECKED" if close else "due", short(r, 120)))
+    for r in runs:
+        print("  waits for a run  %s" % short(r, 120))
     if close and due:
         stamp = date.today().isoformat()
         for r in due:
@@ -336,7 +344,8 @@ def cmd_check(b, args):
         store(b, book)
         save(b, [path_of(b)], "Faults: %d written fix(es) checked by evidence (%d days, no sign)" % (len(due), CHECK_DAYS),
              args)
-    print("faults: %d written fix(es) %s" % (len(due), "checked and moved to FIXED" if close else "due for the check"))
+    print("faults: %d written fix(es) %s" % (len(due), "checked and moved to FIXED" if close else "due for the check")
+          + ("; %d wait for a run (not closed by silence)" % len(runs) if runs else ""))
     return 0
 
 

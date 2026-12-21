@@ -171,6 +171,39 @@ def mark(name, release):
     open(os.path.join(d, MARKER), "w", encoding="utf-8").write(release + "\n")
 
 
+def releases(repo):
+    fake = os.environ.get("LANES_OURS_FAKE")
+    if fake:
+        return json.load(open(fake, encoding="utf-8")).get(repo + " releases") or []
+    return outside.releases(repo)
+
+
+BY_HAND_NOTE = "by-hand-releases.json"   # F-495: what the update check judged, for installed.py (never in the app's folder)
+
+
+def by_hand_file():
+    return os.path.join(os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes"),
+                        BY_HAND_NOTE)
+
+
+def remember_by_hand(folder, program_file, state):
+    """note the judged release beside the program file's date and size: installed.py reads it with no network, and a
+    changed file (a new install) makes the note stale by itself"""
+    try:
+        st = os.stat(program_file)
+        p = by_hand_file()
+        try:
+            data = json.load(open(p, encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        data[folder] = {"release": state, "mtime": int(st.st_mtime), "size": st.st_size}
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(data, f, indent=2, sort_keys=True)
+    except OSError:
+        pass
+
+
 def latest(repo):
     fake = os.environ.get("LANES_OURS_FAKE")
     if fake:
@@ -335,7 +368,16 @@ def by_hand_state(name, rel=None):
         tag = release_date.judge(where(name), os.path.join(where(name), t["exe"]), rel)
     except Exception:  # noqa: BLE001 - no network: say what is known
         return BY_HAND_UNKNOWN
+    prog = os.path.join(where(name), t["exe"])
+    if not tag and rel and rel.get("tag_name"):
+        try:   # F-495 (0.137.6): older than the newest: which release was out when it was written
+            older = release_date.by_date(prog, releases(t["repo"]))
+        except Exception:  # noqa: BLE001
+            older = ""
+        if older and older != rel["tag_name"]:
+            tag = older + " by date"
     if tag:
+        remember_by_hand(t["folder"], prog, tag)
         return tag
     return "own/older build" if rel and rel.get("tag_name") else BY_HAND_UNKNOWN
 
