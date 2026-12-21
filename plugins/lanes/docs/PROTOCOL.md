@@ -2151,7 +2151,16 @@ run on the PC's own NVIDIA card with no sign-in, no credits and no filter.
   4c117c3), runs on its own without ComfyUI (inside ComfyUI its worker stopped without a word while loading), with
   the tiled decoder off (the rebuilt part lacks it) and the add-on's import of it made optional (`.orig` kept).
 - **Where:** `makers_dir =` in lanes.conf, else ~/Lanes AI makers: `models/` (joined into ComfyUI's model folders as
-  `LanesMakers`), `trellis2/` and `voices/` (their own Python 3.12 environments) and `scripts/`. About 52 GB in all.
+  `LanesMakers`), `trellis2/` and `voices/` (their own Python 3.12 environments), `animate/` and `scripts/`. About
+  66 GB in all.
+- **Bones and moves (`animate`, 0.137.5, F-446):** SkinTokens (VAST-AI-Research, MIT, pinned at 273b691) in its own
+  Python 3.11 made by uv inside `animate/SkinTokens` (torch 2.7.0 for CUDA 12.8, diffusers 0.35.2 and transformers
+  4.57.1 pinned: newer ones break it), flash-attn swapped for PyTorch's own attention by our
+  `skintokens_windows_patch.py`; the CMU motion-capture library in BVH (`animate/cmu-bvh`, 2,548 moves, 4.2 GB; free
+  for any use, credit line in free-mod-animations' CREDITS.md); our scripts (`animate/free-mod-animations/scripts`:
+  `automap_human.py`, `retarget.py`, `beast_walk.py`, `beast_variant.py`, `inspect_rig.py`, `decimate_glb.py`, run
+  by Blender headless). Proven from zero on the Build PC 2026-12-21: installed in 4 minutes, the repo's giraffe rigged
+  with 47 bones, a human rigged and given a CMU walk. About 14 GB of graphics memory while rigging.
 - **The scripts** (copied to `<makers_dir>/scripts`): `comfy_gen.py "<prompt>"` (a picture), `prep_square.py <in>
   <out>` (white background and a square, before any 3D maker: a wide picture otherwise loses its ends, an off-white
   background becomes a floor plate), `trellis2_make.py <picture> <out.glb>` (run with trellis2's own Python),

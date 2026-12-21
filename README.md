@@ -121,6 +121,8 @@ Unity and Unreal helpers.
 - **TRELLIS.2: a picture into a 3D model with colours:** a textured model ready for Blender in about two minutes.
 - **Kokoro + Chatterbox: voices from text:** spoken lines, or a voice copied from a recording (with its owner's yes).
 - **Stable Audio 3: sound effects from text:** describe a sound and get it.
+- **SkinTokens + the CMU moves: bones and moves for your models:** a model gets its bones by itself, then a walk, a
+  run or a punch from 2,548 recorded moves, or an animal's trot from our scripts.
 
 Each comes with its makers, links, licence and an honest warning.
 
@@ -331,7 +333,8 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
   a 3D model with colours (TRELLIS.2), voices (Kokoro, Chatterbox) and sound effects
   (Stable Audio 3), all made on your own NVIDIA card: no sign-in, no credits, nothing refused. ⚠️ TRELLIS.2 is not
   meant for cards under 24 GB of graphics memory; Lanes makes it run on 16 GB GeForce 50-series cards with community-rebuilt
-  parts (proven on a GeForce 5080; other cards untested). About 52 GB if you tick all four.
+  parts (proven on a GeForce 5080; other cards untested). Bones and moves for your models (SkinTokens, the CMU motion-capture library
+  and our free-mod-animations scripts) came in 0.137.5. About 66 GB if you tick all five.
 - **Ideas, from anywhere.** Jot an idea into your ideas repo, even from your phone's browser. The next
   session files it under the right game, and that game's next session lists it for you to pick from.
 
@@ -441,7 +444,7 @@ any project. Expect changes: `/lanes:update` tells you what is new and never ins
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.137.4`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.137.5`, public, in daily use |
 
 ## Modding games?
 

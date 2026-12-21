@@ -43,6 +43,8 @@ COMFY_COMMIT = "c1739380c"           # ComfyUI, 2026-08-18: TRELLIS.2's code imp
 TRELLIS2_NODES_COMMIT = "4c117c3"    # visualbruno/ComfyUI-Trellis2, 2026-12-10
 SM120_RELEASE = "MakitaToki/trellis2-blackwell-wheels"
 SM120_TAG = "v1.0-sm120"
+SKINTOKENS_COMMIT = "273b691"        # VAST-AI-Research/SkinTokens, proven from zero on the Build PC 2026-12-21 (F-446)
+SKINTOKENS_PINS = ["diffusers==0.35.2", "transformers==4.57.1", "scipy", "numpy==1.26.4"]   # newer ones break it
 
 # name: what it is. `needs` = other makers that must be got first; `gb` = disk space it takes.
 TOOLS = {
@@ -89,6 +91,20 @@ TOOLS = {
                 "ComfyUI, with the model made for sound effects",
         "warning": "Stability AI's community licence: free for hobby use and small businesses, read it before selling",
         "gb": 4, "needs": ["comfyui_flux"], "vram_gb": 6},
+    "animate": {
+        "label": "SkinTokens + the CMU moves: bones and moves for your models",
+        "makers": "VAST-AI-Research (SkinTokens), Carnegie Mellon University (the CMU motion-capture library; BVH "
+                  "conversion by Bruce Hahne, mirror una-dinosauria), Tefa (the free-mod-animations scripts)",
+        "links": [GH + "VAST-AI-Research/SkinTokens", HF + "VAST-AI/SkinTokens",
+                  GH + "una-dinosauria/cmu-mocap", GH + "TefMeister/free-mod-animations"],
+        "what": "gives a made model its bones by itself (SkinTokens: about a minute a model, MIT licence), then makes "
+                "it move: people take any of 2,548 recorded CMU moves (walk, run, punch ...; free for any use), "
+                "animals get a hand-made trot from our beast_walk script, and new looks come without re-rigging. "
+                "The scripts (free-mod-animations, MIT) run in Blender",
+        "warning": "SkinTokens uses about 14 GB of graphics memory (close ComfyUI first); a weapon fused into a "
+                   "model's body bends with its arm, so cut weapons off first. Anything released with CMU moves "
+                   "carries their credit line (in free-mod-animations' CREDITS.md)",
+        "gb": 14, "needs": [], "vram_gb": 14},
 }
 
 MODELS = {   # maker -> (url, subfolder of <makers_dir>/models)
@@ -205,13 +221,13 @@ def say(msg, log):
     print("  " + msg, flush=True)
 
 
-def run(cmd, log, cwd=None, check_ok=True):
+def run(cmd, log, cwd=None, check_ok=True, env=None):
     shown = " ".join(str(c) for c in cmd)
     if FAKE:
         say(f"would run: {shown}", log)
         return ""
     r = hidden.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True, timeout=STEP_TIMEOUT_S,
-                   encoding="utf-8", errors="replace")
+                   encoding="utf-8", errors="replace", env=env)
     if check_ok and r.returncode != 0:
         raise RuntimeError(f"{shown[:120]} failed: {(r.stderr or r.stdout).strip()[-400:]}")
     return r.stdout
@@ -409,7 +425,57 @@ def get_trellis2(log):
     say("TRELLIS.2 ready: the first model takes about 3 minutes longer once (it tunes itself to the card)", log)
 
 
-GETTERS = {"comfyui_flux": get_comfyui_flux, "trellis2": get_trellis2, "voices": get_voices,
+def uv_exe(log):
+    """uv (Astral), which makes SkinTokens' own Python 3.11 inside its folder; installed quietly when missing."""
+    found = shutil.which("uv")
+    if found or FAKE:
+        return found or "uv"
+    run([hidden.python_exe(), os.path.join(HERE, "quiet_install.py"), "run", "winget:astral-sh.uv"], log)
+    links = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "uv.exe")
+    found = shutil.which("uv") or (links if os.path.isfile(links) else None)
+    if not found:
+        raise RuntimeError("uv could not be found or installed (winget astral-sh.uv)")
+    return found
+
+
+def get_animate(log):
+    """F-446 (0.137.5): the rigging set, exactly as proven from zero on the Build PC on 2026-12-21 (install 4 min,
+    the repo's giraffe rigged with 47 bones; a human rigged and given a CMU walk with the public scripts)."""
+    folder = os.path.join(root(), "animate")
+    st = os.path.join(folder, "SkinTokens")
+    env = dict(os.environ, UV_CACHE_DIR=os.path.join(folder, ".uv-cache"),
+               UV_PYTHON_INSTALL_DIR=os.path.join(folder, ".uv-python"), HF_HOME=os.path.join(st, ".hf"),
+               PYTHONIOENCODING="utf-8")
+    uv = uv_exe(log)
+    if not os.path.isdir(os.path.join(st, ".git")):
+        run(["git", "clone", "-q", GH + "VAST-AI-Research/SkinTokens.git", st], log)
+    run(["git", "-C", st, "checkout", "-q", SKINTOKENS_COMMIT], log)
+    py = os.path.join(st, ".venv", "Scripts", "python.exe")
+    if not os.path.isfile(py):
+        run([uv, "venv", "--python", "3.11", os.path.join(st, ".venv")], log, cwd=st, env=env)
+    run([uv, "pip", "install", "--python", py, "torch==2.7.0", "torchvision==0.22.0", "--index-url", TORCH_INDEX],
+        log, cwd=st, env=env)
+    run([uv, "pip", "install", "--python", py, "-r", "requirements.txt"] + SKINTOKENS_PINS, log, cwd=st, env=env)
+    fma = os.path.join(folder, "free-mod-animations")
+    if not os.path.isdir(fma):
+        run(["git", "clone", "-q", "--depth", "1", GH + "TefMeister/free-mod-animations.git", fma], log)
+    else:
+        run(["git", "-C", fma, "pull", "-q"], log, check_ok=False)
+    # flash-attn has no Windows build for the GeForce 50-series: our patch swaps in PyTorch's own attention
+    patch = os.path.join(fma, "scripts", "skintokens_windows_patch.py")
+    if not FAKE:
+        shutil.copy2(patch, os.path.join(st, "skintokens_windows_patch.py"))
+    run([py, "skintokens_windows_patch.py"], log, cwd=st, env=env)
+    run([py, "download.py", "--model"], log, cwd=st, env=env)
+    cmu = os.path.join(folder, "cmu-bvh")
+    if not os.path.isdir(cmu):
+        run(["git", "clone", "-q", "--depth", "1", GH + "una-dinosauria/cmu-mocap.git", cmu], log)
+    run([py, "-c", "import torch; assert torch.cuda.is_available(), 'no CUDA'; print('ok')"], log, cwd=st, env=env)
+    say(f"bones: {st} (demo.py --input <model.glb> --output <rigged.glb> --use_transfer, with HF_HOME={st}\\.hf)", log)
+    say(f"moves: {cmu}\\data (2,548 .bvh; frame 1 of each is a T-pose); scripts: {fma}\\scripts", log)
+
+
+GETTERS = {"animate": get_animate, "comfyui_flux": get_comfyui_flux, "trellis2": get_trellis2, "voices": get_voices,
            "stable_audio": lambda log: get_models_only("stable_audio", log)}
 
 
