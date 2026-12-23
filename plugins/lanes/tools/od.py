@@ -11,7 +11,8 @@ worn in a game, three apps had no download at all, and the skills page was 67 da
   2. TOOLS WITH NO DOWNLOAD: an app or add-on of ours (it has install.ps1, build.bat or a dist/*.zip) with no release
      at all; a library with no one-zip download link on its front page (archive/refs/heads/main.zip).
   3. TEXTS ON GITHUB: descriptions and front pages behind the work, and catalog pages missing a tool (gu_texts.py,
-     /gu section 5 until 0.94.0).
+     /gu section 5 until 0.94.0). A game's own page that tells an old story: its dated part behind the work, no word of
+     where the game stands, or not saying that it is paused (standing.py, 0.138.0).
   4. LANES AND THE SKILLS PAGE: a public tool of ours Lanes does not offer, a connector the skills page never names
      (/gu section 6 until 0.94.0).
 
@@ -28,6 +29,7 @@ import sys
 import gu
 import gu_texts
 import lanes_common
+import standing
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
@@ -138,7 +140,8 @@ def scan(as_json):
     owner = gu.texts_owner()   # 0.121.1: falls back to the account gh is logged into (issue #7)
     behind, missing, err = downloads(owner) if owner else (
         [], [], "not set up: gh is not logged in here and lanes.conf has no texts_owner = <account>")
-    report = {"behind": behind, "missing": missing, "error": err, "texts": gu.texts_report(),
+    texts = gu.texts_report()          # fetches every copy, so the games' own pages below are read at GitHub's newest
+    report = {"behind": behind, "missing": missing, "error": err, "texts": texts, "standing": standing.check(),
               "coverage": gu.coverage_report()}
     if as_json:
         print(json.dumps(report, indent=1))
@@ -167,8 +170,11 @@ def scan(as_json):
         for r in t["repos"]:
             for f in r["flags"]:
                 print(f"   {r['name']}: {f}")
-        if not t["repos"]:
-            print("   nothing found by the checks; still read each description once against the project's notes")
+        for name, found in report["standing"].items():
+            for f in found:
+                print(f"   {name}: {f}")
+        if not t["repos"] and not report["standing"]:
+            print("   nothing found by the checks; still read each description and front page against the project's notes")
     print("4. Lanes and the skills page keep up")
     c = report["coverage"]
     if c["error"]:

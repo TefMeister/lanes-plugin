@@ -54,9 +54,15 @@ look older than it is.
    a status part unchanged for weeks while work landed. Since 0.94.2 it also reads the pages that sum up every
    project (the profile README beside `frontpage =`, and INDEX.json): a row or index entry whose date is older than
    three commits of real work in its repo or folder (filed reports, notes, inboxes, front-page edits and estate-wide
-   sweeps do not count), or that names an older release than GitHub's newest. **Then the part no check can do:** read every public repo's
-   one-line description once against where the project stands, and the front-page rows that summarise them (a
-   profile page or index, if the account has one). Where they disagree:
+   sweeps do not count), or that names an older release than GitHub's newest. Since 0.138.0
+   (`standing.py`, PROTOCOL §57) it reads each game's own page too: a dated part ("Where it stands (2026-11-20)") two
+   weeks behind the work, a page that never says where the game stands, a paused game whose page or `mod/README.md`
+   does not say so, and a page without the front page's newest sentence (`standing.py sync` puts it there).
+   **Then the part no check can do:** read every public repo's one-line description, **and the first screen of each
+   game's own page**, once against where the project stands on its board, and the front-page rows that summarise them
+   (a profile page or index, if the account has one). A date can be new while the story is old: on 2026-12-23 a page
+   tidied five days earlier still told the story of a version given up two weeks before. A line that says somebody
+   else is making a mod is checked at that maker's own page (two of them had come out). Where they disagree:
    - **Learn the true state first**, from the project's own board, notes and newest release, never from memory. A
      status line is a claim: write only what those say, in plain words, dated where it helps.
    - **Fix the text where it lives:** `gh repo edit <owner>/<repo> --description "..."` for a description; for a

@@ -1269,6 +1269,15 @@ else
   fail "od_false_alarms_test.py failed"
 fi
 echo
+echo "standing.py - the front page's sentence reaches the game's own page, and an old page is named (0.138.0, F-556)"
+if out=$("$PY" "$HERE/standing_test.py" 2>&1); then
+  ok "$(printf '%s\n' "$out" | tail -n 1)"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "standing_test.py failed"
+fi
+
+echo
 echo "clash.py - what must not run at the same time is kept apart, on one PC and across both (lanes-next)"
 if out=$("$PY" "$HERE/clash_test.py" 2>&1); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"

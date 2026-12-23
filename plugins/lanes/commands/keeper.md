@@ -47,7 +47,9 @@ example to change the plugin itself: that session shows a short plan and waits f
 3. Checks on everything uploaded this round: nothing that identifies a person (the privacy guard already refused
    such a push; read its refusal, never skip it), no untouched app file, nothing over the host's size limit, spelling
    of what a visitor reads.
-4. `python "${CLAUDE_PLUGIN_ROOT}/tools/keeper.py" round --mark`, then the report: three or four plain lines (what
+4. `python "${CLAUDE_PLUGIN_ROOT}/tools/keeper.py" round --mark` (with the extra `standing` on it also copies each
+   game's front-page sentence onto that game's own page, PROTOCOL §57: so **push the front page first**, keep the
+   sentence under 700 characters, and put any `refused` or `not copied` line in the report), then the report: three or four plain lines (what
    was uploaded, what was refreshed, what is wrong, what is due). **Something wrong** is also sent to the session
    that builds as ONE line (the session list names it). Nothing wrong: stay quiet, it is working.
 

@@ -1710,7 +1710,8 @@ be shiny and has the latest stuff"*. `/lanes:od` (`tools/od.py`, `commands/od.md
    docs, tests and ideas do not count. Read at GitHub's newest state (each clone is fetched), never an unpulled copy.
 2. **Tools with no download:** an app or add-on (install.ps1, build.bat or a dist zip) with no release; a library
    without a one-zip link (`archive/refs/heads/main.zip`) on its front page. `od_skip =` leaves a repo alone.
-3. **Texts on GitHub** and catalog pages (0.69.0 and 0.91.0, in section 23; moved from `/gu`).
+3. **Texts on GitHub** and catalog pages (0.69.0 and 0.91.0, in section 23; moved from `/gu`), and since 0.138.0 each
+   game's own page (section 57).
 4. **Lanes and the skills page** (section 40's checks, moved from `/gu`).
 
 Publishing a download of our own tool needs no question, once its own tests pass; it carries `SHA256SUMS.txt` and
@@ -2186,3 +2187,27 @@ run on the PC's own NVIDIA card with no sign-in, no credits and no filter.
 - **Credits:** Comfy Org, Black Forest Labs, Microsoft, visualbruno, MakitaToki, hexgrad, Resemble AI,
   Stability AI; each link is in makers.py and on the extras page. A new maker is one entry in `TOOLS` there.
 
+## 57. Where it stands, written once (0.138.0, 2026-12-23)
+
+Tefa, 2026-12-23, after a game's GitHub page had told the story of its given-up first version for two weeks: *"i
+thought slash command od took care of those things? or maybe there is not really a way to link what has been done on
+all these games to github directly?"* That evening 19 paused games' pages did not say so, and two still called another
+maker's finished mod "being made". The plan (one sentence written once, shown in both places) got a yes the same day.
+
+- **Where the sentence comes from.** The session that builds hands over one sentence when something moved forward
+  (`parcel.py send <project> --note "..."`), and the Keeper writes it into the front page's row (section 47). That was
+  the end of it: the game's own page was nobody's job.
+- **`tools/standing.py sync`** copies that sentence, with the row's date, onto the game's own `README.md`: one marked
+  line under the page's own "Where it stands" part (what a person wrote there stays), or in a new part above the first
+  heading. `keeper.py round --mark` runs it, so no round can forget it. Change the row, never the line.
+- **Only games** (tables whose first column is Game, Project or App), only a repo with one row, never one named in
+  `standing_skip =`. A paused game's page is left alone when it says so itself. A sentence over 700 characters is not
+  copied and is named: it is an essay, and the front page should not carry it either.
+- **How it writes.** Through a spare folder made from GitHub's newest state, never through a working copy, so a
+  session's branch and unsaved files are not touched. The PC's own git hooks run (the privacy guard), a refusal is a
+  refusal, a push that came in between is kept and the line is built again on top of it, and nothing is ever forced.
+- **`/lanes:od` now reads those pages** (with or without the extra): a dated part two weeks behind the work, a page
+  that never says where the game stands, a paused game whose page or `mod/README.md` does not say so. What no check
+  can see is a story that is no longer true under a fresh date: that stays the reading step of `/lanes:od`.
+
+On or off: `standing` (it writes to public pages, so it is asked, never assumed).

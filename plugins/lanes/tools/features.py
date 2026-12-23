@@ -236,6 +236,11 @@ FEATURES = {
                "one_pc": "the windows that build never upload: they save their work and hand it over, and it is "
                          "uploaded in the background, with your GitHub pages kept up to date",
                "link": GH + "docs/ONE-PC.md"},
+    # 0.138.0 (F-556, Tefa 2026-12-23): it writes to a project's own public page, so it is asked, never assumed
+    "standing": {"label": "Where it stands, written once", "set": "everyday", "ask_on_update": True,
+                 "what": "the one sentence about a game on your GitHub front page is also put on that game's own "
+                         "page, so the two never tell different stories; nothing else on the page is touched",
+                 "link": PROTO_LINK + "57-where-it-stands-written-once-01380-2026-12-23"},
     # 2026-11-25 (Tefa: "you really need to learn how to work on the background so i can use the pc at the same time"):
     "backstage": {"label": "Games run behind your windows", "set": "everyday", "ask_on_update": True,
                   "what": "when Claude starts or drives a game, its window is kept behind yours (or off the "

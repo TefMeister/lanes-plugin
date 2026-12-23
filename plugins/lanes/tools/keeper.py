@@ -26,7 +26,8 @@ THE SESSION THAT BUILDS (the developer side)
 
 THE KEEPER (a session on the Keeper PC, or the Keeper session on this PC): /lanes:keeper runs these
     python keeper.py round [--mark]   the work list: queued jobs, what was uploaded since the last round (with each
-                                      hand-over's note), regular jobs due. --mark: this round is done. One round at a
+                                      hand-over's note), regular jobs due. --mark: this round is done, and each game's
+                                      front-page sentence goes onto its own page (standing.py, 0.138.0). One round at a
                                       time: another window's round running stops it with exit 3 (0.112.0)
     python keeper.py wanted [--pull]  one line: how many things wait for a round (what the doorman asks before
                                       it starts a round by itself)
@@ -50,6 +51,7 @@ Tests set LANES_CONFIG and LANES_STATE_DIR.
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import date, datetime
@@ -70,6 +72,7 @@ def default_jobs():
     return [("fullscan", str(e), "/lanes:fullscan",
              "the %s check-up of everything on GitHub and on this PC" % interval.habit(e))]
 GIT_TIMEOUT_S = 120
+STANDING_TIMEOUT_S = 300   # every game page looked at, a few of them pushed
 ROUND_SHOWS_DAYS = 14
 
 
@@ -564,7 +567,21 @@ def cmd_round(mark):
         save_state(st)
         round_finished()
         print("\nround marked done.")
+        copy_standing()
     return 0
+
+
+def copy_standing():
+    """0.138.0 (F-556): each game's sentence on the front page also goes onto the game's own page (standing.py). Here,
+    in the step every round ends with, so it cannot be forgotten; whatever happens, the round stays marked done."""
+    import features
+    if not front_pages() or not features.is_on("standing"):
+        return
+    try:
+        r = tool("standing.py", "sync", timeout=STANDING_TIMEOUT_S)
+        print(((r.stdout or "") + (r.stderr or "")).strip() or "where it stands: standing.py said nothing (run it by hand)")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("where it stands: the games' own pages were NOT brought level (%s): run `standing.py sync`" % e)
 
 
 def round_finished():

@@ -1,7 +1,7 @@
 {
   "name": "lanes",
   "description": "Lanes turns Claude Code into a game developer: skills, helper programs and checks for PC VR mods of flat-screen games first, and for game development in general: 3D models, sounds, voices and animations, made and tested by Claude itself. Among them: tools that see and drive a running game, a robot VR tester, a shared work board, and session lanes that keep several Claude sessions out of each other's way.",
-  "version": "0.137.6",
+  "version": "0.138.0",
   "author": {
     "name": "TefMeister"
   },

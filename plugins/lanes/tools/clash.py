@@ -284,6 +284,9 @@ ROWS = {
     "hook:handon-brief": free("reads the hand-on folder at session start; removes only close requests whose window is gone"),
     "command:keeper": free("the Keeper's round: one Keeper, and receiving holds its own lock"),
     "command:next": free("opens a window of its own and closes only its own"),
+    "feature:standing": part("od"),
+    "tool:standing.py": free("writes one marked line through a spare folder on GitHub's newest state; when somebody "
+                             "pushes first it is built again on top of theirs, never forced"),
     "tool:keeper.py": free("each queued job is its own file; the jobs list is appended to, one line a time"),
     "tool:parcel.py": free("one sealed file per hand-over; receiving holds a lock, so two never unpack at once"),
     "tool:doorman.py": free("opens and closes windows; its uploads go through parcel.py's lock"),

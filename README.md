@@ -55,6 +55,7 @@ any of them later. This list grows with every Lanes version that adds something 
 - **No clashes:** things that must not run at once (two check-ups, two recordings, two games) are kept apart.
 - **Copies kept level with GitHub:** every copy on this PC is brought up to date after each session.
 - **Saving to GitHub in the background:** the windows that build hand their work over; a keeper uploads it.
+- **Where it stands, written once:** a game's one sentence on your front page also shows on its own page.
 - **Games run behind your windows:** Claude drives a game with a pretend game pad while you keep using the PC.
 - **Switch off only when everything is saved:** the PC switches itself off only once all work is on GitHub.
 
@@ -444,7 +445,7 @@ any project. Expect changes: `/lanes:update` tells you what is new and never ins
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.137.6`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.138.0`, public, in daily use |
 
 ## Modding games?
 
