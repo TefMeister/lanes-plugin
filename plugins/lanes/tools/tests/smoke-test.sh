@@ -37,7 +37,7 @@ fail() { printf '  FAIL  %s\n' "$1"; FAILED=1; }
 SIDE_BY_SIDE="${SIDE_BY_SIDE:-6}"
 RUN_WAIT_S=1800                                             # a test that never ends is a failure, not a wait for ever
 RUNS="$FIXDIR/runs"; mkdir -p "$RUNS"
-LONGEST="handover-fixture.sh keeper_test.py gu-fixture.sh clash_test.py featureid_test.py estate-fixture.sh"
+LONGEST="handover-fixture.sh keeper_test.py gu-fixture.sh clash_test.py featureid_test.py shiptest_test.py estate-fixture.sh"
 run_all() {
   local n
   for n in $LONGEST $(cd "$HERE" && ls -- *_test.py *-fixture.sh); do
@@ -1103,7 +1103,7 @@ else
   fail "gu-fixture.sh failed"
 fi
 # 0.127.0: tests added with 0.126.0 and 0.127.0 (the Workshop's pull requests #20 and #26, and issue #25)
-for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py parcel_sides_test.py; do
+for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py shiptest_test.py parcel_sides_test.py; do
   if out=$(run_test "$t"); then ok "$(printf '%s\n' "$out" | tail -n 1)"
   else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
 done

@@ -14,6 +14,9 @@ WHAT IT DOES
   `estate.py project <name> --public` ......... asked, the same way (0.78.0): the tool calls gh itself.
   `gh api` creating a repo (POST user/repos or orgs/<org>/repos) without private=true ... refused;
                                                 with private=false or visibility=public ... asked.
+  `gh release create` of a project whose test list before shipping (tools/shiptest.py, 0.139.0) still has
+  unticked entries .......................... asked, with how many; `--prerelease` (a test build) and
+                                                `--draft` pass, and so does a project with no list.
   Anything else ............................... passes, silent.
 
   `new_repos = public` in lanes.conf (or LANES_NEW_REPOS=public) switches the guard off for someone who
@@ -94,6 +97,26 @@ def judge(cmd):
     return None, ""
 
 
+def untested_upload(cmd, cwd):
+    """the question for a public upload of a mod whose test list is not ticked (0.139.0), or ''"""
+    for m in re.finditer(r"\bgh(?:\.exe)?\s+release\s+create\b([^;&|\n]*)", cmd):
+        args = m.group(1)
+        if re.search(r"--(prerelease|draft)\b|\s-[pd]\b", args):
+            continue
+        r = re.search(r"(?:-R|--repo)[ =]['\"]?(?:[^\s'\"/]+/)*([^\s'\"/]+)", args)
+        project = r.group(1) if r else os.path.basename((cwd or "").replace("\\", "/").rstrip("/"))
+        sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+        import featureid
+        import shiptest
+        u = shiptest.unticked(featureid.board([]), project) if project and shiptest.on() else None
+        if u and (u[0] or not u[2]):
+            return ("Lanes: %s still has %d of %d entries not ticked on its test list before shipping (%s). Allow it "
+                    "only if you want it uploaded anyway; a test build goes up with --prerelease." % (
+                        project, len(u[0]), len(u[1]),
+                        "the big test on build %s" % u[2][0] if u[2] else "the big test was never started"))
+    return ""
+
+
 def main():
     try:
         data = json.loads(sys.stdin.read() or "{}")
@@ -102,7 +125,12 @@ def main():
     if data.get("tool_name") not in ("Bash", "PowerShell"):
         return
     cmd = (data.get("tool_input") or {}).get("command") or ""
-    if ("gh" not in cmd and "estate.py" not in cmd) or conf_says_public():
+    if "gh" not in cmd and "estate.py" not in cmd:
+        return
+    question = untested_upload(cmd, data.get("cwd") or os.getcwd()) if "release" in cmd else ""
+    if question:
+        ask(question)
+    if conf_says_public():
         return
     verdict, reason = judge(cmd)
     if verdict == "ask":

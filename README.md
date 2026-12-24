@@ -51,6 +51,7 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Blink when Claude is done:** the taskbar button blinks when Claude finishes or waits for you.
 - **Keep full conversation logs:** copies kept past Claude Code's own 30-day clean-up.
 - **Feature IDs on board rows:** every test has a number; say it works and it comes off the list.
+- **Test list before shipping:** one list per mod of everything you changed, gone down before you upload it.
 - **Faults that get fixed, and no pile left alone:** every fault gets a number and an owner.
 - **No clashes:** things that must not run at once (two check-ups, two recordings, two games) are kept apart.
 - **Copies kept level with GitHub:** every copy on this PC is brought up to date after each session.
@@ -445,7 +446,7 @@ any project. Expect changes: `/lanes:update` tells you what is new and never ins
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.138.1`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.139.0`, public, in daily use |
 
 ## Modding games?
 

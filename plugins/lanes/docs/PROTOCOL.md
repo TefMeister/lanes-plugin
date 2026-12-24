@@ -2241,3 +2241,31 @@ maker's finished mod "being made". The plan (one sentence written once, shown in
   can see is a story that is no longer true under a fresh date: that stays the reading step of `/lanes:od`.
 
 On or off: `standing` (it writes to public pages, so it is asked, never assumed).
+
+## 58. The test list before shipping (0.139.0, 2026-12-25)
+
+Tefa, 2026-12-25: *"please retroactively fill in a log for things to check when the mod is finished and we run actual tests
+before shipping it, so we know exactly what we have changed and what to look for and try to break the mod ourselves, before
+uploading it anywhere. from now please do this with every mod we make"*; and: *"this logging must always have our ID system,
+... so that when we for example change the mod and remove a feature, then this line also gets removed from the log"*.
+
+- **One list per mod**, `ship-tests/<project>.md` on the board: one line per thing a player notices, with its feature ID (or
+  several), what we changed, what right looks like, how to try to break it, and who has seen it work so far, honestly
+  (built and never run is "nobody has tried it yet"). The board says what is still to do; this list says what was done.
+- **When a line is written:** the same session a feature is built, a fault is fixed or a test is passed (`shiptest.py add`,
+  `seen`). Our own tools, code tidying and dropped ideas are left off with a reason (`skip`), so nothing is left out in silence.
+- **What keeps it honest:** `shiptest.py missing` names every built or finished feature with no line, every line with no ID and
+  every number a board uses that the register (`feature-ids.md`) does not know. `featureid.py`'s save check says it before a
+  save counts as done, and the start-of-session rule (`hooks/shiptest-rule`) says how.
+- **A mod that was there before the list:** `shiptest.py draft <project>` prints the facts, `fill <project> <file>` writes the
+  whole list in one go, or nothing at all when one ID is wrong.
+- **Before an upload:** `start <project> <build>` clears the ticks, then the list is gone down on that one build: `tick`, or
+  `fail` (which files the fault with its own number). `ready` says whether anything is left. A GitHub release of that project
+  asks first while lines are unticked (`hooks/repo-guard.py`); a pre-release or a draft passes, since a test build is allowed
+  to be broken.
+- **A feature that leaves the mod** leaves everywhere at once: `featureid.py remove <project> <ID> --quote "<the person's
+  words>"` takes its line off this list and its rows off the board, and leaves one dated note. Its number is never used again.
+- **The wider rule:** any log, list or register that will grow gets an ID per entry from its first day, a way to remove by
+  that ID, and a check that names entries without one.
+
+On or off: `ship_tests`.

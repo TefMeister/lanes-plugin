@@ -189,6 +189,13 @@ FEATURES = {
                             "works, its newest test comes off the board and every older test of the same feature is "
                             "crossed off with it, and once a week you get one tick list of every test waiting for you",
                     "link": GH + "tools/featureid.py"},
+    # 0.139.0 (Tefa 2026-12-25): "so we know exactly what we have changed and what to look for and try to break the mod
+    # ourselves, before uploading it anywhere"
+    "ship_tests": {"label": "Test list before shipping", "set": "everyday",
+                   "what": "every mod keeps one list of everything that was changed, what to look at and how to try to "
+                           "break it, with who has seen it work so far; a finished feature without its line is named "
+                           "before a save counts as done, and an upload asks first while lines are still untested",
+                   "link": PROTO_LINK + "58-the-test-list-before-shipping-01390-2026-12-25"},
     # 0.135.0 (Tefa 2026-12-10): "we had a system of writing down the faults but not a system that actually does
     # anything about it"
     "faults": {"label": "Faults that get fixed, and no pile left alone", "set": "everyday",

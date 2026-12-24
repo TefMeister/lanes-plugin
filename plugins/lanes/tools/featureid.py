@@ -32,6 +32,9 @@ game: `## The Darkness (DRK) <!-- the-darkness-vr -->`.
     python featureid.py hold <project> "<why>"                     a game on hold: its tests leave the list (they
             [--row N]   only open row N (or 3,5 or 34-60)          stay on the board, nothing is closed)
     python featureid.py unhold <project> [--row N]                 back on the list
+    python featureid.py remove <project> <ID> --quote "<words>"    the feature leaves the project (0.139.0): its rows come
+                                                                   off the board, its line off the test list before
+                                                                   shipping, a dated note stays (shiptest.py)
 
 Common options: --no-push (commit only), --no-commit (write the files only), --board <path>.
 
@@ -643,9 +646,14 @@ def save_check(b=None, hours=12):
                 len(need), ", ".join(need), " ".join(need)))
         if drain:
             parts.append("inbox notes older than a week to drain: %s" % ", ".join("%s (%d)" % (p, old[p]) for p in drain))
+        # 0.139.0: a feature built or finished in this save has its line on the test list before shipping
+        import shiptest
+        no_line, note = shiptest.save_note(b, recent)
+        if note:
+            parts.append(note)
         if not parts:
             return [], ""
-        return sorted(set(need + drain)), "; ".join(parts) + " - before this save is done"
+        return sorted(set(need + drain + no_line)), "; ".join(parts) + " - before this save is done"
     except Exception:  # noqa: BLE001 - a check that cannot run never stops a save
         return [], ""
 
@@ -813,6 +821,13 @@ def main(argv):
         print(__doc__)
         return 2
     project = pos[1]
+    if cmd == "remove" and len(pos) >= 3:
+        quote = args[args.index("--quote") + 1].strip() if "--quote" in args and args.index("--quote") + 1 < len(args) else ""
+        if not quote:
+            print("featureid: refused: a feature leaves only on %s's words (--quote \"...\")" % person())
+            return 2
+        import shiptest
+        return in_turn(b, args, lambda: shiptest.remove_feature(b, project, pos[2], quote, args))
     if cmd in ("hold", "unhold"):
         return in_turn(b, args, lambda: cmd_hold(b, project, args, cmd == "hold"))
     if cmd == "show":

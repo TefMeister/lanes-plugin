@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SessionStart hook: the test list before shipping (0.139.0, 2026-12-25). Tells the session that every finished feature,
+# fixed fault or passed test puts its line on the project's list, through tools/shiptest.py. Tefa (2026-12-25): "so we
+# know exactly what we have changed and what to look for and try to break the mod ourselves, before uploading it
+# anywhere". Optional: the extra `ship_tests`. Silent on every failure path.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+PY=""
+for cand in python3 python py; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  "$cand" -c "" >/dev/null 2>&1 || continue
+  PY="$cand"; break
+done
+[ -n "$PY" ] || exit 0
+"$PY" "${PLUGIN_ROOT}/tools/features.py" is-on ship_tests >/dev/null 2>&1 || exit 0
+
+T="${PLUGIN_ROOT}/tools/shiptest.py"
+printf '%s' "TEST LIST BEFORE SHIPPING (lanes plugin): every mod keeps one list of everything that was changed (ship-tests/<project>.md on the board), gone down before any upload. A feature built, a fault fixed or a test passed in this session puts its line there the same session: \`python \"${T}\" add <project> <ID> \"<what we changed>\" --look \"<what right looks like>\" --break \"<how to attack it>\" --area \"<Hands | Weapons | ...>\" --seen \"<who, date, build: result>\"\`; one line per thing a player notices (more IDs with commas), a test of something already listed: \`seen <project> <ID> \"<who, date, build: result>\"\`; our own tools and dropped ideas: \`skip <project> <ID> \"<why>\"\`. Write only what was really seen: built but never run is \"nobody has tried it yet\". \`missing <project>\` names what has no line. When the person wants to ship: \`start <project> <build>\`, then every line is tried on that build and gets \`tick\` or \`fail\`, until \`ready\` says so." \
+  | "$PY" "${SCRIPT_DIR}/emit_context.py"
+exit 0
