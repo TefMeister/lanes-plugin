@@ -27,6 +27,7 @@ import os
 import subprocess
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -184,15 +185,7 @@ def save_note(b, me):
     """commit this PC's note alone (no other session's edit is swept in), then level with GitHub and upload; quiet when
     it fails (the close-out box still names the file then)"""
     rel = "%s/%s.json" % (FOLDER, me)
-    git(b, "add", "--", rel)
-    r = git(b, "commit", "-q", "-m", "installed: %s app note" % me, "--", rel)
-    if not r or r.returncode != 0:
-        return False
-    if not git(b, "rev-parse", "--abbrev-ref", "@{u}") or git(b, "rev-parse", "--abbrev-ref", "@{u}").returncode != 0:
-        return True
-    git(b, "pull", "-q", "--rebase", "--autostash")
-    p = git(b, "push", "-q")
-    return bool(p and p.returncode == 0)
+    return gitsave.save(b, [rel], "installed: %s app note" % me)[0] == "pushed"
 
 
 def record(b, me, app, release):
@@ -223,7 +216,7 @@ def scan(b, me):
 
 def others(b, me):
     """{pc: {app: {...}}} for every OTHER pc, from origin/main (falls back to this disk if there is no remote)."""
-    git(b, "fetch", "-q", "origin", "main")
+    git(b, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
     r = git(b, "rev-parse", "--verify", "-q", "origin/main")
     ref = "origin/main" if r and r.returncode == 0 else "HEAD"
     r = git(b, "ls-tree", "--name-only", f"{ref}:{FOLDER}")

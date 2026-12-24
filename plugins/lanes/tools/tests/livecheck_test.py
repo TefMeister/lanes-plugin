@@ -45,8 +45,13 @@ check("no ENGAGED while the log is not written", not any(l.startswith("ENGAGED")
 rider = run([(3, {"rider_ok": False}), (6, {"rider_ok": False}), (9, {"rider_ok": True})])
 check("0.134.0: a rider missing in the first seconds (its stamp lags while a game starts) is no FAIL",
       not any(l.startswith("RIDER FAIL") for l in rider))
-rider = run([(31, {"rider_ok": False}), (34, {"rider_ok": False}), (37, {"rider_ok": False}), (40, {"rider_ok": True})])
-check("a rider still missing after the grace time is said once (two looks in a row), and its return too",
+slow = run([(t, {"rider_ok": t >= 60, "collector_ok": t >= 60}) for t in range(3, 100, 3)])
+check("F-515: a rider and Collector that show after a minute (a heavy start) are no FAIL", slow == [
+    "ENGAGED ok: rider, Collector and the game's log all working"])
+late = run([(t, {"collector_ok": False}) for t in range(3, 100, 3)])
+check("... and a Collector that never shows still is, once", sum(l.startswith("COLLECTOR FAIL") for l in late) == 1)
+rider = run([(76, {"rider_ok": False}), (79, {"rider_ok": False}), (82, {"rider_ok": False}), (85, {"rider_ok": True})])
+check("a rider still missing after its time is said once (three looks in a row), and its return too",
       [l.split(":")[0] for l in rider] == ["RIDER FAIL", "RIDER ok", "ENGAGED ok"])
 blip = run([(31, {"rider_ok": False}), (34, {"rider_ok": True}), (37, {"collector_ok": False}), (40, {})])
 check("0.134.0: one missed look is never a FAIL", not any("FAIL" in l for l in blip))

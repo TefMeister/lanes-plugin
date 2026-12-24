@@ -54,6 +54,7 @@ STALE_H = FL.STALE_H
 TIME_FMT = FL.TIME_FMT
 EVERY, PC = "everywhere", "pc"
 GIT_TIMEOUT_S = 60          # a fetch or push to GitHub; a slow network must not hang a command
+EMPTY_LIVE_MIN = 45         # a /lm or /ms lock this old with no game chosen and no game running holds nothing (F-517)
 TAKE_ATTEMPTS = 3           # pushes refused because the other PC pushed first, before giving up
 ORPHAN_MIN_AGE_S = 180      # a GitHub lock of this PC with no file here is left over only once it is this old: a take
                             # writes the file here first and pushes after, so a younger one may still be on its way
@@ -117,6 +118,9 @@ JOBS = {
     "rider": {"label": "the BeG0nE helper (and the collector in it)", "alone": PC,
               "by": "rider.py start: one helper per PC (a running one is kept, or restarted when its code is older)",
               "why": "two would file every report and every game run twice"},
+    "maker": {"label": "a free local AI maker (ComfyUI, TRELLIS.2)", "alone": PC,
+              "by": "_memory.py beside the makers' scripts: the second one waits, and an idle ComfyUI gives its memory back",
+              "why": "each claims 12 to 29 GB of memory; two at once leave nothing for the other windows (2026-12-23)"},
     "live": {"label": "a game session (/lm, /ms, VR Bench's start, or a project's launcher)", "alone": PC,
              "why": "a PC runs one game at a time: two game sessions would fight over the screen, the keys, the headset and the frame-time numbers (Tefa, 2026-11-06: several /pd at once, only one live game). A game launched by hand holds it too, through the collector, until that game is closed (0.135.10, F-339)"},
     "lane": {"label": "/pd, /lm or /ms on one project", "alone": EVERY, "per_project": True,
@@ -259,6 +263,9 @@ ROWS = {
     "tool:installed.py": free("each PC writes only its own record"),
     "tool:root-sync.sh": free("each clone root belongs to one kind of session, and GitHub is the only meeting point"),
     "tool:begone.py": READ_ONLY, "tool:gate-scan.sh": READ_ONLY, "tool:git_leftovers.py": READ_ONLY,
+    "tool:connectors.py": free("reads the connector list; writes one small file for the window that is being opened"),
+    "tool:gentle.py": free("it only puts the script that calls it at a lower priority, or lets it wait for a game"),
+    "tool:gitsave.py": free("it IS the turn-taking for git saves: one at a time per GitHub repo on this PC"),
     "tool:features.py": free("each switch is one line in this PC's lanes.conf"),
     "tool:inspector.py": PER_SESSION, "tool:inspector_checks.py": LIBRARY, "tool:inspector_store.py": PER_SESSION,
     "tool:compact.py": PER_SESSION, "tool:session-log.py": PER_SESSION, "tool:run-log.sh": PER_SESSION,
@@ -544,6 +551,21 @@ def session_games(c, rec):
     return found
 
 
+def empty_live(c, rec):
+    """a game session that was typed and never became one (F-517, 0.138.1: a /lm called off before anything started kept
+    the one-game lock all night and refused the next morning's /lm): old enough, no game claimed or written into by
+    it, and no game of ours running"""
+    if (rec["job"] != "live" or rec.get("by") or rec.get("where") != "this PC" or rec.get("project") not in ("", ALL)
+            or str(rec.get("session", "")).startswith("tool-") or age_h(rec["when"]) * 60 < EMPTY_LIVE_MIN
+            or session_games(c, rec)):
+        return False
+    try:
+        import letgo
+        return not letgo.game_running()
+    except Exception:  # noqa: BLE001 - cannot tell: the lock counts
+        return False
+
+
 def blockers(c, name, project, session, remote, owner="", game="", continue_run=False):
     """the held locks that stop `name` on `project` from starting now (stale ones and this session's own are skipped).
     owner (0.114.0): the session a tool runs for; that session's own locks (its game) do not stop its own tool.
@@ -556,6 +578,8 @@ def blockers(c, name, project, session, remote, owner="", game="", continue_run=
             continue
         if window_gone(rec, me):
             continue    # 0.131.0: its window has closed, so whatever it held is over
+        if empty_live(c, rec):
+            continue    # F-517: called off before anything started
         s = scope(name, project, rec["job"], rec["project"])
         if not s:
             continue
@@ -614,7 +638,7 @@ def check(c, name, project=ALL, session="", fetch=True, owner="", game="", conti
     b = FL.board(c)
     remote = []
     if reach(name) == EVERY and b:
-        if fetch and not FL.git(b, "fetch", "-q", "origin", timeout=GIT_TIMEOUT_S)[0]:
+        if fetch and not FL.git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=GIT_TIMEOUT_S)[0]:
             return False, ("CLASH GUARD: GitHub could not be reached, so it cannot be checked that %s is not running on "
                            "the other PC. Try again when GitHub answers." % j["label"])
         remote = remote_locks(b)
@@ -701,7 +725,7 @@ def release(c, name, project=ALL, local_only=False, stale_ok=False):
         drop_local(p)
     b = FL.board(c)
     if reach(name) == EVERY and b and not local_only:
-        FL.git(b, "fetch", "-q", "origin", timeout=GIT_TIMEOUT_S)
+        FL.git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=GIT_TIMEOUT_S)
         rel = remote_rel(name, k)
         ok, text = FL.git(b, "show", "origin/main:" + rel)
         if ok:
@@ -816,7 +840,7 @@ def sweep(c, fetch=True, ended=""):
     b = FL.board(c)
     if not b:
         return []
-    if fetch and not FL.git(b, "fetch", "-q", "origin", timeout=GIT_TIMEOUT_S)[0]:
+    if fetch and not FL.git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=GIT_TIMEOUT_S)[0]:
         return ["CLASH GUARD: GitHub could not be reached; left-over locks not checked."]
     me, out = FL.me(c), []
     # A lock past its time stops nothing, but nothing took it away either (0.107.0): the home PC's full scan of
@@ -981,7 +1005,7 @@ def doc_text():
 def status(c):
     b = FL.board(c)
     if b:
-        FL.git(b, "fetch", "-q", "origin", timeout=GIT_TIMEOUT_S)
+        FL.git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=GIT_TIMEOUT_S)
     recs = local_locks() + remote_locks(b)
     if not recs:
         print("CLASH GUARD: nothing held.")

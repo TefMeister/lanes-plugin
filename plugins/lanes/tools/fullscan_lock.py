@@ -28,6 +28,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 LOCK_REL = "handover/fullscan.lock"
@@ -112,7 +113,12 @@ def age_h(t):
 def push_change(b, content, message, rel=None):
     """commit one change to `rel` (LOCK_REL by default) on top of origin/main without touching the clone, and push.
     content None = remove. The clash guard (tools/clash.py) uses it for every lock both PCs must see."""
-    rel = rel or LOCK_REL
+    # 0.138.1 (F-524): the routine marks (locks, the handover light) take the same queue as every other save
+    with gitsave.hold(b):
+        return _push_change(b, content, message, rel or LOCK_REL)
+
+
+def _push_change(b, content, message, rel):
     # One fixed commit for both the tree read and the parent (0.131.0). Reading "origin/main" twice let another
     # process's fetch move it in between: the new commit then sat on the NEWER parent with the OLDER tree, and the push
     # (a plain fast-forward) silently undid everything saved in between (Build PC, 2026-12-05 14:49: a Workshop result
@@ -141,7 +147,7 @@ def push_change(b, content, message, rel=None):
         if not ok:
             return False
     ok, _ = git(b, "push", "-q", "origin", commit + ":refs/heads/main", timeout=60)
-    git(b, "fetch", "-q", "origin")
+    git(b, "fetch", "-q", "--no-write-fetch-head", "origin")
     return ok
 
 
@@ -151,7 +157,7 @@ def take(c):
         print("FULLSCAN LOCK: no board clone (board = in lanes.conf), so no lock could be taken; carrying on without one.")
         return 0
     for _attempt in range(3):
-        if not git(b, "fetch", "-q", "origin", timeout=60)[0]:
+        if not git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=60)[0]:
             print("FULLSCAN LOCK: GitHub could not be reached, so it cannot be checked that no other full scan is running. "
                   "Stop, and try again when GitHub answers.")
             return 1
@@ -176,7 +182,7 @@ def release(c):
     b = board(c)
     if not b:
         return 0
-    git(b, "fetch", "-q", "origin", timeout=60)
+    git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=60)
     who, _t = read_lock(b)
     if not who:
         print("FULLSCAN LOCK: nobody held it.")
@@ -193,7 +199,7 @@ def release(c):
 def status(c):
     b = board(c)
     if b:
-        git(b, "fetch", "-q", "origin", timeout=60)
+        git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=60)
     who, t = read_lock(b) if b else (None, None)
     ok, why = here(c)
     print("FULLSCAN: %s here (%s)." % ("may run" if ok else "does not run", why))

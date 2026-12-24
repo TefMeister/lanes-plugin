@@ -244,7 +244,7 @@ def fetch_latest(clone):
     """(latest version, [(version, summary)] newest first) from the clone's fetched default branch."""
     if not clone or not os.path.isdir(clone):
         return None, []
-    git(clone, "fetch", "--quiet", "origin")
+    git(clone, "fetch", "--quiet", "--no-write-fetch-head", "origin")
     ref = tracking_ref(clone)
     if not ref:
         return None, []

@@ -216,6 +216,27 @@ check(rc == 0 and "on GitHub" in out and steps == "2", "when the scan has ended 
 rc, out, err = sh([sys.executable, PARCEL, "light"], env=DEV)
 check("everything this PC saved is on GitHub" in out, "and the light line is plain again")
 
+# 0.138.1 (F-518): two scans at once, as on 2026-12-23 (/gr 11:21, /gs 11:22): neither waits for the other
+TWO = side("two", machine_name="B", scan_priority="on")
+lock(TWO, "gr", "scanA")
+lock(TWO, "gs", "scanB")
+check(hook(TWO, "scanA")[0:2] == (0, "") and hook(TWO, "scanB")[0:2] == (0, ""), "two scans at once: neither is told to wait")
+check("FULL SCAN PRIORITY" in hook(TWO, "work-20", "Edit")[1], "a working window still waits for them")
+rc, out, err = sh([sys.executable, SP, "lift"], env=TWO)
+check(rc == 0 and " and " in out and hook(TWO, "work-21", "Edit")[0:2] == (0, ""), "one lift covers both (%s)" % out[:90])
+unlock(TWO, "gr"), lock(TWO, "gr", "scanC", minutes_ago=1)
+check("FULL SCAN PRIORITY" in hook(TWO, "work-22", "Edit")[1], "a later run holds again")
+sh([sys.executable, SP, "done", "--session", "scanC"], env=TWO)
+check(hook(TWO, "work-23", "Edit")[0:2] == (0, ""), "and lets go when it is done; the lifted one stays lifted")
+WORK = side("work", machine_name="B", scan_priority="on", scan_priority_jobs="none")
+lock(WORK, "fullscan", "scanD")
+check(hook(WORK, "work-24", "Edit")[0:2] == (0, ""), "scan_priority_jobs = none: the work goes first")
+WOFF = side("woff", machine_name="B", scan_priority="off")
+lock(WOFF, "fullscan", "scanE")
+check(hook(WOFF, "work-25", "Edit")[0:2] == (0, ""), "the switch off: the work goes first")
+sh([sys.executable, SP, "installs", "start", "--session", "scanE"], env=WOFF)
+check("installs" in hook(WOFF, "work-25", "Edit")[1], "but a scan's installs still make a window wait")
+
 # 0.135.4 (F-010): the scan's installs hold the PC again after `done`, until `installs end`
 INS = side("ins", scan_priority="on")
 rc, out, err = sh([sys.executable, SP, "status", "--session", "other"], env=INS)

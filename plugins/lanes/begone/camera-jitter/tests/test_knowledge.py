@@ -78,9 +78,29 @@ def main():
         text = open(knowledge.FINDINGS, encoding="utf-8").read()
         check("flat, simulator and headset never pooled", len(fids) == 3 and "village, flat screen" in text
               and "village, headset simulator" in text and "village, real headset" in text)
+        # F-520 (0.138.1): the headset thread reads the pose and hands the picture over 1.6 ms later, the game's own
+        # thread writes the camera from the newest pose there is: no lag, although the pose changed in between
+        for lag in (0, 1):
+            ev = []
+            for i in range(90 * 12):
+                ev += [(i / 90, "P", 30 * i / 90), (i / 90 + 0.0016, "F", 0.0)]
+            for i in range(60 * 12):
+                t = i / 60 + 0.0031
+                j = int(t * 90 + 1e-9) - lag
+                if j >= 0:
+                    ev.append((t, "C", 30 * j / 90))
+            path = os.path.join(tmp, f"threads_{lag}.jl")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("#jitterlog 1 game=made-up runtime=none\n")
+                f.writelines("%d %s %.3f 0.000 0 0 1.6 0\n" % (int(t * 1e6), k, y) for t, k, y in sorted(ev, key=lambda e: e[0]))
+                f.write("#end\n")
+            shares = [w["lag_share"] for w in jitter_log_check.analyse(jitter_log_check.read_log(path)[1])["windows"]
+                      if w.get("kind") in ("smooth", "JITTER")]
+            check(f"two threads, a real lag of {lag} pose(s): the share says {lag}",
+                  shares and (max(shares) < 0.05 if lag == 0 else min(shares) > 0.9))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    print(f"{9 - failed}/9 checks passed")
+    print(f"{11 - failed}/11 checks passed")
     sys.exit(1 if failed else 0)
 
 

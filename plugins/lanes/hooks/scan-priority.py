@@ -48,12 +48,12 @@ def notice(what, minutes, session):
 
 def guard(data):
     import features
-    if not features.is_on("scan_priority"):
-        return 0
     import scan_priority as SP
     session = data.get("session_id", "")
     event = data.get("hook_event_name", "PreToolUse")
-    rec = SP.running(session)
+    # 0.138.1 (F-518): the switch is the choice "which goes first". Off = the work: no scan holds a window, but the
+    # programs a scan is installing right now still do (a compiler swapped under a build, F-010)
+    rec = SP.running(session) if features.is_on("scan_priority") else SP.installs_running(session)
     if not rec:
         if SP.is_holder(session):                   # the scan's own session: its call is the scan's heartbeat
             SP.beat(session)

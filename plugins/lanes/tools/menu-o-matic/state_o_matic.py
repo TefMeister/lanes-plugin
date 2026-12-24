@@ -137,6 +137,12 @@ def observe(hwnd, seconds, states=None, poke=None, _second=False):
         return ("dialog", "the game shows a Windows box %r%s; it waits for an answer, nothing behind it moves"
                 % (title, (": " + text) if text else ""), {"dialog": {"title": title, "text": text}})
     if W.hung(hwnd):   # before any capture: capturing a window that does not answer can wait forever (RE3 2026-11-02)
+        # F-508 (0.138.1): on the real headset Silent Hill 2's desktop window did not answer Windows while the game ran
+        # fine; the heartbeat was only asked about a window that stands still. A fresh heartbeat wins here too.
+        alive, alive_why = vr_alive(states)
+        if alive:
+            return ("vr", "the desktop window does not answer Windows but the game runs in VR: " + alive_why,
+                    {"hung": True, "vr_alive": alive_why})
         # 2026-11-23: a known signature beside the game says WHY and what to do (mom_state.frozen_cause)
         known = S.frozen_cause(os.path.dirname(W.program_path(hwnd)))
         if known:

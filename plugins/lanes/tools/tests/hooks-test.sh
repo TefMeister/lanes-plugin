@@ -11,7 +11,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN="$(cd "$HERE/../.." && pwd)"
 HOOKS="$PLUGIN/hooks"
 export LANES_RUNS_GAMES=yes   # this PC may be set to run no games; the tests must not see that (0.103.0)
-FIX="$HERE/fixture-board"
+FIXDIR="$(mktemp -d)"            # its own board, so this test and the other one can run side by side (F-563)
+FIX="$FIXDIR/fixture-board"
+trap 'rm -rf "$FIXDIR"' EXIT
 FAILED=0
 
 PY=""
@@ -21,6 +23,7 @@ for cand in python3 python py; do
   PY="$cand"; break
 done
 [ -n "$PY" ] || { echo "hooks-test: no working python found" >&2; exit 2; }
+"$PY" "$HERE/../gentle.py" shell $$ "the Lanes test set"; export LANES_GENTLE=1     # F-523: beside live work it steps aside
 
 ok()   { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; FAILED=1; }

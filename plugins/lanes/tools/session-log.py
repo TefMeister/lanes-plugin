@@ -37,6 +37,7 @@ import re
 import subprocess
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 KEY = "session_logs"
@@ -137,13 +138,10 @@ def write(project, slug, body, important=False):
     rel = os.path.relpath(path, root).replace(os.sep, "/")
     print(f"session-log: saved {rel}")
     if os.path.isdir(os.path.join(root, ".git")):
-        steps = [["add", "--", rel], ["commit", "-q", "-m", f"session log: {rel}"],
-                 ["pull", "-q", "--rebase"], ["push", "-q"]]
-        for step in steps:
-            ok, out = git(step, root)
-            if not ok:
-                print(f"session-log: saved on this PC, but `git {step[0]}` failed: {out[:200]}")
-                return 1
+        state, why = gitsave.save(root, [rel], f"session log: {rel}")
+        if state in ("kept", "refused"):
+            print(f"session-log: saved on this PC, but not on GitHub yet: {why[:200]}")
+            return 1
         print("session-log: pushed")
     return 0
 

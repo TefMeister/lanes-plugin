@@ -417,6 +417,24 @@ def main():
     C.release(c1, "live")
     check(not [r for r in C.local_locks() if r["job"] == "live"], "no game session is left held after the run")
 
+    # 0.138.1 (F-517, 2026-12-23): a /lm called off before anything started, its window left open overnight
+    import letgo
+    was, now_was = letgo.game_running, C.now_text
+    letgo.game_running = lambda: ""
+    C.now_text = lambda: (datetime.now().astimezone() - timedelta(hours=7)).strftime(C.TIME_FMT)
+    C.take(c1, "live", session="NIGHT")
+    C.now_text = now_was
+    letgo.game_running = lambda: "game.exe"
+    check(not C.check(c1, "live", "village", session="MORNING")[0], "an old game lock with a game running still counts")
+    letgo.game_running = lambda: ""
+    ok, line = C.take(c1, "live", "village", session="MORNING")
+    check(ok, "an old game lock with no game chosen and none running holds nothing: " + line)
+    C.release(c1, "live", "village"), C.release(c1, "live")
+    C.take(c1, "live", session="FRESH")
+    check(not C.check(c1, "live", "village", session="MORNING")[0], "a fresh one counts (its game is not chosen yet)")
+    C.release(c1, "live")
+    letgo.game_running = was
+
     print("clash guard: %s" % ("all checks pass" if not fails else "%d check(s) FAILED" % fails))
     return 1 if fails else 0
 

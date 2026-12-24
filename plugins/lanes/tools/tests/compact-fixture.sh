@@ -28,6 +28,7 @@ hasnt(){ case "$2" in *"$1"*) fail "$3 (did NOT expect: $1)" ;; *) ok "$3" ;; es
 export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
 export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
 export LANES_CONFIG="$T/lanes.conf" LANES_CLAUDE_SETTINGS="$T/settings.json"
+export LANES_STATE_DIR="$T/own-state"   # never this PC's real locks and holds (own_state_test.py)
 
 # a board with one project, pushed to a bare "GitHub" so the PC counts as saved
 git init -q --bare -b main "$T/remote.git"
@@ -35,7 +36,7 @@ git clone -q "$T/remote.git" "$T/root/board" 2>/dev/null
 mkdir -p "$T/root/board/status"
 printf '## Demo\n\nOPEN (2026-10-13):\n  [PD]  write the thing\n  [FLAT] run it\n' > "$T/root/board/status/demo.md"
 git -C "$T/root/board" add . && git -C "$T/root/board" commit -qm init && git -C "$T/root/board" push -q -u origin main 2>/dev/null
-printf 'board = %s\nsession_logs = %s\ntranscripts = %s\nmachine_name = PC9\nearly_summary = 30\n' \
+printf 'board = %s\nsession_logs = %s\ntranscripts = %s\nkeep_transcripts = on\nmachine_name = PC9\nearly_summary = 30\n' \
   "$T/root/board" "$T/logs" "$T/tx" > "$LANES_CONFIG"
 printf '{\n  "model": "keep-me"\n}\n' > "$LANES_CLAUDE_SETTINGS"
 

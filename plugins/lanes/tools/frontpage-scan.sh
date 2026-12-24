@@ -102,7 +102,7 @@ newest_date_in() {
 page_text() {
   local dir rel
   dir="$(cd "$(dirname "$PAGE")" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)" || dir=""
-  if [ -n "$dir" ] && timeout 20 git -C "$dir" fetch -q origin 2>/dev/null; then
+  if [ -n "$dir" ] && timeout 20 git -C "$dir" fetch -q --no-write-fetch-head origin 2>/dev/null; then
     rel="$(cd "$(dirname "$PAGE")" && git ls-files --full-name "$(basename "$PAGE")" 2>/dev/null)"
     [ -n "$rel" ] && git -C "$dir" show "origin/HEAD:$rel" 2>/dev/null && return 0
     [ -n "$rel" ] && git -C "$dir" show "origin/main:$rel" 2>/dev/null && return 0

@@ -110,11 +110,12 @@ FEATURES = {
                     "link": GH + "hooks/reply-check.py"},
     "git_queue": {"label": "Saving in turn", "set": "everyday",
                   "what": "when several Claude windows work at once, they save to GitHub one after another, so one "
-                          "never saves into another's half-done work",
+                          "never saves into another's half-done work (Lanes' own tools always do)",
                   "link": GH + "hooks/git-queue.py"},
     "project_guard": {"label": "One window per game", "set": "everyday",
                       "what": "only one Claude window at a time changes a game's files; a second one is stopped with "
-                              "one line until the first is done, and saying \"take over <game>\" hands it over",
+                              "one line until the first is done, and saying \"take over <game>\" hands it over; "
+                              "the game's page in your notes and its saved prompt too",
                       "link": GH + "hooks/project-guard.py"},
     "rest_reminder": {"label": "Rest reminder", "set": "everyday", "recommended": False,
                       "what": "once a session, past the rest time you set (midnight unless you change it), Claude "
@@ -255,8 +256,10 @@ FEATURES = {
                                "never forces",
                        "link": GH + "tools/switch_off.py"},
     "scan_priority": {"label": "The weekly check-up goes first", "set": "checkup",
-                      "what": "while the weekly check-up runs, the other Claude windows on this PC finish their step, "
-                              "save and wait, and carry on when it is done",
+                      "what": "which goes first, the check-up or your work? On: while the weekly check-up runs, the "
+                              "other Claude windows on this PC finish their step, save and wait, and carry on when it "
+                              "is done. Off: your work goes first, and windows wait only while the check-up is "
+                              "installing something",
                       "link": PROTO_LINK + "48-the-full-scan-goes-first-01100-2026-11-11"},
     "netcheck": {"label": "Network safety check", "set": "checkup",
                  "what": "once a week, without changing anything, checks this PC's firewall, antivirus, remote "

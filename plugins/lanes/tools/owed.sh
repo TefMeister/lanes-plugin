@@ -170,7 +170,7 @@ item_line() {
 # not committed yet so an item raised seconds ago in this session still shows.
 remote_items() {
   local role="$1"
-  git -C "$BOARD" fetch -q origin 2>/dev/null
+  git -C "$BOARD" fetch -q --no-write-fetch-head origin 2>/dev/null
   local ref=origin/main
   git -C "$BOARD" rev-parse --verify -q "$ref" >/dev/null 2>&1 || ref=HEAD
   git -C "$BOARD" ls-tree --name-only "$ref" "owed/$role/" 2>/dev/null | sed 's#.*/##'

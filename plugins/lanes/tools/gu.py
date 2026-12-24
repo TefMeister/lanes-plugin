@@ -149,7 +149,7 @@ def clone_state(repo):
     if not os.path.isdir(os.path.join(repo, ".git")):
         return {"name": name, "error": "not a git clone"}
     if not os.environ.get("LANES_GU_NO_NET"):
-        git(repo, "fetch", "-q", "origin")
+        git(repo, "fetch", "-q", "--no-write-fetch-head", "origin")
     rc, counts = git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
     if rc != 0:
         return {"name": name, "error": "no upstream branch"}
@@ -384,7 +384,7 @@ def summary_pages():
         folder = fp if os.path.isdir(fp) else os.path.dirname(fp)
         out += [p for p in (os.path.join(folder, "README.md"), os.path.join(folder, "INDEX.json")) if os.path.isfile(p)]
         if os.path.isdir(os.path.join(folder, ".git")) and not os.environ.get("LANES_GU_NO_NET"):
-            git(folder, "fetch", "-q", "origin")       # 0.135.2 (F-109): read at GitHub's newest (gu_texts.page_text)
+            git(folder, "fetch", "-q", "--no-write-fetch-head", "origin")       # 0.135.2 (F-109): read at GitHub's newest (gu_texts.page_text)
     return out
 
 
@@ -461,7 +461,7 @@ def skills_page():
     repo, _, rel = spec.replace("\\", "/").partition("/")
     clone = os.path.join(root, repo)
     if not os.environ.get("LANES_GU_NO_NET"):
-        git(clone, "fetch", "-q", "origin")
+        git(clone, "fetch", "-q", "--no-write-fetch-head", "origin")
     ref, shown = gu_texts.front_page(clone, rel)
     if shown is None:
         with open(os.path.join(root, spec), encoding="utf-8", errors="replace") as f:
@@ -585,6 +585,9 @@ def main(argv):
         print(__doc__)
         return 0
     cmd = argv[0]
+    if cmd == "scan":
+        import gentle
+        gentle.start("the tool check")         # F-523: below normal priority, and not beside a running game
     if cmd == "scan":  # the stamp after a run takes no lock (2026-11-11: it took the lock again right after the full scan gave it back)
         _clash_step("gu")
     if cmd == "scan":

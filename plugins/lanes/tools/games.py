@@ -48,6 +48,7 @@ import os
 import re
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -507,21 +508,11 @@ def cmd_record(push):
 
 
 def push_files(folder, paths, message):
-    """Commit only these files in the repo that holds them, pull --rebase, push."""
-    def g(*a):
-        return hidden.run(["git", "-C", folder] + list(a), capture_output=True, text=True)
-    g("add", "--", *paths)
-    if not g("diff", "--cached", "--quiet", "--", *paths).returncode:
-        print("nothing changed, nothing to push")
-        return 0
-    r = g("commit", "-m", message, "--", *paths)
-    if r.returncode:
-        print("commit refused:\n" + r.stdout + r.stderr)
-        return 1
-    g("pull", "--rebase", "-q")
-    r = g("push", "-q")
-    print("pushed" if r.returncode == 0 else "push failed:\n" + r.stderr)
-    return r.returncode
+    """Commit only these files in the repo that holds them, level with GitHub, push (gitsave.py, 0.138.1)."""
+    state, why = gitsave.save(folder, paths, message)
+    print({"pushed": "pushed", "same": "nothing changed, nothing to push", "refused": "commit refused:\n" + why}.get(
+        state, "push failed:\n" + why))
+    return 0 if state in ("pushed", "same") else 1
 
 
 def cmd_set(argv):

@@ -134,6 +134,18 @@ has "handed over proj-k" "$out" "the new step is handed over"
 ls "$T/transfer/parcels/outbox/"proj-k__*.json >/dev/null 2>&1 && ok "a parcel for the Keeper waits in the transfer folder" \
   || fail "a parcel for the Keeper waits in the transfer folder (got: $out)"
 
+echo "an idea killed on its page after it was handed out (0.138.1, F-522)"
+mkdir -p "$R/proj-b/ideas/fresh"
+[ -f "$R/proj-b/ideas/fresh/all--shared-thing.md" ] || printf '# Shared thing\n\nOrder: 0\nShared: yes\n\nx\n' > "$R/proj-b/ideas/fresh/all--shared-thing.md"
+has "Shared thing" "$(run list proj-b)" "it is offered while it is open"
+sed -i 's/^`\[raw\]` · `\[not judged\]`$/`[killed]` · `[not judged]` - not for any game/' "$I/pages/all.md"
+hasnt "Shared thing" "$(run list proj-b)" "killed on its page: the list no longer offers it"
+out=$(run sync)
+has "proj-b: 1 killed idea(s) taken off its list: Shared thing" "$out" "sync takes the waiting copy out and says so"
+[ ! -f "$R/proj-b/ideas/fresh/all--shared-thing.md" ] && ok "the copy is gone" || fail "the copy is gone"
+has 'killed `all--shared-thing`' "$(cat "$R/proj-b/ideas/decided.md")" "with a line in decided.md"
+has "nothing new" "$(run sync)" "a second sync has nothing to do"
+
 echo "sync --commit brings the project copy level first (0.135.2, F-071: an add/add clash left a copy mid-rebase)"
 g init -q --bare "$T/proj-m-remote.git"; g -C "$T/proj-m-remote.git" symbolic-ref HEAD refs/heads/main
 mkdir -p "$R/proj-m"; g -C "$R/proj-m" init -q; printf '# m\n' > "$R/proj-m/README.md"

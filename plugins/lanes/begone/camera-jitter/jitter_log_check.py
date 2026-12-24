@@ -10,7 +10,7 @@ Per second of log, while the head is turning, it measures:
   camera rate      camera writes per picture                                                        -> the rate fault
   pose repeated    share of pose reads identical to the read before, while the head moved           -> stale pose
   pose age         how old the pose was when the camera was written (ms)                            -> latency
-  camera lag       the camera matching the pose BEFORE last better than the last one                -> one-frame lag
+  camera lag       the camera written from the pose BEFORE the newest one at that moment            -> one-frame lag
 Vocabulary is the maintainer's (claude-memory PREFERENCES.md, "what jittery means"): JITTER = stepped under a smooth slow turn.
 """
 import json
@@ -33,7 +33,7 @@ LOW_CAMERA_RATE = 0.85        # camera writes per picture below this: the camera
 LOW_POSE_RATE = 0.85          # pose reads per picture below this: the pose is read less often than pictures
 STALE_POSE_SHARE = 0.15       # 15%+ pose reads identical to the previous while turning: the runtime gave a stale pose
 POSE_STEP_MATCH = 0.10        # camera-held within this of pose-repeated in a second: the pose itself stepped (0.126.0)
-LAG_SHARE = 0.60             # 60%+ pictures whose camera matches the pose before last: one-frame lag
+LAG_SHARE = 0.60             # 60%+ pictures whose camera was written from the pose before the newest: one-frame lag
 POSE_AGE_HIGH_MS = 12.0       # median pose age above this (about one 90 Hz frame) is worth saying
 MIN_TURNING_S = 2.0           # fewer turning seconds than this: no jitter verdict
 MIN_PICTURES_S = 20.0         # fewer pictures a second than this: the mod was not really running
@@ -104,6 +104,14 @@ def analyse(rows):
     end = frames[-1][0]
     # the camera in force at each picture: the last C written before it
     cam_at = []
+    # 0.138.1 (F-520): the newest pose at the moment each camera was WRITTEN. The lag used to be judged by the poses at
+    # the picture: a mod whose headset thread reads the pose and hands the picture over back to back, while the game's
+    # own thread writes the camera, then showed "the pose before last" with no lag at all (Hard Reset, HR-021).
+    pose_at_cam, j = [], -1
+    for c in cams:
+        while j + 1 < len(poses) and poses[j + 1][0] <= c[0]:
+            j += 1
+        pose_at_cam.append(j)
     ci = -1
     pi = -1
     for f in frames:
@@ -138,11 +146,12 @@ def analyse(rows):
             if a[1] == b[1] or (a[1] >= 0 and abs(_yaw_delta(cams[a[1]][2], cams[b[1]][2])) < HELD_DEG
                                 and abs(cams[a[1]][3] - cams[b[1]][3]) < HELD_DEG):
                 held += 1
-            # which pose did this FRESHLY written camera come from: the last pose, or the one before?
-            if b[2] >= 1 and b[1] >= 0 and a[1] != b[1]:
+            # which pose did this FRESHLY written camera come from: the newest there was, or the one before?
+            pj = pose_at_cam[b[1]]
+            if pj >= 1 and a[1] != b[1]:
                 c = cams[b[1]]
-                d_last = abs(_yaw_delta(c[2], poses[b[2]][2])) + abs(c[3] - poses[b[2]][3])
-                d_prev = abs(_yaw_delta(c[2], poses[b[2] - 1][2])) + abs(c[3] - poses[b[2] - 1][3])
+                d_last = abs(_yaw_delta(c[2], poses[pj][2])) + abs(c[3] - poses[pj][3])
+                d_prev = abs(_yaw_delta(c[2], poses[pj - 1][2])) + abs(c[3] - poses[pj - 1][3])
                 if d_last > 1e-6 or d_prev > 1e-6:
                     lag_total += 1
                     if d_prev < d_last:
@@ -259,8 +268,8 @@ def judge(a):
                           "the value written did not change, so look at what sits between the pose and the camera "
                           "(a smoothing step, a rounding, a once-per-tick game update)")
     if lag >= LAG_SHARE:
-        causes.append(f"{lag:.0%} of pictures carry a camera that matches the pose BEFORE last: the camera trails the "
-                      f"pose by one frame (swim, not jitter)")
+        causes.append(f"{lag:.0%} of pictures carry a camera written from the pose BEFORE the newest one: the camera "
+                      f"trails the pose by one frame (swim, not jitter)")
     if age and age >= POSE_AGE_HIGH_MS:
         causes.append(f"the pose was {age:.0f} ms old when the camera was written: more than a frame")
     s["causes"] = causes

@@ -310,6 +310,19 @@ with tempfile.TemporaryDirectory() as _hd:
     os.utime(_hb, (1, 1))
     check("vr: an old heartbeat log does not", not SOM.vr_alive({"alive_log": _hb})[0])
     check("vr: no heartbeat named: no sign", not SOM.vr_alive({})[0])
+    # F-508 (0.138.1): the desktop window does not even answer Windows, and the game runs on in the headset
+    import mom_window as _W
+    _was = _W.hung, SOM.game_dialog
+    _W.hung, SOM.game_dialog = (lambda h: True), (lambda h: None)
+    try:
+        os.utime(_hb, None)
+        _st, _why, _sg = SOM.observe(0, 1, {"alive_log": _hb, "checkpoints": {}})
+        check("vr: a window that does not answer with a fresh heartbeat is vr, not frozen", _st == "vr" and "headset" not in _st
+              and _sg.get("vr_alive"))
+        os.utime(_hb, (1, 1))
+        check("... and with an old heartbeat it is frozen", SOM.observe(0, 1, {"alive_log": _hb, "checkpoints": {}})[0] == "frozen")
+    finally:
+        _W.hung, SOM.game_dialog = _was
 for _tool in ("menu_o_matic.py", "state_o_matic.py", "move_o_matic.py"):
     _code = ("import sys, runpy\nsys.argv = ['x', '--help']\nsys.path.insert(0, %r)\n"
              "try:\n    runpy.run_path(%r, run_name='__main__')\nexcept SystemExit:\n    pass\n"

@@ -47,6 +47,7 @@ import subprocess
 import sys
 from pathlib import Path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 # ---- settings (named numbers, one place) --------------------------------------------------------
@@ -182,6 +183,7 @@ def open_issues(ideas):
 
 
 STALE_GIT_LOCK_S = 3600
+HOLD_WAIT_S = 5                 # another window saving there: read the copy as it is rather than wait
 PULL_TIMEOUT_S = 20             # the start-up hook that runs this gets 30 s
 
 
@@ -303,8 +305,18 @@ def parse_page(path):
         end = next((j for j in range(i + 1, len(lines)) if lines[j].startswith(("### ", "## "))), len(lines))
         ideas.append({"title": re.sub(r"~~", "", line[4:]).strip(), "tags": tags,
                       "body": "\n".join(lines[i + 1:end]).strip(),
-                      "decided": bool(re.match(r"`\[(settled|killed)\]`", tags))})
+                      "decided": bool(re.match(r"`\[(settled|killed)\]`", tags)),
+                      "killed": tags.startswith("`[killed]`")})
     return ideas
+
+
+def killed_stems(ideas):
+    """the names of every idea a page calls killed (0.138.1, F-522): a copy that waits in a project is not offered"""
+    out = set()
+    if ideas and pages_dir(ideas).is_dir():
+        for pf in pages_dir(ideas).glob("*.md"):
+            out |= {f"{pf.stem}--{slug(i['title'])}" for i in parse_page(pf) if i["killed"]}
+    return out
 
 
 def is_paused(board, repo):
@@ -336,8 +348,11 @@ def known_ids(d):
     return ids
 
 
-def fresh_list(d):
+def fresh_list(d, ideas=None):
     files = list((d / FRESH).glob("*.md")) if (d / FRESH).is_dir() else []
+    if files and ideas:
+        dead = killed_stems(ideas)
+        files = [p for p in files if p.stem not in dead]
 
     def order(p):
         m = re.search(r"^Order: (\d+)", read(p), re.M)
@@ -377,10 +392,8 @@ def git_commit(repo_path, msg):
         print(f"  {'handed over' if r.returncode == 0 else 'HAND-OVER FAILED'} {repo_path.name}"
               + (f" ({said[-1]})" if said and r.returncode else ""))
         return
-    pulled = hidden.run(g + ["pull", "-q", "--rebase"]).returncode == 0
-    if not pulled and ((repo_path / ".git" / "rebase-merge").exists() or (repo_path / ".git" / "rebase-apply").exists()):
-        hidden.run(g + ["rebase", "--abort"])       # 0.135.2 (F-071): never leave the copy half way through a rebase
-    ok = pulled and hidden.run(g + ["push", "-q"]).returncode == 0
+    with gitsave.hold(str(repo_path)):               # 0.135.2 (F-071): never leaves the copy half way through a rebase
+        ok = not gitsave.send(str(repo_path))
     print(f"  {'pushed' if ok else 'PUSH FAILED'} {repo_path.name}"
           + ("" if ok else " (the copy is left as it was before the download; its new step waits for the next save)"))
 
@@ -395,9 +408,9 @@ def pull_project(repo_path):
     try:
         if hidden.run(g + ["rev-parse", "--abbrev-ref", "@{u}"], capture_output=True, text=True).returncode != 0:
             return
-        if hidden.run(g + ["pull", "-q", "--rebase", "--autostash"], capture_output=True, text=True,
-                      timeout=PULL_TIMEOUT_S).returncode != 0:
-            hidden.run(g + ["rebase", "--abort"], capture_output=True, text=True)
+        with gitsave.hold(str(repo_path), wait_s=HOLD_WAIT_S):
+            if not gitsave.rebase_open(str(repo_path)):
+                gitsave.level(str(repo_path), timeout=PULL_TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired):
         pass
 
@@ -426,11 +439,46 @@ def pull_ideas(ideas):
               "(an idea filed elsewhere since may be missing).")
 
 
+def take_out_killed(a, ctx):
+    """F-522 (2026-12-23): "Left- and right-handed profiles" was killed for every game on 2026-12-05, and the copies
+    already waiting in the projects were still offered. Their copy goes (the page keeps the idea), with a line in
+    decided.md so it is never copied again. {project: [titles]}"""
+    out = {}
+    for page, titles in _killed_by_page(ctx["ideas"]).items():
+        for stem, title in titles:
+            for f in sorted(ctx["root"].glob(f"*/{IDEAS_DIR}/{FRESH}/{stem}.md")):
+                repo = f.parents[2].name
+                if a.repos and repo not in a.repos:
+                    continue
+                if a.commit and repo not in out:
+                    pull_project(ctx["root"] / repo)
+                    if not f.is_file():
+                        continue
+                f.unlink()
+                note_decided(f.parents[1], [f"- {TODAY} killed `{stem}` - {title} (the ideas page says killed)"])
+                out.setdefault(repo, []).append(title)
+    return out
+
+
+def _killed_by_page(ideas):
+    return {pf.stem: [(f"{pf.stem}--{slug(i['title'])}", i["title"]) for i in parse_page(pf) if i["killed"]]
+            for pf in pages_dir(ideas).glob("*.md")} if pages_dir(ideas).is_dir() else {}
+
+
+def note_decided(d, lines):
+    with open(d / DECIDED, "a", encoding="utf-8", newline="\n") as f:
+        if f.tell() == 0:
+            f.write("# Decisions on this project's ideas\n\nOne line per idea, so nothing is offered twice.\n\n")
+        f.write("\n".join(lines) + "\n")
+
+
 def cmd_sync(a, ctx):
     ideas, root = ctx["ideas"], ctx["root"]
     pull_ideas(ideas)
     pdir, url = pages_dir(ideas), web_url(ideas)
-    wanted, changed, everyone, levelled = set(a.repos), {}, None, set()
+    wanted, changed, everyone = set(a.repos), {}, None
+    gone = take_out_killed(a, ctx)
+    levelled = set(gone)
     for page_no, (page, targets) in enumerate(read_map(ideas).items()):
         pf = pdir / f"{page}.md"
         if not targets or not pf.is_file():
@@ -465,13 +513,17 @@ def cmd_sync(a, ctx):
         print(f"{repo}: {len(titles)} new idea(s) -> ideas/fresh/")
         if a.commit:
             git_commit(root / repo, f"ideas: {len(titles)} fresh from the ideas repo")
-    if not changed:
+    for repo, titles in gone.items():
+        print(f"{repo}: {len(titles)} killed idea(s) taken off its list: {'; '.join(titles)}")
+        if a.commit and repo not in changed:
+            git_commit(root / repo, f"ideas: {len(titles)} killed idea(s) taken off the list")
+    if not changed and not gone:
         print("ideas.py sync: nothing new")
 
 
 def cmd_list(a, ctx):
     d = ctx["root"] / a.repo / IDEAS_DIR
-    files = fresh_list(d)
+    files = fresh_list(d, ctx["ideas"])
     if not files:
         print(f"{a.repo}: no fresh ideas waiting.")
         return
@@ -493,7 +545,7 @@ def cmd_list(a, ctx):
 
 def cmd_pick(a, ctx):
     d = ctx["root"] / a.repo / IDEAS_DIR
-    files = fresh_list(d)
+    files = fresh_list(d, ctx["ideas"])
     raw = a.numbers.strip().lower()
     keep = set() if raw == "none" else {int(x) for x in re.split(r"[ ,]+", raw) if x}
     bad = sorted(n for n in keep if not 1 <= n <= len(files))
@@ -513,10 +565,7 @@ def cmd_pick(a, ctx):
         log.append(f"- {TODAY} {verdict} `{p.stem}` - {title}")
         mlog.append((p.stem, title, verdict))
         print(f"  {i:>2}. {verdict.upper():8} {title}")
-    with open(d / DECIDED, "a", encoding="utf-8", newline="\n") as f:
-        if f.tell() == 0:
-            f.write("# Decisions on this project's ideas\n\nOne line per idea, so nothing is offered twice.\n\n")
-        f.write("\n".join(log) + "\n")
+    note_decided(d, log)
     record_decisions(ctx, a.repo, mlog, who)
 
 

@@ -130,7 +130,7 @@ def main():
     if not board:
         return 0
     try:
-        git(board, "fetch", "-q", "origin")
+        git(board, "fetch", "-q", "--no-write-fetch-head", "origin")
         rc, out = git(board, "ls-tree", "--name-only", "origin/main", "status/")
         if rc != 0:
             return 0

@@ -22,6 +22,7 @@ ok()   { N=$((N+1)); printf '  ok    %s\n' "$1"; }
 fail() { N=$((N+1)); printf '  FAIL  %s\n' "$1"; FAILED=1; }
 unset GATE_ROLE LANES_BOARD
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+export LANES_STATE_DIR="$T/own-state"   # never this PC's real locks and holds (own_state_test.py)
 
 REAL="$("$PY" -c 'import socket; print(socket.gethostname())')"
 leaks() {   # any trace of the real name in files or commit messages under $1

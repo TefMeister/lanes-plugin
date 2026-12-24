@@ -16,6 +16,10 @@ next new tool repeated the mistake (0.125.0: the jitter filer's ffmpeg cuts, 16 
     under a hidden console, so nothing under it can open a window even if a call forgets this module.
   * Windows' Startup folder gets a shortcut (hidden.startup_shortcut), never a .cmd (a .cmd opens a cmd window
     at every logon); the shortcut runs `pythonw hidden.py launch <script> ...`, which hands over to background().
+  * a time limit holds (0.138.1, F-526): subprocess.run(timeout=...) on Windows ends only the program it started and
+    then waits for that program's children, which still hold the pipe (a 12 s part under a 3 s limit came back after
+    12.2 s, and the left-over child ran on alone). Here the whole program tree is ended at the limit, and what it had
+    printed so far comes with the TimeoutExpired.
   * a window that SHOULD show (a Claude window, OBS) passes visible=True.
 The release refuses a version with a process start outside this module (tools/window-scan.py), and a short live
 run watches for console windows (tools/tests/no_window_live.py).
@@ -64,7 +68,91 @@ def flags(kw):
     return kw
 
 
+def _job(p):
+    """a Windows job around a program and everything it starts, or None. Nothing is ended when it is closed: a tool may
+    start a helper that outlives it."""
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.CreateJobObjectW.restype = ctypes.c_void_p
+        job = k.CreateJobObjectW(None, None)
+        if job and k.AssignProcessToJobObject(ctypes.c_void_p(job), ctypes.c_void_p(int(p._handle))):
+            return job
+    except Exception:  # noqa: BLE001 - no job: end_tree falls back to taskkill
+        pass
+    return None
+
+
+def end_tree(p, job=None):
+    """end a program and everything it started"""
+    import ctypes
+    if job:
+        ctypes.windll.kernel32.TerminateJobObject(ctypes.c_void_p(job), 1)
+    elif p.poll() is None:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    if p.poll() is None:
+        p.kill()
+    try:
+        p.wait(5)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _run_limited(argv, timeout, input=None, capture_output=False, check=False, **kw):  # noqa: A002
+    """subprocess.run with a limit that holds, on Windows. The output goes through files instead of pipes, so a helper
+    the program left running keeps nobody waiting, and what was printed before the limit is not lost."""
+    import ctypes
+    import io
+    import tempfile
+    text = kw.pop("text", None) or kw.pop("universal_newlines", None)
+    enc, errs = kw.pop("encoding", None), kw.pop("errors", None)
+    text = bool(text or enc or errs)
+    files = {}
+    if capture_output:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    with tempfile.TemporaryDirectory(prefix="lanes-run-", ignore_cleanup_errors=True) as d:
+        if input is not None:
+            raw = input.encode(enc or "utf-8", errs or "strict") if isinstance(input, str) else input
+            with open(os.path.join(d, "in"), "wb") as f:
+                f.write(raw)
+            files["stdin"] = kw["stdin"] = open(os.path.join(d, "in"), "rb")
+        for name in ("stdout", "stderr"):
+            if kw.get(name) == subprocess.PIPE:
+                files[name] = kw[name] = open(os.path.join(d, name), "wb")
+
+        def got(name):
+            if name not in files:
+                return None
+            with open(os.path.join(d, name), "rb") as f:
+                b = f.read()
+            return io.TextIOWrapper(io.BytesIO(b), encoding=enc, errors=errs).read() if text else b
+        p = job = None
+        try:
+            p = subprocess.Popen(argv, **kw)
+            job = _job(p)
+            try:
+                rc = p.wait(timeout)
+            except subprocess.TimeoutExpired:
+                end_tree(p, job)
+                raise subprocess.TimeoutExpired(p.args, timeout, output=got("stdout"), stderr=got("stderr")) from None
+            except BaseException:
+                end_tree(p, job)
+                raise
+        finally:
+            if job:
+                ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(job))
+            for f in files.values():
+                f.close()
+        r = subprocess.CompletedProcess(p.args, rc, got("stdout"), got("stderr"))
+    if check:
+        r.check_returncode()
+    return r
+
+
 def run(*a, **kw):
+    if IS_WIN and kw.get("timeout") is not None and len(a) == 1:
+        return _run_limited(a[0], kw.pop("timeout"), **flags(kw))
     return subprocess.run(*a, **flags(kw))
 
 

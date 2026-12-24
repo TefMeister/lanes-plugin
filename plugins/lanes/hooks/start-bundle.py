@@ -97,10 +97,11 @@ def main():
         jobs = [[sh, os.path.join(HERE, s)] + a for s, a in PARTS if os.path.isfile(os.path.join(HERE, s))]
         part_s, budget_s = PART_TIMEOUT_S, TOTAL_BUDGET_S
     for cmd in jobs:
-        if time.time() - began > budget_s:
+        left = budget_s - (time.time() - began)     # 0.138.1 (F-526): never past the budget, so the parts that did
+        if left <= 1:                               # finish always reach the session
             break
         try:
-            r = hidden.run(cmd, input=data, capture_output=True, timeout=part_s,
+            r = hidden.run(cmd, input=data, capture_output=True, timeout=min(part_s, left),
                                creationflags=flags)
             t = text_of(r.stdout.decode("utf-8", errors="replace"))
         except Exception:  # noqa: BLE001 - one part never stops the others

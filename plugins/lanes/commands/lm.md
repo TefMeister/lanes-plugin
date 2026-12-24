@@ -199,6 +199,8 @@ Git was clean; the loss was semantic. The claim takes the judgement out of it.
 sharing one **keyboard** — two `/lm` on different projects both read `NONE` and both proceed.
 
 **Since 0.106.0 a lock enforces it** (the clash guard's `live` job): a second `/lm` or `/ms` on this PC, on any game, is refused with one line while one runs (`force` after the command starts it anyway). Several `/pd` beside it are fine: they never run the app. The check below still applies when the lock is off.
+**Called off before a game started?** Give the lock back at once: `python "${CLAUDE_PLUGIN_ROOT}/tools/clash.py" release live all` (F-517: a
+`/lm` called off in the evening held every game until the next day).
 
 **Before launching or driving anything:**
 

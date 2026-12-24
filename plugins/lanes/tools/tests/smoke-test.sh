@@ -11,7 +11,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TOOLS="$(cd "$HERE/.." && pwd)"
-FIX="$HERE/fixture-board"
+FIXDIR="$(mktemp -d)"            # its own board, so this test and the other one can run side by side (F-563)
+FIX="$FIXDIR/fixture-board"
+trap 'rm -rf "$FIXDIR"' EXIT
 FAILED=0
 
 PY=""
@@ -24,9 +26,38 @@ if [ -z "$PY" ]; then
   echo "smoke-test: no working python found; cannot build the fixture" >&2
   exit 2
 fi
+"$PY" "$HERE/../gentle.py" shell $$ "the Lanes test set"; export LANES_GENTLE=1     # F-523: beside live work it steps aside
 
 ok()   { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; FAILED=1; }
+
+# 0.138.1 (F-563): the test files beside this script share nothing, so they run side by side from the start, the longest
+# first, and `run_test <file>` below hands over what one said and how it ended when its turn comes. One after another
+# they took 26 minutes. SIDE_BY_SIDE=1 runs them one at a time again.
+SIDE_BY_SIDE="${SIDE_BY_SIDE:-6}"
+RUN_WAIT_S=1800                                             # a test that never ends is a failure, not a wait for ever
+RUNS="$FIXDIR/runs"; mkdir -p "$RUNS"
+LONGEST="handover-fixture.sh keeper_test.py gu-fixture.sh clash_test.py featureid_test.py estate-fixture.sh"
+run_all() {
+  local n
+  for n in $LONGEST $(cd "$HERE" && ls -- *_test.py *-fixture.sh); do
+    [ -e "$RUNS/$n.txt" ] && continue
+    while [ "$(jobs -rp | wc -l)" -ge "$SIDE_BY_SIDE" ]; do sleep 0.3; done
+    : > "$RUNS/$n.txt"
+    ( case "$n" in *.py) "$PY" "$HERE/$n" ;; *) bash "$HERE/$n" ;; esac > "$RUNS/$n.txt" 2>&1
+      echo $? > "$RUNS/$n.part"; mv "$RUNS/$n.part" "$RUNS/$n.rc" ) &
+  done
+  wait
+}
+run_test() {
+  local until=$((SECONDS + RUN_WAIT_S))
+  while [ ! -f "$RUNS/$1.rc" ]; do
+    [ "$SECONDS" -lt "$until" ] || { echo "FAIL: $1 did not finish in $RUN_WAIT_S s"; return 1; }
+    sleep 0.3
+  done
+  : > "$RUNS/$1.told"; cat "$RUNS/$1.txt"; return "$(cat "$RUNS/$1.rc")"
+}
+run_all < /dev/null &
 
 assert_contains() {
   case "$2" in
@@ -740,7 +771,7 @@ owed_same "$got" "$OWED_OTHER" && ok "\$LANES_BOARD still overrides everything" 
 rm -rf "$OWED_MINE" "$OWED_OTHER" "$OWED_ELSEWHERE" "$OWED_NEUTRAL"; rm -f "$OWED_CONF"
 
 echo "machine names - never the computer's real name (0.24.0)"
-if out=$(bash "$HERE/machine-label-fixture.sh" 2>&1); then
+if out=$(run_test machine-label-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -748,26 +779,26 @@ else
 fi
 
 echo "the Inspector (0.37.0)"
-if out=$(bash "$HERE/claim-dirty-fixture.sh" 2>&1); then
+if out=$(run_test claim-dirty-fixture.sh); then
   ok "claim-dirty-fixture.sh: $(echo "$out" | tail -1)"
 else
   echo "$out" | tail -15 | sed 's/^/    /'
   fail "claim-dirty-fixture.sh failed (0.131.0: a claim beside another window's unsaved board edit)"
 fi
-if out=$(bash "$HERE/inspector-fixture.sh" 2>&1); then
+if out=$(run_test inspector-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
   fail "inspector-fixture.sh failed"
 fi
-if out=$("$PY" "$HERE/inspector_faults_test.py" 2>&1); then
+if out=$(run_test inspector_faults_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
   fail "inspector_faults_test.py failed"
 fi
 
-if out=$("$PY" "$HERE/inspector_summary_test.py" 2>&1); then
+if out=$(run_test inspector_summary_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -775,7 +806,7 @@ else
 fi
 
 echo "session-name - desk windows: the plain name goes back to a new window, any desk window gets the messages (0.105.1)"
-if out=$("$PY" "$HERE/session_name_test.py" 2>&1); then
+if out=$(run_test session_name_test.py); then
   ok "session_name_test.py: all passed"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -783,7 +814,7 @@ else
 fi
 
 echo "doc_rules - rules that live only in the plugin's own instructions, one per fault fixed (0.135.6)"
-if out=$("$PY" "$HERE/doc_rules_test.py" 2>&1); then
+if out=$(run_test doc_rules_test.py); then
   ok "doc_rules_test.py: all passed"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -791,7 +822,7 @@ else
 fi
 
 echo "makers - the free local AI makers: warnings, links, a dry install, no fixed paths (0.136.0)"
-if out=$("$PY" "$HERE/makers_test.py" 2>&1); then
+if out=$(run_test makers_test.py); then
   ok "makers_test.py: all passed"
 else
   printf '%s\n' "$out" | grep -A20 FAIL
@@ -799,7 +830,7 @@ else
 fi
 
 echo "handover_roots - the close-out box reads each clone once (0.135.10, F-025)"
-if out=$("$PY" "$HERE/handover_roots_test.py" 2>&1); then
+if out=$(run_test handover_roots_test.py); then
   ok "handover_roots_test.py: all passed"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -807,7 +838,7 @@ else
 fi
 
 echo "setup_scan - a connector whose file is gone is named (0.135.10, F-022)"
-if out=$("$PY" "$HERE/setup_scan_test.py" 2>&1); then
+if out=$(run_test setup_scan_test.py); then
   ok "setup_scan_test.py: all passed"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -815,7 +846,7 @@ else
 fi
 
 echo "setup_run - setup's recommended way: everything that needs nobody, then one list for the person (0.121.0)"
-if out=$("$PY" "$HERE/setup_run_test.py" 2>&1); then
+if out=$(run_test setup_run_test.py); then
   ok "setup_run_test.py: all passed"
 else
   printf '%s
@@ -824,14 +855,14 @@ else
 fi
 
 echo "project-guard - one session writes into a game's files at a time (0.106.1)"
-if out=$("$PY" "$HERE/switch_off_guard_test.py" 2>&1); then
+if out=$(run_test switch_off_guard_test.py); then
   ok "switch_off_guard_test.py: all passed"
 else
   printf '%s\n' "$out" | grep FAIL
   fail "switch_off_guard_test.py failed"
 fi
 
-if out=$("$PY" "$HERE/project_guard_test.py" 2>&1); then
+if out=$(run_test project_guard_test.py); then
   ok "project_guard_test.py: all passed"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -839,7 +870,7 @@ else
 fi
 
 echo "vrbench - VR Bench's driver (0.74.0)"
-if out=$("$PY" "$HERE/vrbench_test.py" 2>&1); then
+if out=$(run_test vrbench_test.py); then
   ok "vrbench_test.py: $(printf '%s\n' "$out" | grep -E '^Ran ' | head -n 1)"
 else
   printf '%s\n' "$out" | grep -E 'FAIL|ERROR'
@@ -847,7 +878,7 @@ else
 fi
 
 echo "ideas.py - the ideas inbox (0.23.0)"
-if out=$(bash "$HERE/ideas-fixture.sh" 2>&1); then
+if out=$(run_test ideas-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -855,7 +886,7 @@ else
 fi
 
 echo "builds.py - every change a numbered build, on every PC (0.26.0)"
-if out=$(bash "$HERE/builds-fixture.sh" 2>&1); then
+if out=$(run_test builds-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -863,7 +894,7 @@ else
 fi
 
 echo "switch_off.py - the PC switches off only when every session has finished and saved (0.112.0)"
-if out=$(bash "$HERE/switch-off-fixture.sh" 2>&1); then
+if out=$(run_test switch-off-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -871,7 +902,7 @@ else
 fi
 
 echo "scan_snapshot.py - the full scan's snapshot before and after, and what changed (0.113.0)"
-if out=$(bash "$HERE/scan-snapshot-fixture.sh" 2>&1); then
+if out=$(run_test scan-snapshot-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -879,7 +910,7 @@ else
 fi
 
 echo "obs-rec.py - the working-video recorder: no needless video reset, one start at a time (0.113.1)"
-if out=$(python "$HERE/obs_rec_test.py" 2>&1); then
+if out=$(run_test obs_rec_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -887,7 +918,7 @@ else
 fi
 
 echo "menu-o-matic - replaying and recording menu routes (0.29.0)"
-if out=$(bash "$HERE/menu-o-matic-fixture.sh" 2>&1); then
+if out=$(run_test menu-o-matic-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -895,7 +926,7 @@ else
 fi
 
 echo "installed.py - which of our apps each PC has, and clearing another PC's reminder on the person's word (0.65.0)"
-if out=$(bash "$HERE/installed-fixture.sh" 2>&1); then
+if out=$(run_test installed-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -903,7 +934,7 @@ else
 fi
 
 echo "openxr-sim.py - the OpenXR Simulator downloaded on first setup or an update (0.73.0)"
-if out=$(bash "$HERE/openxr-sim-fixture.sh" 2>&1); then
+if out=$(run_test openxr-sim-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -911,7 +942,7 @@ else
 fi
 
 echo "offers.py + thanks.py - every offer made once; thanks on GitHub off until a yes (0.75.0)"
-if out=$(bash "$HERE/offers-fixture.sh" 2>&1); then
+if out=$(run_test offers-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -919,7 +950,7 @@ else
 fi
 
 echo "features.py - the extras a new install chooses at setup; an update keeps them on (0.82.0)"
-if out=$(bash "$HERE/features-fixture.sh" 2>&1); then
+if out=$(run_test features-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -927,7 +958,7 @@ else
 fi
 
 echo "engine-mcp.py - the two look-inside-the-game servers; the game half in and out exactly (0.82.0)"
-if out=$(bash "$HERE/engine-mcp-fixture.sh" 2>&1); then
+if out=$(run_test engine-mcp-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -935,7 +966,7 @@ else
 fi
 
 echo "estate.py - a new GitHub account set up the Lanes way, private, never overwriting (0.78.0)"
-if out=$(bash "$HERE/estate-fixture.sh" 2>&1); then
+if out=$(run_test estate-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -943,7 +974,7 @@ else
 fi
 
 echo "frames.py - a jitter log lined up with the recording of the same session, cut at its jittery seconds (0.76.0)"
-if out=$("$PY" "$HERE/frames_test.py" 2>&1); then
+if out=$(run_test frames_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -951,7 +982,7 @@ else
 fi
 
 echo "video_tidy.py - the BeG0nE videos nothing needs any more are taken off, their frames kept (0.90.0)"
-if out=$("$PY" "$HERE/video_tidy_test.py" 2>&1); then
+if out=$(run_test video_tidy_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -959,7 +990,7 @@ else
 fi
 
 echo "gu_texts.py - a catalog page that should name every tool of ours says what it misses (0.91.0)"
-if out=$("$PY" "$HERE/catalog_test.py" 2>&1); then
+if out=$(run_test catalog_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -967,7 +998,7 @@ else
 fi
 
 echo "keeper.py, parcel.py, doorman.py - the Keeper: hand-overs, one PC and two, regular jobs, the queue (0.108.0)"
-if out=$("$PY" "$HERE/keeper_test.py" 2>&1); then
+if out=$(run_test keeper_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -975,7 +1006,7 @@ else
 fi
 
 echo "scan_priority.py - the full scan goes first: other sessions save and wait, hand-overs wait (0.110.0)"
-if out=$("$PY" "$HERE/scan_priority_test.py" 2>&1); then
+if out=$(run_test scan_priority_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -983,7 +1014,7 @@ else
 fi
 
 echo "handon.py - the fresh-session nudge and the hand-on to a new window, closed only when safe (0.118.0)"
-if out=$("$PY" "$HERE/handon_test.py" 2>&1); then
+if out=$(run_test handon_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -991,7 +1022,7 @@ else
 fi
 
 echo "auto_update.py - Lanes updates itself with no question, waits for a game, a test or a hold (0.117.0)"
-if out=$("$PY" "$HERE/auto_update_test.py" 2>&1); then
+if out=$(run_test auto_update_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -999,7 +1030,7 @@ else
 fi
 
 echo "fresh_pc_faults_test.py - a fresh PC's first full scan: no BeG0nE set, a slow gh, a # note in lanes.conf (0.121.1)"
-if out=$("$PY" "$HERE/fresh_pc_faults_test.py" 2>&1); then
+if out=$(run_test fresh_pc_faults_test.py); then
   ok "$(printf '%s
 ' "$out" | tail -n 1)"
 else
@@ -1009,7 +1040,7 @@ else
 fi
 
 echo "netcheck.py - the network check reads only, says what is unsafe and what changed (0.116.0)"
-if out=$("$PY" "$HERE/netcheck_test.py" 2>&1); then
+if out=$(run_test netcheck_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1017,7 +1048,7 @@ else
 fi
 
 echo "spacecheck.py - the space check looks only and never names a kept folder (0.116.0)"
-if out=$("$PY" "$HERE/spacecheck_test.py" 2>&1); then
+if out=$(run_test spacecheck_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1025,7 +1056,7 @@ else
 fi
 
 echo "quiet_install.py - installs with no Yes click: what an order may carry, the runner's refusals (0.110.0)"
-if out=$("$PY" "$HERE/quiet_install_test.py" 2>&1); then
+if out=$(run_test quiet_install_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1033,7 +1064,7 @@ else
 fi
 
 echo "git_leftovers.py - a save cut off half-way is named for what it left (two-PC test 4, 2026-11-01)"
-if out=$("$PY" "$HERE/git_leftovers_test.py" 2>&1); then
+if out=$(run_test git_leftovers_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1041,7 +1072,7 @@ else
 fi
 
 echo "outside.py - other people's tools as optional downloads, checked before they are unpacked (0.92.0)"
-if out=$("$PY" "$HERE/outside_test.py" 2>&1); then
+if out=$(run_test outside_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1049,7 +1080,7 @@ else
 fi
 
 echo "ours.py - our own apps and libraries as optional downloads, checked before they are installed (0.93.0)"
-if out=$("$PY" "$HERE/ours_test.py" 2>&1); then
+if out=$(run_test ours_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1057,7 +1088,7 @@ else
 fi
 
 echo "vrbench install - VR Bench downloaded with the simulator, or on its own (0.74.0)"
-if out=$(bash "$HERE/vrbench-fixture.sh" 2>&1); then
+if out=$(run_test vrbench-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1065,7 +1096,7 @@ else
 fi
 
 echo "gu.py - the weekly tool check (0.67.0)"
-if out=$(bash "$HERE/gu-fixture.sh" 2>&1); then
+if out=$(run_test gu-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1073,17 +1104,17 @@ else
 fi
 # 0.127.0: tests added with 0.126.0 and 0.127.0 (the Workshop's pull requests #20 and #26, and issue #25)
 for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py parcel_sides_test.py; do
-  if out=$("$PY" "$HERE/$t" 2>&1); then ok "$(printf '%s\n' "$out" | tail -n 1)"
+  if out=$(run_test "$t"); then ok "$(printf '%s\n' "$out" | tail -n 1)"
   else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
 done
 for t in gs-scan-since-fixture.sh; do
-  if out=$(bash "$HERE/$t" 2>&1); then ok "$(printf '%s\n' "$out" | tail -n 1)"
+  if out=$(run_test "$t"); then ok "$(printf '%s\n' "$out" | tail -n 1)"
   else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
 done
 
 echo "gs-scan.sh - invented tags (3b) and which lane wrote each file (8, made fast in 0.111.0)"
 for fx in gs-scan-3b-fixture.sh gs-scan-8-fixture.sh; do
-  if out=$(bash "$HERE/$fx" </dev/null 2>&1); then
+  if out=$(run_test "$fx"); then
     ok "$fx: $(printf '%s\n' "$out" | tail -n 1)"
   else
     printf '%s\n' "$out" | grep -E "FAIL|MISSING|SHOULD NOT"
@@ -1092,7 +1123,7 @@ for fx in gs-scan-3b-fixture.sh gs-scan-8-fixture.sh; do
 done
 
 echo "gd.py - Gold Digger shelves and the full scan's reminder (0.88.0)"
-if out=$(bash "$HERE/gd-fixture.sh" 2>&1); then
+if out=$(run_test gd-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1100,7 +1131,7 @@ else
 fi
 
 echo "ch.py - code health: the working copy, no-caller code, drifted twins (0.89.0)"
-if out=$(bash "$HERE/ch-fixture.sh" 2>&1); then
+if out=$(run_test ch-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1112,7 +1143,7 @@ if out=$("$PY" "$TOOLS/features.py" lint 2>&1); then ok "$out"; else printf '%s\
 if out=$("$PY" "$TOOLS/features.py" doc --check 2>&1); then ok "$out"; else fail "$out"; fi
 
 echo "gu_guard.py - test build before keeping an update (0.83.0)"
-if out=$(bash "$HERE/gu-guard-fixture.sh" 2>&1); then
+if out=$(run_test gu-guard-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1121,7 +1152,7 @@ fi
 
 echo "compact.py - the early summary that loses nothing (0.63.0)"
 grep -q 'compact-hook.py pre' "$HERE/../../hooks/hooks.json" && grep -q '"PreCompact"' "$HERE/../../hooks/hooks.json"   && grep -q '"matcher": "compact"' "$HERE/../../hooks/hooks.json"   && ok "hooks.json runs the summary checkpoint before and after a summary" || fail "hooks.json is missing the compact hooks"
-if out=$(bash "$HERE/compact-fixture.sh" 2>&1); then
+if out=$(run_test compact-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1129,7 +1160,7 @@ else
 fi
 
 echo "session-log.py - every session summary kept, one folder per project (0.44.0)"
-if out=$(bash "$HERE/session-log-fixture.sh" 2>&1); then
+if out=$(run_test session-log-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1137,7 +1168,7 @@ else
 fi
 
 echo "handover.py - the handover light: is it safe to carry on from the other PC? (0.39.0)"
-if out=$(bash "$HERE/handover-fixture.sh" 2>&1); then
+if out=$(run_test handover-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1145,7 +1176,7 @@ else
 fi
 
 echo "privacy-guard.py - the gaps the 2026-10-28 test day found, and the audit of what GitHub holds (0.95.0)"
-if out=$(bash "$HERE/privacy-fixture.sh" 2>&1); then
+if out=$(run_test privacy-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1153,7 +1184,7 @@ else
 fi
 
 echo "games.py - which project games are on this PC, and what changed since its record (0.95.0)"
-if out=$(bash "$HERE/games-fixture.sh" 2>&1); then
+if out=$(run_test games-fixture.sh); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1182,7 +1213,7 @@ fi
 rm -rf "$PGD"
 
 echo "collector.py - every launch of a project game is collected while it runs and shelved when it closes (lanes-next)"
-if out=$("$PY" "$HERE/collector_test.py" 2>&1); then
+if out=$(run_test collector_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1190,7 +1221,7 @@ else
 fi
 
 echo "collector temperatures - the logger's lines copied even when a file vanishes, only the run's days, a stalled logger noticed (0.135.12, F-070, F-124)"
-if out=$("$PY" "$HERE/collector_temperature_test.py" 2>&1); then
+if out=$(run_test collector_temperature_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1198,7 +1229,7 @@ else
 fi
 
 echo "ch.py corrections - the scanner's answer from its own output, which failure it was, every clone root (0.135.12, F-110, F-362)"
-if out=$("$PY" "$HERE/ch_corrections_test.py" 2>&1); then
+if out=$(run_test ch_corrections_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1206,7 +1237,7 @@ else
 fi
 
 echo "update-check.py - the update note names every version in between, one short line each (0.135.12, F-363)"
-if out=$("$PY" "$HERE/update_lines_test.py" 2>&1); then
+if out=$(run_test update_lines_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1214,7 +1245,7 @@ else
 fi
 
 echo "backstage.py - a game window goes behind yours from the moment it appears, your click brings it up, the kept pad, the flash log (0.125.0)"
-if out=$("$PY" "$HERE/backstage_test.py" 2>&1); then
+if out=$(run_test backstage_test.py); then
   ok "$(printf '%s
 ' "$out" | tail -n 1)"
 else
@@ -1224,7 +1255,7 @@ else
 fi
 
 echo "rider.py - the BeG0nE rider lives through a held file, a broken filer and a failed pass; game=? is never a folder"
-if out=$("$PY" "$HERE/rider_test.py" 2>&1); then
+if out=$(run_test rider_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1233,7 +1264,7 @@ fi
 
 echo
 echo "hidden.py + window-scan.py - every program Lanes starts opens no black window (0.125.1)"
-if out=$("$PY" "$HERE/hidden_test.py" 2>&1); then
+if out=$(run_test hidden_test.py); then
   ok "$(printf '%s
 ' "$out" | tail -n 1)"
 else
@@ -1244,7 +1275,7 @@ fi
 
 echo
 echo "autosave.py - the rider saves its own reports and nothing else; busy git or a dirty clone is left alone"
-if out=$("$PY" "$HERE/autosave_test.py" 2>&1); then
+if out=$(run_test autosave_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1253,7 +1284,7 @@ fi
 
 echo
 echo "fullscan_lock.py - one full scan at a time, held on GitHub; a left-over claim expires"
-if out=$("$PY" "$HERE/fullscan_lock_test.py" 2>&1); then
+if out=$(run_test fullscan_lock_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1262,7 +1293,7 @@ fi
 
 echo
 echo "od.py - the four false alarms of the 2026-12-14 scan stay gone (0.137.1, F-447)"
-if out=$("$PY" "$HERE/od_false_alarms_test.py" 2>&1); then
+if out=$(run_test od_false_alarms_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1270,7 +1301,7 @@ else
 fi
 echo
 echo "standing.py - the front page's sentence reaches the game's own page, and an old page is named (0.138.0, F-556)"
-if out=$("$PY" "$HERE/standing_test.py" 2>&1); then
+if out=$(run_test standing_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1279,7 +1310,7 @@ fi
 
 echo
 echo "clash.py - what must not run at the same time is kept apart, on one PC and across both (lanes-next)"
-if out=$("$PY" "$HERE/clash_test.py" 2>&1); then
+if out=$(run_test clash_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
@@ -1290,12 +1321,27 @@ if out=$("$PY" "$TOOLS/clash.py" doc --check 2>&1); then ok "$out"; else fail "$
 
 echo
 echo "endwork.py + briefcache.py - the end helper's turn file, and a start-up check that waits for its fresh result (0.107.0)"
-if out=$("$PY" "$HERE/endwork_test.py" 2>&1); then
+if out=$(run_test endwork_test.py); then
   ok "$(printf '%s\n' "$out" | tail -n 1)"
 else
   printf '%s\n' "$out" | grep FAIL
   fail "endwork_test.py failed"
 fi
+
+# 0.138.1 (F-567): 15 test files were named nowhere above, so no release had ever run them. Every one
+# without a block of its own is reported here; a new test is picked up by itself.
+echo
+echo "every test not named above (0.138.1)"
+for f in "$HERE"/*_test.py "$HERE"/*-fixture.sh; do
+  n="$(basename "$f")"
+  [ -e "$RUNS/$n.told" ] && continue
+  if out=$(run_test "$n"); then
+    ok "$n"
+  else
+    printf '%s\n' "$out" | grep -E "FAIL|Error" | head -8
+    fail "$n failed"
+  fi
+done
 
 echo
 if [ "$FAILED" -eq 0 ]; then

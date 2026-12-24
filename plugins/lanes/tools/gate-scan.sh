@@ -122,7 +122,7 @@ fi
 
 # fetch updates refs only - it cannot disturb another lane's uncommitted work.
 FETCH_NOTE=""
-git -C "$MEM" fetch -q origin 2>/dev/null || FETCH_NOTE="  (warning: fetch failed - reading last-known origin/main)"
+git -C "$MEM" fetch -q --no-write-fetch-head origin 2>/dev/null || FETCH_NOTE="  (warning: fetch failed - reading last-known origin/main)"
 
 REF=origin/main
 git -C "$MEM" rev-parse --verify -q "$REF" >/dev/null 2>&1 || REF=HEAD

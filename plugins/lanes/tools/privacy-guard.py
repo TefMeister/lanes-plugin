@@ -704,7 +704,7 @@ def cmd_drop_old_tags(apply):
         where = "%s (%s)" % (os.path.basename(repo), os.path.basename(os.path.dirname(repo)))
         if swap and apply:
             git("tag", "-d", *swap, cwd=repo)
-            git("fetch", "-q", "origin", *["refs/tags/%s:refs/tags/%s" % (t, t) for t in swap], cwd=repo)
+            git("fetch", "-q", "--no-write-fetch-head", "origin", *["refs/tags/%s:refs/tags/%s" % (t, t) for t in swap], cwd=repo)
         total += len(swap)
         print("  %s: %d tag(s) %s%s" % (where, len(swap), "replaced" if apply else "to replace",
                                          ("; left alone, not on GitHub: " + ", ".join(keep)) if keep else ""))

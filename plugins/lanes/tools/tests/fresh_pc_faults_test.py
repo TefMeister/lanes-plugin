@@ -51,16 +51,16 @@ slow = os.path.join(T, "slow_gh.py")
 with open(slow, "w", encoding="utf-8") as f:
     f.write("import time\ntime.sleep(5)\n")
 thanks.GH, thanks.GH_TIMEOUT_S = sys.executable, 1
-real_run = subprocess.run
+real_run = thanks.hidden.run
 
 
 def run_slow(args, **kw):
     return real_run([sys.executable, slow] + list(args[1:]), **kw)
 
 
-thanks.subprocess.run = run_slow
+thanks.hidden.run = run_slow
 logged, may_follow, words = thanks.gh_state()
-thanks.subprocess.run = real_run
+thanks.hidden.run = real_run
 check(not logged and "did not answer in time" in words and "not installed" not in words,
       "#4 thanks.py: a gh that only times out is said as such, not as 'not installed' (%s)" % words)
 thanks.GH = os.path.join(T, "no-such-gh.exe")

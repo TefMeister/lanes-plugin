@@ -1828,6 +1828,27 @@ installed and checks newly added features for it too"*. The full scan's lock (0.
   is a job, a part of one, or says why it needs no guard; a job nothing enforces, or a tool row whose code never
   asks the guard, fails it too. `features.py lint`, the smoke test and `release.sh` run it, so a new command, tool or
   extra cannot ship without saying whether it clashes.
+- **Saving in turn, one way for every tool (0.138.1: F-502, F-524, F-525, F-527, F-562).** Many windows save into the
+  same few copies (the board above all). `tools/gitsave.py` is the one way in: one saver at a time per GitHub repo on
+  this PC (the same queue `hooks/git-queue.py` holds for a git command typed in a window), GitHub's newest state fetched
+  BEFORE a number is given out or a row is written, a lock file or a half-done download that a cut-off save left behind
+  cleared or named first, and on a clash only our own step is taken back and written again on the newest state. It never
+  runs `git pull`: a pull reads a file that every other fetch in the same copy also writes, which failed 9 of 22 times
+  beside three fetches, and 0 of 16 done this way. By hand: `gitsave.py save <repo> -m "<message>" -- <files>`,
+  `gitsave.py mend <repo>`, `gitsave.py run <repo> -- <command>`.
+- **A claimed game's board page and saved prompt are its window's (0.138.1, F-538).** `lane-claim.sh take` also takes
+  the project guard's hold; another window that writes `status/<game>.md` or `next/<game>.md` is stopped with one line
+  and leaves a NEW file in the game's `modding-notes/inbox/` instead (always allowed). `lane-claim.sh release` names
+  what was left there, so the claiming window folds it in before it ends.
+- **A game lock whose run was called off lets go (0.138.1, F-517)** after 45 minutes when no game was chosen and none
+  runs. Called off sooner: `clash.py release live all`.
+- **Heavy checks step aside (0.138.1, F-523).** The test sets, the repo sweep, the release check and `gu.py scan` start
+  through `tools/gentle.py`: below normal priority, and while a game runs they wait, 10 minutes at most, then go on at
+  idle priority. `LANES_GENTLE_WAIT_S` changes the wait.
+- **What a window loads (0.138.1, F-519).** Every Claude window starts every connector on the PC, about 1 GB each time.
+  `connectors_<project> = a, b` in lanes.conf (or `none`) limits the windows Lanes opens itself for that project;
+  `connectors_keeper` does it for the Keeper's; no line = everything, as before. `connectors.py show` lists them. Under
+  `low_memory_gb` (4) of free memory a new window says so in its first reply; 0 = never.
 - On or off: `clash_guard` (set "Everyday helpers"; it replaces `fullscan_guard`, and a PC that switched that off keeps
   the guard off).
 
@@ -1922,6 +1943,10 @@ missing half. `tools/scan_priority.py`, `hooks/scan-priority.py` (run first amon
 - **Who has priority.** The full scan and each command it runs inside itself, also when one is run alone:
   `scan_priority_jobs = fullscan, gd, gr, sr, od, gu, ch, gs` (the default). It is read from the lock the clash guard
   already takes on this PC when the command is typed.
+- **Scans or work first is your choice (0.138.1).** The switch `scan_priority` off (or `scan_priority_jobs = none`):
+  your work goes first and no scan makes a window wait; only while a scan is installing something do the others wait.
+- **Two scans never wait for each other (0.138.1).** A session that holds a priority run is not held by another one;
+  what must not run beside what is the clash guard's job (section 45).
 - **The scan's own session** passes untouched; each of its tool calls is its heartbeat.
 - **Every other session on that PC:** at its first tool call it is told once (and reminded every few minutes) to
   finish the step it is in, save it, tell the person in one line that it waits, start `scan_priority.py wait` as a
@@ -1934,7 +1959,7 @@ missing half. `tools/scan_priority.py`, `hooks/scan-priority.py` (run first amon
   The other PC is not held: it keeps working and handing over.
 - **A scan whose window died** holds nobody for long: with no tool call from its session for 45 minutes it counts as
   ended (its clash lock alone would last 12 hours).
-- **The person's word:** `scan_priority.py lift` lets the other sessions work beside this one run. A session never
+- **The person's word:** `scan_priority.py lift` lets the other sessions work beside every scan running now. A session never
   runs it for itself.
 - It never fails closed: an error in the guard lets everything through.
 
@@ -2151,6 +2176,11 @@ run on the PC's own NVIDIA card with no sign-in, no credits and no filter.
   that worked (PyTorch 2.7.0 for CUDA 12.8, transformers 4.57.1, triton-windows 3.3, ComfyUI c1739380c, the add-on
   4c117c3), runs on its own without ComfyUI (inside ComfyUI its worker stopped without a word while loading), with
   the tiled decoder off (the rebuilt part lacks it) and the add-on's import of it made optional (`.orig` kept).
+- **Memory (0.138.1, F-552):** the scripts that load a model go through `scripts/_memory.py`: one maker at a time on a
+  PC (an idle ComfyUI is asked to give its memory back before TRELLIS.2 loads), no start with under about 20 GB left
+  with the page file (it says what holds the most), and a look every second while it works: under 6 GB it clears the
+  queue, gives the models back and stops with exit code 4. `LANES_MAKERS_START_GB` / `LANES_MAKERS_LOW_GB` change the
+  limits. Why: 2026-12-23, a batch of pictures took a 32 GB PC down to 2 GB free and other windows lost their work.
 - **Where:** `makers_dir =` in lanes.conf, else ~/Lanes AI makers: `models/` (joined into ComfyUI's model folders as
   `LanesMakers`), `trellis2/` and `voices/` (their own Python 3.12 environments), `animate/` and `scripts/`. About
   66 GB in all.

@@ -20,6 +20,10 @@ seed = int(sys.argv[3]) if len(sys.argv) > 3 else 42
 faces = int(sys.argv[4]) if len(sys.argv) > 4 else 200000
 ptype = sys.argv[5] if len(sys.argv) > 5 else "1024_cascade"
 
+sys.path.insert(0, HERE)
+import _memory
+guard = _memory.begin("TRELLIS.2").watch()      # one maker at a time, and it stops before the PC runs out of memory
+
 import torch
 from PIL import Image
 from trellis2.pipelines import Trellis2ImageTo3DPipeline
@@ -59,4 +63,5 @@ glb = o_voxel.postprocess.to_glb(vertices=mesh.vertices, faces=mesh.faces, attr_
                                  texture_size=2048, remesh=True, remesh_band=1, remesh_project=0, verbose=False)
 glb.export(dst, extension_webp=False)
 print(f"SAVED {dst} in {time.time()-t0:.0f}s", flush=True)
+guard.end()
 faulthandler.cancel_dump_traceback_later()

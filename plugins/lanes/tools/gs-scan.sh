@@ -30,6 +30,11 @@ set -uo pipefail
 # never silently redirected into another lane's tree -- a read of a tree another
 # session may be mid-write in, with the results attributed to the wrong root.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+for py in python3 python py; do          # F-523: below normal priority, and not beside a game that is being measured
+  command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1 || continue
+  "$py" "$SCRIPT_DIR/gentle.py" shell $$ "the sweep over the repos"; export LANES_GENTLE=1
+  break
+done
 read_conf() {
   local key="$1" conf v=""
   for conf in "${LANES_CONFIG:-}" "$HOME/.claude/lanes.conf" "$HOME/.config/lanes/lanes.conf"; do

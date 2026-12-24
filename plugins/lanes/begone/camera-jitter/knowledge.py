@@ -40,7 +40,7 @@ MEASURES = [
     ("pose_per_picture", 0.05, "pose reads per picture"),
     ("held_share", 0.05, "pictures that went out with an unchanged camera"),
     ("stale_pose_share", 0.05, "pose reads identical to the one before"),
-    ("lag_share", 0.10, "pictures whose camera matches the pose before last"),
+    ("lag_share", 0.10, "pictures whose camera was written from the pose before the newest one"),
     ("pose_age_ms", 2.0, "age of the pose when the camera was written (ms)"),
     ("pictures_per_s", 5.0, "pictures a second"),
 ]

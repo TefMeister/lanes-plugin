@@ -14,6 +14,7 @@ ok()   { N=$((N+1)); printf '  ok    %s\n' "$1"; }
 fail() { N=$((N+1)); printf '  FAIL  %s\n' "$1"; FAILED=1; }
 unset GATE_ROLE LANES_BOARD
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+export LANES_STATE_DIR="$T/own-state"   # never this PC's real locks and holds (own_state_test.py)
 
 git init -q -b main "$T/seed" 2>/dev/null || { git init -q "$T/seed"; git -C "$T/seed" checkout -q -b main; }
 mkdir -p "$T/seed/status"
@@ -66,7 +67,7 @@ mkdir -p "$LANES_STATE_DIR/projects-held"
 printf '{"session": "x", "since": %s, "last": %s}\n' "$(date +%s)" "$(date +%s)" > "$LANES_STATE_DIR/projects-held/demo.json"
 out=$(LANES_CONFIG="$T/a.conf" LANES_PG_ANY_OS=1 bash "$TOOLS/lane-claim.sh" check demo --repo "$T/pc" 2>&1)
 echo "$out" | grep -q "no open window" && fail "a held game got the note: $out" || ok "a game a window still holds gets no note"
-unset LANES_STATE_DIR
+export LANES_STATE_DIR="$T/own-state"
 
 echo "the claim's own file being edited still refuses"
 git -C "$T/pc" checkout -q -- status/other.md

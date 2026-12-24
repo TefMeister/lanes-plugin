@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "begone"))
 CHECK_EVERY_S = 3          # one look at everything
 FIRST_WAIT_S = 60          # how long to wait for the game's process after arming
 GRACE_S = 30               # the rider, the Collector and the log each get this long after the start
+SLOW_SHOW_S = 75           # F-515 (0.138.1): the rider and the Collector may show this late in a heavy start (seen: 60 s)
 HUNG_S = 10                # the Collector's own hang threshold (HUNG_MIN_S)
 RIDER_FRESH_S = 30         # the rider writes its state every 5 s; older than this = not running
 ADOPT_AFTER_S = 5          # no NEW process after this long: take one already running (armed after the launch)
@@ -104,7 +105,7 @@ def step(state, obs, now):
             ("rider", obs.get("rider_ok"), "RIDER FAIL: the BeG0nE rider is not running, so this run's logs and "
                                            "reports are not being kept (start it: begone/rider.py start)"),
             ("collector", obs.get("collector_ok"), "COLLECTOR FAIL: the Collector has not started a card for this run "
-                                                   "after %d s" % GRACE_S),
+                                                   "after %d s" % SLOW_SHOW_S),
             ("log", obs.get("log_ok"), "LOG FAIL: the game's own log has not been written since launch")):
         if ok is None:
             continue
@@ -117,7 +118,10 @@ def step(state, obs, now):
             miss[key] = miss.get(key, 0) + 1
             # 0.134.0 (FAULTS 2026-12-10): "RIDER FAIL" and "COLLECTOR FAIL" for the first minute of every run, with
             # both running: the rider too waits out the grace time, and one missed look is never a FAIL
-            if age >= GRACE_S and miss[key] >= 2:
+            # F-515 (0.138.1): "FAIL" and then "working now" 15 to 30 s later, in both starts of 2026-12-22: these two
+            # get SLOW_SHOW_S and three looks; the game's own log keeps the shorter time
+            wait_s, looks = (GRACE_S, 2) if key == "log" else (SLOW_SHOW_S, 3)
+            if age >= wait_s and miss[key] >= looks:
                 say(key, "FAIL", fail_line)
     # 0.133.0: the player (obs["player"]: {"health", "before", "died"} from player_signs.py, or None when the game has
     # no player.json). Every drop is said (a run being measured is spoiled by the first hit), a death once, in capitals.

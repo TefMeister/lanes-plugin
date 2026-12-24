@@ -172,6 +172,8 @@ assert_contains "| 🪧 Front page | 1 row up to date |" "$out" "a row dated tod
 cp "$T/A/lanes-fp.conf" "$T/A/lanes-fpk.conf"; printf 'keeper = on\nkeeper_mode = this_pc\n' >> "$T/A/lanes-fpk.conf"
 out=$(LANES_CONFIG="$TP/A/lanes-fpk.conf" "$PY" "$TOOL" close --no-write --session=fixture-fp 2>&1)
 assert_contains "| 🪧 Front page | the Keeper writes it" "$out" "with the Keeper on, the front-page row is handed to the Keeper"
+# F-516 (0.138.1): the row names this very copy's tool, and that tool knows --note
+case "$out" in *'tools/parcel.py" send <project> --note'*) ok "and names the tool with its folder, so no old copy is run" ;; *) fail "the front-page row must name this copy's parcel.py" ;; esac
 # 0.107.0: a session that runs past midnight. Its work and its row are both dated yesterday; the row is right.
 YDAY=$("$PY" -c "import datetime; print((datetime.date.today() - datetime.timedelta(days=1)).isoformat())")
 mkdir -p "$T/midnight/demo-late" "$T/midnight/profile"

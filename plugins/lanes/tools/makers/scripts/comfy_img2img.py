@@ -7,6 +7,7 @@ strength 0..1: how much FLUX may change. With schnell's 4 steps, 0.75 and below 
 picture first (multiples of 16; 1344x768 for long guns). Prints "OUT <subfolder> <file> ..." like comfy_gen.py."""
 import json, os, sys, time, uuid, random, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _memory  # noqa: E402
 import _where  # noqa: E402
 
 HOST = _where.comfy_url()
@@ -37,6 +38,7 @@ wf = {
     "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
     "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": prefix}},
 }
+guard = _memory.begin("ComfyUI", HOST, "pictures")
 resp = json.load(urllib.request.urlopen(urllib.request.Request(
     HOST + "/prompt", data=json.dumps({"prompt": wf}).encode(), headers={"Content-Type": "application/json"})))
 if "prompt_id" not in resp:
@@ -51,7 +53,9 @@ while True:
         for node in hist[pid]["outputs"].values():
             for im in node.get("images", []):
                 print("OUT", im["subfolder"], im["filename"], f"{time.time()-t0:.1f}s seed={seed} strength={strength}")
+        guard.end()
         break
+    guard.look()
     if time.time() - t0 > 600:
         print("TIMEOUT"); sys.exit(1)
     time.sleep(1)

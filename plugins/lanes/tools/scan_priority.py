@@ -42,6 +42,7 @@ ends at the scan's own `done` (fullscan step 7), and by itself when its session 
 
 WHICH RUNS HAVE PRIORITY. `scan_priority_jobs = fullscan, gd, gr, sr, od, gu, ch, gs` in lanes.conf (that is the
 default: the full scan and every command it runs inside itself, also when one of them is run alone).
+`scan_priority_jobs = none`: the work goes first; no scan makes a window wait, only a scan's installs still do.
 Tests set LANES_STATE_DIR and LANES_CONFIG. Never fails closed: an error here lets everything through.
 """
 import json
@@ -87,7 +88,11 @@ def _write(path, data):
 
 
 def priority_jobs(c):
+    """0.138.1 (F-518): `scan_priority_jobs = none` = the work goes first: no scan holds anybody, only its installs do
+    (the setup choice "Which goes first")"""
     raw = (c or {}).get("scan_priority_jobs", "")
+    if raw.strip().lower() in ("none", "no", "off", "work"):
+        return set()
     names = [x.strip() for x in raw.split(",") if x.strip()] if raw else list(DEFAULT_JOBS)
     return set(names)
 
@@ -102,8 +107,16 @@ def beat(session, now=None):
         _write(BEAT, {"session": session, "at": now or time.time()})
 
 
-def lift(rec, now=None):
-    _write(LIFT, {"lock": lock_id(rec), "at": now or time.time()})
+def lift(recs, now=None):
+    """the person's word covers every run going on now (F-518: a second lift used to undo the first)"""
+    recs = [recs] if isinstance(recs, dict) else list(recs)
+    old = [i for i in lifted() if i not in [lock_id(r) for r in recs]][-20:]
+    _write(LIFT, {"locks": old + [lock_id(r) for r in recs], "at": now or time.time()})
+
+
+def lifted():
+    d = _read(LIFT)
+    return list(d.get("locks", [])) + ([d["lock"]] if d.get("lock") else [])
 
 
 def end_run(session, c=None):
@@ -123,13 +136,33 @@ def end_run(session, c=None):
 
 def running(session="", c=None, now=None):
     """the lock of the priority run that holds this PC against `session`, or None.
-    None when the run is this session's own, was lifted by the person, or its window died."""
+    None when the run is this session's own, was lifted by the person, or its window died. A session that itself holds
+    a priority run never waits for another one: two scans waited for each other until the 45-minute limit and every
+    other window waited for both (F-518, 2026-12-23). What must not run beside what is the clash guard's job."""
+    found = holding(session, c, now)
+    if found and session and own_run(session, c):
+        found = []
+    return found[0] if found else installs_running(session, now or time.time())
+
+
+def own_run(session, c=None):
+    """whether `session` holds a priority run that is not done yet"""
+    import clash
+    import fullscan_lock as FL
+    wanted, ended = priority_jobs(FL.conf() if c is None else c), set(_read(ENDED).get("locks", []))
+    return any(r.get("job") in wanted and r.get("session") == session and lock_id(r) not in ended
+               and clash.age_h(r.get("when")) < clash.STALE_H for r in clash.local_locks())
+
+
+def holding(session="", c=None, now=None):
+    """every priority run of other sessions that holds this PC now, oldest lock file first"""
     import clash
     import fullscan_lock as FL
     c = FL.conf() if c is None else c
     now = now or time.time()
     wanted = priority_jobs(c)
-    lifted = _read(LIFT).get("lock")
+    let_go = set(lifted())
+    found = []
     ended = set(_read(ENDED).get("locks", []))
     b = _read(BEAT)
     for rec in clash.local_locks():
@@ -139,7 +172,7 @@ def running(session="", c=None, now=None):
             continue
         if session and rec["session"] == session:
             continue
-        if lock_id(rec) == lifted or lock_id(rec) in ended:
+        if lock_id(rec) in let_go or lock_id(rec) in ended:
             continue
         started = rec["when"].timestamp() if rec.get("when") else now
         if now - started > HOLD_MAX_H * 3600:
@@ -147,8 +180,8 @@ def running(session="", c=None, now=None):
         last = b.get("at", 0) if b.get("session") == rec["session"] else 0
         if now - max(started, last) > QUIET_MIN * 60:
             continue                                    # its window died without giving the lock back
-        return rec
-    return installs_running(session, now)
+        found.append(rec)
+    return found
 
 
 def installs_running(session="", now=None):
@@ -246,9 +279,10 @@ def main(argv):
         if not rec:
             print("SCAN PRIORITY: nothing to lift, no full scan is running on this PC.")
             return 1
-        lift(rec)
+        runs = holding("") or [rec]
+        lift(runs)
         print("SCAN PRIORITY: lifted for %s. Other sessions may work beside it; the next run holds again."
-              % label(rec))
+              % " and ".join(label(r) for r in runs))
         return 0
     if verb == "done":
         n = end_run(session or os.environ.get("CLAUDE_CODE_SESSION_ID", ""))

@@ -195,13 +195,19 @@ def take_start_lock(path=None, wait_s=None, stale_s=None, poll_s=None):
             with os.fdopen(fd, "w") as f:
                 f.write("%d %d\n" % (os.getpid(), int(time.time())))
             return True
-        except FileExistsError:
+        except (FileExistsError, PermissionError) as e:
+            # 0.138.1 (F-565): while another start is just deleting the lock, Windows answers "access denied" instead of
+            # "it exists"; that is the same as a lock that is there: wait a moment and look again
+            if isinstance(e, PermissionError) and time.time() >= deadline and not os.path.exists(path):
+                raise                        # not a lock at all: this folder cannot be written
             try:
                 if time.time() - os.path.getmtime(path) > stale_s:
                     os.remove(path)          # left over from a start that was cut off
                     continue
             except OSError:
-                continue                     # it went away meanwhile: try again
+                if time.time() < deadline:
+                    time.sleep(min(poll_s, 0.01))
+                    continue                 # it went away meanwhile: try again
         if time.time() >= deadline:
             return False
         time.sleep(poll_s)

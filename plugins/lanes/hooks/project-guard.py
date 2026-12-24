@@ -103,14 +103,17 @@ def window_gone(h):
         return False
 
 
-def write_hold(project, sid, since=None, pid=None):
+def write_hold(project, sid, since=None, pid=None, claim=None):
+    old = read_hold(project) or {}
+    if claim is None and old.get("session") == sid:
+        claim = old.get("claim")            # a claimed game stays claimed when its window writes on
     try:
         os.makedirs(HOLD_DIR, exist_ok=True)
         now = time.time()
         with open(hold_file(project), "w", encoding="utf-8") as f:
             json.dump({"session": sid, "since": since or now, "last": now,
                        "since_iso": time.strftime("%Y-%m-%d %H:%M", time.localtime(since or now)),
-                       "pid": pid if pid is not None else own_window_pid()}, f)
+                       "pid": pid if pid is not None else own_window_pid(), "claim": claim or ""}, f)
     except OSError:
         pass
 
@@ -138,9 +141,58 @@ def release_project(project):
         return False
 
 
+# F-538 (2026-12-23, 0.138.1): the live claim stopped a second /pd or /lm on a game, never another kind of window: a
+# research window changed Fallout's board row and its saved prompt while /pd fallout held the claim. A game's board page
+# and its saved prompt belong to the window that claimed it; another window leaves a NEW file in the game's inbox.
+BOARD_FILE = re.compile(r"(?:^|[\\/])([^\\/]+)[\\/](?:status|next)[\\/]([^\\/\s\"']+)\.md\b", re.I)
+
+
+def claimed_by_other(project, sid):
+    """the hold of another open window that CLAIMED this game (lane-claim.sh take), else None"""
+    h = read_hold(project)
+    if h and h.get("claim") and h.get("session") != sid and time.time() - h.get("last", 0) < HOLD_H * 3600 \
+            and not window_gone(h):
+        return h
+    return None
+
+
+def board_game(path):
+    """the game whose board page or saved prompt this path is (in any copy of the board), else None"""
+    board = os.path.basename((conf("board") or "").rstrip("/\\")).lower()
+    m = BOARD_FILE.search(path or "")
+    return m.group(2).lower() if m and board and m.group(1).lower() == board else None
+
+
+def say_claimed(project, h):
+    sys.stderr.write(
+        "PROJECT GUARD: %s is claimed by another window on this PC (%s, since %s), so its board page and its saved "
+        "prompt are that window's to write. Nothing is lost: put what you wanted to add in a NEW file, "
+        "<%s's folder>/modding-notes/inbox/%s-<lane>-<slug>.md; that window is told about it when it gives the claim "
+        "back and folds it in. Say so in your reply. (The person can type \"take over %s\".)\n"
+        % (project, h["claim"], h.get("since_iso", "?"), project, time.strftime("%Y-%m-%d"), project))
+    return 2
+
+
+def left_in_inbox(project, since):
+    """files other windows left in this game's inbox folders since `since`"""
+    root, found = os.path.expanduser(conf("root")), []
+    for d, dirs, names in os.walk(os.path.join(root, project)) if root else []:
+        dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("node_modules", "build", "builds")]
+        if os.path.basename(d) == "inbox":
+            found += [n for n in names if n.endswith(".md") and n.lower() != "readme.md"
+                      and os.path.getmtime(os.path.join(d, n)) >= since]
+    return sorted(found)
+
+
 def on_edit(data, sid):
     tin = data.get("tool_input") or {}
     path = tin.get("file_path") or tin.get("notebook_path") or ""
+    game = board_game(path)
+    if game:
+        h = claimed_by_other(game, sid)
+        return say_claimed(game, h) if h else 0
+    if "inbox" in re.split(r"[\\/]+", path.lower())[:-1] and not os.path.exists(path):
+        return 0                            # a new note for another window: always welcome, and it holds nothing
     names = projects()
     project = project_of(path, names) if names else None
     if not project:
@@ -191,6 +243,14 @@ def on_shell(data, sid):
     dirs = commit_dirs(tin.get("command", ""), data.get("cwd", ""))
     if not dirs:
         return 0
+    board = os.path.basename((conf("board") or "").rstrip("/\\")).lower()
+    if board and any(os.path.basename(d.rstrip("/\\")).lower() == board for d in dirs):
+        for seg in SEGMENTS.split(tin.get("command") or ""):
+            if re.search(r"\bgit\b.*\b(add|commit)\b", seg):
+                for m in re.finditer(r"(?:^|[\s\"'/\\])(?:status|next)[/\\]([^\s\"'/\\]+)\.md\b", seg):
+                    h = claimed_by_other(m.group(1).lower(), sid)
+                    if h:
+                        return say_claimed(m.group(1).lower(), h)
     names = projects()
     now = time.time()
     for d in dirs:
@@ -254,9 +314,27 @@ def on_prompt(data, sid):
 
 
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "claim-project":
+        # called by lane-claim.sh when a claim is taken: the window that runs it holds the game from now on
+        sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+        project = sys.argv[2].strip().lower()
+        h = read_hold(project)
+        if sid and h and h.get("session") != sid and time.time() - h.get("last", 0) < HOLD_H * 3600 and not window_gone(h):
+            print("project guard: another open window is still writing in %s (last edit %d min ago); its hold stays "
+                  "until it ends, or the person types \"take over %s\"."
+                  % (project, int((time.time() - h.get("last", 0)) / SECONDS_PER_MINUTE), project))
+        elif sid:
+            write_hold(project, sid, claim=sys.argv[3].strip() or "claim")
+        return 0
     if len(sys.argv) == 3 and sys.argv[1] == "release-project":
-        if release_project(sys.argv[2]):
-            print("project guard: the hold on %s on this PC ended with the claim." % sys.argv[2].strip().lower())
+        project = sys.argv[2].strip().lower()
+        h = read_hold(project) or {}
+        if release_project(project):
+            print("project guard: the hold on %s on this PC ended with the claim." % project)
+            notes = left_in_inbox(project, h.get("since", 0)) if h.get("claim") else []
+            if notes:
+                print("project guard: other windows left %d note(s) for %s while it was claimed; fold them in before you "
+                      "end: %s" % (len(notes), project, ", ".join(notes)))
         return 0
     if len(sys.argv) == 3 and sys.argv[1] == "held":
         # 0.131.0, for lane-claim.sh's report: exit 0 = an open Claude window on this PC holds the project, 1 = none

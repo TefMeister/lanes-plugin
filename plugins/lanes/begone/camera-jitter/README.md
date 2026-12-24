@@ -55,7 +55,7 @@ the other controller was within 30 cm when it did.
 | camera writes per picture | *the camera is renewed less often than pictures are drawn* — the rate fault |
 | pose reads identical to the one before | *the runtime handed a stale pose* — read at the wrong moment, or from a cache |
 | pose reads per picture | *the pose is read less often than pictures are drawn* |
-| pictures whose camera matches the pose before last | *the camera trails the pose by one frame* — swim, not jitter |
+| pictures whose camera was written from the pose before the newest one | *the camera trails the pose by one frame* — swim, not jitter |
 | age of the pose when the camera was written | *the pose was N ms old when used* |
 | pictures that went out with an unchanged camera | **JITTER**, whatever the cause above |
 

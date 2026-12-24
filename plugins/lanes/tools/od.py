@@ -51,7 +51,7 @@ def newest(clone):
     """GitHub's newest state of a clone (fetched first): its upstream branch, else HEAD. A clone that was not pulled
     must not make a page look older than it is (seen on the first real run, 2026-10-27)."""
     if not os.environ.get("LANES_GU_NO_NET"):
-        git(clone, "fetch", "-q", "--tags", "origin")
+        git(clone, "fetch", "-q", "--no-write-fetch-head", "--tags", "origin")
     return "@{upstream}" if git(clone, "rev-parse", "-q", "--verify", "@{upstream}")[0] == 0 else "HEAD"
 
 

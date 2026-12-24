@@ -85,6 +85,30 @@ os.utime(lock, (old, old))
 check(R.take_start_lock(lock, wait_s=0, stale_s=300), "a lock left by a start that was cut off is taken over")
 R.free_start_lock(lock)
 
+# F-565 (0.138.1): starts that take and free the lock at the same moment (Windows says "access denied" while a file is
+# just being deleted, and the start fell over it)
+errors, holders, most = [], [], []
+
+
+def hammer():
+    end = time.time() + 1.0
+    while time.time() < end:
+        try:
+            if R.take_start_lock(lock, wait_s=5, poll_s=0.001):
+                holders.append(1)
+                most.append(len(holders))
+                holders.pop()
+                R.free_start_lock(lock)
+        except Exception as e:  # noqa: BLE001
+            errors.append(repr(e))
+            return
+
+
+hammers = [threading.Thread(target=hammer) for _ in range(6)]
+[t.start() for t in hammers], [t.join() for t in hammers]
+check(not errors, "six starts at once for a second: none falls over the lock (%s)" % (errors[:1] or "%d takes" % len(most)))
+check(max(most) == 1, "and never two at a time")
+
 check("if not take_start_lock():" in src and "free_start_lock()" in src.split("def _start", 1)[0],
       "cmd_start holds the lock around the whole start and frees it afterwards")
 check('if __name__ == "__main__":' in src, "the tool runs only when started, so it can be tested")

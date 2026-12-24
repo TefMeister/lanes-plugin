@@ -628,9 +628,12 @@ def nudge():
                       f"{interval.words(every)}; it includes the tool check). Mention it in one line (the person types "
                       f"/lanes:fullscan, or /fullscan, when it suits); do not run it unasked.")
         else:
-            waiting = sum(len([r for r in index(g) if r["id"] not in sifted_ids(g)]) for g in all_games())
+            waiting = 0
+            for g in all_games():      # 0.138.1 (F-526): the read list once per game, not once per row (minutes long)
+                done = sifted_ids(g)
+                waiting += sum(r["id"] not in done for r in index(g))
             if waiting:
-                print(f"LANES /fullscan: the full scan has never run on this PC and {waiting} shelved item(s) wait "
+                print(f"LANES /fullscan: no full scan is noted on this PC and {waiting} shelved item(s) wait "
                       f"for Gold Digger. Mention it in one line (/lanes:fullscan, or /fullscan); do not run it unasked.")
     except Exception:
         pass

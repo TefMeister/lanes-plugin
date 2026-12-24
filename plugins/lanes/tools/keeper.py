@@ -56,6 +56,7 @@ import sys
 import time
 from datetime import date, datetime
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -142,28 +143,26 @@ def git(args):
 
 def refresh():
     if board():
-        git(["pull", "-q", "--rebase"])
+        with gitsave.hold(board()):
+            if gitsave.mend(board())[0]:
+                gitsave.level(board())
 
 
 def keep(paths, message):
     """save the Keeper's own files on the board: only these paths, then level with GitHub, then pushed"""
     if not board():
         return
-    git(["add", "--"] + paths)
-    if git(["commit", "-q", "-m", message, "--"] + paths).returncode != 0:
-        return True
     # 0.119.0: an ask from the Developer PC was committed and never reached GitHub (SH2, 2026-11-15): a plain
     # `pull --rebase` refuses while other sessions' edits sit unsaved in the same clone, so the push after it was
-    # refused too, both silently. Now the other edits are stashed round the pull, the push is tried twice, and a
-    # failure is said.
-    for attempt in range(2):
-        git(["pull", "-q", "--rebase", "--autostash"])
-        if git(["push", "-q"]).returncode == 0:
-            return True
-        time.sleep(0 if attempt else 3)
-    print("keeper: saved on this PC but NOT uploaded to GitHub (`git -C %s push` by hand; the other PC cannot see it"
-          " until then)" % board())
-    return False
+    # refused too, both silently. Now the other edits are stashed round the pull, the push is tried again, and a
+    # failure is said. 0.138.1 (F-527): through gitsave.py, one window at a time.
+    state, why = gitsave.save(board(), paths, message)
+    if state == "refused":
+        print("keeper: NOT saved (%s)" % why)
+    if state == "kept":
+        print("keeper: saved on this PC but NOT uploaded to GitHub: %s (`git -C %s push` by hand; the other PC cannot"
+              " see it until then)" % (why, board()))
+    return state in ("pushed", "same")
 
 
 # ----- the regular jobs -----

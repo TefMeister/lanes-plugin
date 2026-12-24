@@ -51,6 +51,7 @@ MAX_AGE_H="${LANE_CLAIM_MAX_AGE_H:-12}"
 REPO=""
 FORCE=0
 DO_FETCH=1
+ORIG=("$@")
 ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -132,7 +133,7 @@ MAX_AGE_S=$(( MAX_AGE_H * 3600 ))
 fetch_ref() {
   REF=origin/main
   if [ "$DO_FETCH" -eq 1 ]; then
-    git -C "$REPO" fetch -q origin 2>/dev/null || echo "lane-claim: warning - fetch failed, reading last-known origin/main" >&2
+    git -C "$REPO" fetch -q --no-write-fetch-head origin 2>/dev/null || echo "lane-claim: warning - fetch failed, reading last-known origin/main" >&2
   fi
   git -C "$REPO" rev-parse --verify -q "$REF" >/dev/null 2>&1 || REF=HEAD
 }
@@ -229,13 +230,30 @@ case "$CMD" in
     ;;
 
   take|release)
+    # 0.138.1 (F-524, F-527): in the same queue as every other save to this board. gitsave.py runs this very script
+    # again as its child while it holds the queue (the name in LANES_GIT_HOLD says we are that child).
+    # Git Bash turns an argument like /pd into a folder path on its way to a Windows program; not these ones.
+    if [ -n "${LANES_CLAIM_IN_TURN:-}" ]; then unset MSYS2_ARG_CONV_EXCL
+    elif [ -f "$(dirname "$0")/gitsave.py" ]; then
+      for py in python3 python py; do
+        command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1 || continue
+        MSYS2_ARG_CONV_EXCL="${1:-/pd}" LANES_CLAIM_IN_TURN=1 exec "$py" "$(dirname "$0")/gitsave.py" run "$REPO" -- "${BASH:-bash}" "$0" "${ORIG[@]}"
+      done
+    fi
+    # fetch + rebase, never `git pull`: a fetch of another window in this clone makes a pull say "Cannot rebase onto
+    # multiple branches" (F-562, tools/gitsave.py)
+    level_with_github() {
+      git -C "$1" fetch -q --no-write-fetch-head 2>/dev/null && git -C "$1" rebase -q '@{u}' >/dev/null 2>&1 && return 0
+      git -C "$1" rebase --abort >/dev/null 2>&1
+      return 1
+    }
     # F-025 (Workshop 2026-11-24): a release was refused once while another Lanes save held the clone for a moment
     # (git's index.lock); the retry a second later worked. Wait for such a save, a few seconds at most.
     pull_waiting() {
       local tries=0 gitdir
       gitdir="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null)"
       while :; do
-        git -C "$1" pull -q --rebase 2>/dev/null && return 0
+        level_with_github "$1" && return 0
         tries=$((tries + 1))
         [ "$tries" -ge 6 ] && return 1
         [ -n "$gitdir" ] && [ -e "$gitdir/index.lock" ] || [ "$tries" -lt 2 ] || return 1
@@ -335,6 +353,13 @@ Lane: $lane $prefix"
     claimed_said() {
       if [ "$CMD" = take ]; then
         echo "CLAIMED: LIVE: $lane $stamp $HOST -> $file (pushed). Release it in your write-up: lane-claim.sh release $lane $prefix"
+        # 0.138.1 (F-538): this window now holds the game on this PC, its board page and saved prompt included
+        PG="$(dirname "$0")/../hooks/project-guard.py"
+        for py in python3 python py; do
+          command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1 || continue
+          [ -f "$PG" ] && MSYS2_ARG_CONV_EXCL='*' "$py" "$(cygpath -m "$PG" 2>/dev/null || echo "$PG")" claim-project "$prefix" "$lane" 2>/dev/null
+          break
+        done
       else
         echo "RELEASED: $lane no longer claims $prefix (pushed)."
         # 0.119.1: the project guard's hold on this project ends with the claim (Developer PC, 2026-11-20)
@@ -358,7 +383,7 @@ Lane: $lane $prefix"
       # f4decomp). The claim touches one file only, so it is committed straight onto GitHub's copy of the board
       # without the working tree: nothing of the other window's is read, moved or stashed.
       for attempt in 1 2 3; do
-        git -C "$REPO" fetch -q origin 2>/dev/null || { echo "lane-claim: GitHub could not be reached." >&2; exit 1; }
+        git -C "$REPO" fetch -q --no-write-fetch-head origin 2>/dev/null || { echo "lane-claim: GitHub could not be reached." >&2; exit 1; }
         base=$(git -C "$REPO" rev-parse -q --verify 'origin/main^{commit}') || { echo "lane-claim: no origin/main in $REPO" >&2; exit 1; }
         src=$(mktemp); tmp=$(mktemp); idx=$(mktemp -u)
         git -C "$REPO" show "$base:$file" > "$src" 2>/dev/null || { echo "lane-claim: $file is not on GitHub's copy" >&2; exit 2; }
@@ -372,7 +397,7 @@ Lane: $lane $prefix"
         commit=$(git -C "$REPO" commit-tree "$tree" -p "$base" -m "$msg")
         rm -f "$src" "$tmp" "$idx"
         if [ -n "$commit" ] && git -C "$REPO" push -q origin "$commit:refs/heads/main" 2>/dev/null; then
-          git -C "$REPO" fetch -q origin 2>/dev/null
+          git -C "$REPO" fetch -q --no-write-fetch-head origin 2>/dev/null
           git -C "$REPO" merge -q --ff-only origin/main 2>/dev/null \
             || echo "lane-claim: this clone holds another window's unsaved work, so it was left behind GitHub; its own next pull brings the claim in." >&2
           claimed_said
@@ -409,7 +434,7 @@ Lane: $lane $prefix"
       # rebase onto theirs, and look again - if they claimed the game, we lost the race.
       git -C "$REPO" reset -q --soft HEAD~1
       git -C "$REPO" restore --staged --worktree -- "$file" 2>/dev/null || git -C "$REPO" checkout -q HEAD -- "$file"
-      if ! git -C "$REPO" pull -q --rebase 2>/dev/null; then
+      if ! level_with_github "$REPO"; then
         echo "lane-claim: push rejected and the rebase after it failed - leaving $REPO as is. Run git status there." >&2
         exit 1
       fi

@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import _memory  # noqa: E402
 import _where  # noqa: E402
 # pic_check needs OpenCV: the trellis2 Python has it
 CHECK_PY = os.path.join(_where.TRELLIS2, "venv", "Scripts", "python.exe")
@@ -79,9 +80,13 @@ for i in range(count):
     dst = os.path.join(out, f"{name}_{i + 1}.png")
     if os.path.exists(dst):          # made before: kept, only checked again (a re-run is a re-check)
         made.append(dst); continue
-    r = subprocess.run([sys.executable, os.path.join(HERE, "comfy_gen.py"), prompt, "mp_" + name, str(seed), str(W), str(H)],
-                       capture_output=True, text=True,   # window-ok: run from a console, output captured
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    done = subprocess.run([sys.executable, os.path.join(HERE, "comfy_gen.py"), prompt, "mp_" + name, str(seed), str(W), str(H)],
+                          capture_output=True, text=True,   # window-ok: run from a console, output captured
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    r = done.stdout
+    if done.returncode == _memory.STOPPED:      # too little memory left: the rest of the batch would meet the same
+        print(r.strip(), flush=True)
+        sys.exit(_memory.STOPPED)
     line = [l for l in r.splitlines() if l.startswith("OUT")]
     if not line:
         print("picture failed", seed, r[-300:], flush=True); continue

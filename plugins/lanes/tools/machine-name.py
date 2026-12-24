@@ -29,6 +29,7 @@ import re
 import socket
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 KEY = "machine_name"
@@ -108,19 +109,31 @@ def git(b, *args):
     return hidden.run(["git", "-C", b] + list(args), capture_output=True, text=True, timeout=60).returncode == 0
 
 
+def level(b):
+    """fetch and rebase in this window's turn, never `git pull` (F-562, gitsave.py)"""
+    with gitsave.hold(b):
+        if gitsave.mend(b)[0]:
+            gitsave.level(b)
+
+
+def sent(b):
+    with gitsave.hold(b):
+        return not gitsave.send(b)
+
+
 def register(new, old=""):
     """Add NEW to the board's list (dropping OLD) and push that one file. Best effort: a PC with no
     board, no network or a busy clone still gets its name; the list catches up on the next push."""
     b = board()
     if not b:
         return "saved on this PC only (no board set)"
-    git(b, "pull", "-q", "--rebase")
+    level(b)
     names = [n for n in registered(b) if n.lower() != old.lower() and n.lower() != new.lower()] + [new]
     with open(os.path.join(b, REGISTRY), "w", encoding="utf-8", newline="\n") as f:
         f.write(REGISTRY_HEAD + "\n".join(names) + "\n")
     if not git(b, "add", "--", REGISTRY) or not git(b, "commit", "-q", "-m", "machines: %s" % new, "--", REGISTRY):
         return "added to the board's %s, but could not commit it" % REGISTRY
-    if git(b, "push", "-q"):
+    if sent(b):
         return "added to the board's %s and pushed" % REGISTRY
     return "added to the board's %s and committed; it goes out with the next push" % REGISTRY
 
@@ -140,7 +153,7 @@ def retire(name):
     me = current()
     if me and me.lower() == name.lower():
         return 1, ["%s is THIS PC's name: retire it from another PC, or rename this one with `set`" % name]
-    git(b, "pull", "-q", "--rebase")
+    level(b)
     names = registered(b)
     known = [x for x in names if x.lower() == name.lower()]
     dest_rel = "retired/%s-%s" % (name, datetime.date.today().isoformat())
@@ -177,7 +190,7 @@ def retire(name):
     if not git(b, "commit", "-q", "-m", "machines: %s retired" % name, "--", *paths):
         out.append("moved on this PC, but could not commit it")
         return 0, out
-    out.append("committed and pushed" if git(b, "push", "-q") else "committed; it goes out with the next push")
+    out.append("committed and pushed" if sent(b) else "committed; it goes out with the next push")
     return 0, out
 
 
@@ -193,7 +206,7 @@ def main(argv):
         if not name:
             b = board()
             if b:
-                git(b, "pull", "-q", "--rebase")
+                level(b)
             name = next_free(registered(b))
             conf_set(name)
             register(name)

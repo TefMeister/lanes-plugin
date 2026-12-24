@@ -28,6 +28,75 @@ def git_dir(repo):
     return path if os.path.isabs(path) else os.path.normpath(os.path.join(repo, path))
 
 
+def common_dir(gd):
+    """the folder the refs live in: the git folder itself, or the main clone's for a worktree"""
+    try:
+        with open(os.path.join(gd, "commondir"), encoding="utf-8") as f:
+            return os.path.normpath(os.path.join(gd, f.read().strip()))
+    except OSError:
+        return gd
+
+
+def local_branches(repo):
+    """the names of this clone's branches, read from its files (0.138.1, F-553: the close-out box started git 487 times
+    for this alone); None when they are kept in a way this cannot read"""
+    gd = git_dir(repo)
+    if not gd:
+        return None
+    common, found = common_dir(gd), set()
+    if os.path.isdir(os.path.join(common, "reftable")):
+        return None
+    top = os.path.join(common, "refs", "heads")
+    for d, _, names in os.walk(top):
+        for n in names:
+            if not n.endswith(".lock"):
+                found.add(os.path.relpath(os.path.join(d, n), top).replace(os.sep, "/"))
+    try:
+        with open(os.path.join(common, "packed-refs"), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                ref = line.strip().partition(" ")[2]
+                if ref.startswith("refs/heads/"):
+                    found.add(ref[len("refs/heads/"):])
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return None
+    return sorted(found)
+
+
+def stash_count(repo):
+    """how many stashes this clone keeps (its stash log, one line each)"""
+    gd = git_dir(repo)
+    try:
+        with open(os.path.join(common_dir(gd), "logs", "refs", "stash"), "rb") as f:
+            return sum(1 for line in f if line.strip())
+    except (OSError, TypeError):
+        return 0
+
+
+def head_log(repo, since):
+    """what moved this clone's HEAD since `since` (unix time), newest first: [(new commit, unix time, what)]"""
+    gd = git_dir(repo)
+    try:
+        path = os.path.join(gd, "logs", "HEAD")
+        if os.path.getmtime(path) < since:
+            return []                               # nothing moved here since: most copies, most of the time
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except (OSError, TypeError):
+        return []
+    out = []
+    for line in reversed(lines):
+        who, _, what = line.partition("\t")
+        words = who.split()
+        if len(words) < 4 or not words[-2].isdigit():
+            continue
+        if int(words[-2]) < since:
+            break
+        out.append((words[1], int(words[-2]), what))
+    return out
+
+
 def leftovers(repo, now=None):
     """One plain line naming what a cut-off save left behind, or ''."""
     gd = git_dir(repo)

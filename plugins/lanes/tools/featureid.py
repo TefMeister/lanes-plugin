@@ -65,6 +65,7 @@ from datetime import date
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lanes_common  # noqa: E402
 import doorman as D  # noqa: E402
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program (0.125.1)
 
 FEATURE = "feature_ids"
@@ -276,22 +277,23 @@ def entries(b, prefix):
 def save(b, paths, message, args):
     if "--no-commit" in args:
         return
-    git = ["git", "-C", b]
-    rel = [os.path.relpath(p, b).replace("\\", "/") for p in paths]
-    hidden.run(git + ["add", "--"] + rel, capture_output=True)
-    if hidden.run(git + ["commit", "-q", "-m", message, "--"] + rel, capture_output=True).returncode != 0:
-        return
-    if "--no-push" in args:
-        if "--quiet" not in args:
-            print("featureid: committed (not pushed: --no-push)")
-        return
-    for _ in range(2):
-        hidden.run(git + ["pull", "-q", "--rebase", "--autostash"], capture_output=True)
-        if hidden.run(git + ["push", "-q"], capture_output=True).returncode == 0:
-            if "--quiet" not in args:
-                print("featureid: saved and pushed")
-            return
-    print("featureid: committed but NOT pushed (git -C <board> push by hand)")
+    # 0.138.1 (F-527): through gitsave.py: one window at a time, never on top of a half-done pull
+    state, why = gitsave.save(b, paths, message, push="--no-push" not in args)
+    if state in ("kept", "refused"):
+        print("featureid: %s (%s)" % ("committed on this PC but NOT pushed" if state == "kept" else "NOT saved", why))
+    elif "--quiet" not in args and state != "same":
+        print("featureid: " + ("saved and pushed" if state == "pushed" else "committed (not pushed: --no-push)"))
+
+
+def in_turn(b, args, work):
+    """a command that reads, changes and saves the board, in one turn on GitHub's newest (gitsave.whole)"""
+    if "--no-commit" in args or not os.path.exists(os.path.join(b, ".git")):
+        return work()
+    try:
+        return gitsave.whole(b, work, push="--no-push" not in args)
+    except gitsave.NotFit as e:
+        print("featureid: nothing was changed: %s" % e)
+        return 4
 
 
 # ----- closing -----
@@ -804,7 +806,7 @@ def main(argv):
     if cmd == "setup":
         return cmd_setup(b)
     if cmd == "ticks" and len(pos) >= 2:
-        return cmd_ticks(b, pos[1], args)
+        return in_turn(b, args, lambda: cmd_ticks(b, pos[1], args))
     if cmd == "tidy":
         return cmd_tidy(b, pos[1:], args)
     if len(pos) < 2:
@@ -812,22 +814,22 @@ def main(argv):
         return 2
     project = pos[1]
     if cmd in ("hold", "unhold"):
-        return cmd_hold(b, project, args, cmd == "hold")
+        return in_turn(b, args, lambda: cmd_hold(b, project, args, cmd == "hold"))
     if cmd == "show":
         return cmd_show(b, project, pos[2] if len(pos) > 2 else None)
     if cmd == "tag":
-        return cmd_tag(b, project, pos[2:], args)
+        return in_turn(b, args, lambda: cmd_tag(b, project, pos[2:], args))
     if cmd == "prefix" and len(pos) >= 3:
-        return cmd_prefix(b, project, pos[2], pos[3] if len(pos) > 3 else "", args)
+        return in_turn(b, args, lambda: cmd_prefix(b, project, pos[2], pos[3] if len(pos) > 3 else "", args))
     if cmd == "new" and len(pos) >= 3:
-        return cmd_new(b, project, pos[2], args)
+        return in_turn(b, args, lambda: cmd_new(b, project, pos[2], args))
     if cmd == "close":
         row_no = int(args[args.index("--row") + 1]) if "--row" in args else None
         fid = next((p for p in pos[2:] if re.match(r"^[A-Z0-9]+-\d+$", p)), None)
         if not fid and row_no is None:
             print("featureid: close <project> <ID> --quote \"...\" (or --row N)")
             return 2
-        return cmd_close(b, project, fid, args, row_no)
+        return in_turn(b, args, lambda: cmd_close(b, project, fid, args, row_no))
     print(__doc__)
     return 2
 

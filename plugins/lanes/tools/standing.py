@@ -233,7 +233,7 @@ def bring_level(row, clone, dry):
     if len(row.sentence) > LONGEST:
         return f"not copied: the front page's sentence is {len(row.sentence)} characters, {LONGEST} is the most"
     for _ in range(TRIES):
-        rc, _, err = git(clone, "fetch", "-q", "origin")
+        rc, _, err = git(clone, "fetch", "-q", "--no-write-fetch-head", "origin")
         if rc:
             return "refused: GitHub could not be read: " + short(err)
         branch = branch_of(clone)
@@ -325,7 +325,7 @@ def check(fetch=False):
     todo, clones = setting()
     if fetch:
         with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
-            list(pool.map(lambda c: git(c, "fetch", "-q", "origin"), [clones[r.repo.lower()] for r in todo if r.repo.lower() in clones]))
+            list(pool.map(lambda c: git(c, "fetch", "-q", "--no-write-fetch-head", "origin"), [clones[r.repo.lower()] for r in todo if r.repo.lower() in clones]))
     copied = features.is_on("standing")
     out = {}
     for row in todo:

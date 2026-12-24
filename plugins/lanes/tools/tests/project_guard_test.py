@@ -109,6 +109,51 @@ check("... and from the window's own folder", shell("G", "git commit -am x", cwd
 check("reading the project's git is never refused", shell("G", "git -C D:/clones/the-darkness-vr log -3")[0] == 0)
 check("a commit in another game passes", shell("G", "git -C D:/clones/visceral-re8-vr commit -am y")[0] == 0)
 check("the holder's own commit passes", shell("LIVE", "git -C D:/clones/the-darkness-vr commit -am z")[0] == 0)
+# F-538 (0.138.1): a claimed game's board page and saved prompt are the claiming window's
+run({"hook_event_name": "SessionEnd", "session_id": "LIVE"})
+ROOT = os.path.join(T, "clones")
+BOARD = os.path.join(ROOT, "claude-memory")
+INBOX = os.path.join(ROOT, "visceral-re8-vr", "modding-notes", "inbox")
+os.makedirs(INBOX)
+os.makedirs(os.path.join(BOARD, "status"))
+with open(os.path.join(T, "lanes.conf"), "w", encoding="utf-8") as f:
+    f.write("project_guard = on\nboard = %s\nroot = %s\n" % (BOARD, ROOT))
+PAGE, PROMPT = (os.path.join(BOARD, d, "visceral-re8-vr.md") for d in ("status", "next"))
+run({"hook_event_name": "SessionEnd", "session_id": "B"})
+
+
+def claim(sid, project="visceral-re8-vr"):
+    return subprocess.run([sys.executable, HOOK, "claim-project", project, "/pd"], capture_output=True, text=True,
+                          env=dict(ENV, CLAUDE_CODE_SESSION_ID=sid)).stdout
+
+
+edit("PLAIN", "D:/clones/visceral-re8-vr/lua/grip.lua")
+check("a game only written in, not claimed: another window may still write its board page", edit("GR", PAGE)[0] == 0)
+check("a claim does not take a game out of another window's hands", "another open window" in claim("PD"))
+run({"hook_event_name": "SessionEnd", "session_id": "PLAIN"})
+check("a claim is quiet when the game is free", claim("PD") == "")
+rc, out = edit("GR", PAGE)
+check("claimed: another window's write to its board page is refused, with where to put it", rc == 2 and "inbox" in out)
+check("... and to its saved prompt, in any copy of the board",
+      edit("GR", PROMPT)[0] == 2 and edit("GR", "E:/other/claude-memory/next/visceral-re8-vr.md")[0] == 2)
+check("the claiming window writes both", edit("PD", PAGE)[0] == 0 and edit("PD", PROMPT)[0] == 0)
+check("another game's page passes", edit("GR", os.path.join(BOARD, "status", "the-darkness-vr.md"))[0] == 0)
+edit("PD", "D:/clones/visceral-re8-vr/lua/grip.lua")
+check("the claim lasts when its window writes on", edit("GR", PAGE)[0] == 2)
+check("a commit that names the page is refused",
+      shell("GR", 'cd "%s" && git add status/visceral-re8-vr.md && git commit -m x' % BOARD.replace("\\", "/"))[0] == 2)
+check("a commit of something else on the board passes, also when it reads the page",
+      shell("GR", 'cd "%s" && cat status/visceral-re8-vr.md; git add FAULTS.md && git commit -m x' % BOARD.replace("\\", "/"))[0] == 0)
+note = os.path.join(INBOX, "2026-12-24-gr-new.md")
+check("a NEW inbox note is welcome", edit("GR", note)[0] == 0)
+with open(note, "w", encoding="utf-8") as f:
+    f.write("x")
+check("changing one that is there is not", edit("GR", note)[0] == 2)
+r = subprocess.run([sys.executable, HOOK, "release-project", "visceral-re8-vr"], capture_output=True, text=True, env=ENV)
+check("giving the claim back names the notes left meanwhile", "1 note(s)" in r.stdout and "2026-12-24-gr-new.md" in r.stdout)
+check("and the page is free again", edit("GR", PAGE)[0] == 0)
+with open(os.path.join(HERE, "..", "lane-claim.sh"), encoding="utf-8") as f:
+    check("lane-claim.sh tells it when a claim is taken", "claim-project" in f.read())
 check("bad input passes (never fails closed)",
       subprocess.run([sys.executable, HOOK], input=b"not json", capture_output=True, env=ENV).returncode == 0)
 sys.exit(1 if fails else 0)

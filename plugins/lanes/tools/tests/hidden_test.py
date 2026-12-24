@@ -57,5 +57,32 @@ with tempfile.TemporaryDirectory() as d:
     check("subprocess.DEVNULL alone passes", not scan("import subprocess\nx = subprocess.DEVNULL\n"))
     check("a marked line passes", not scan("import os\nos.startfile(x)  # window-ok: the game\n"))
 check("the plugin itself is clean", not ws.scan(os.path.dirname(TOOLS)))
+# F-526 (0.138.1): a time limit that holds, also for the children of the program that was started
+if os.name == "nt":
+    import subprocess
+    import time
+    sleeper = "import time; print('child', flush=True); time.sleep(9)"
+    outer = "import subprocess, sys; print('begun', flush=True); subprocess.run([sys.executable, '-c', %r])" % sleeper
+    t0 = time.time()
+    try:
+        hidden.run([sys.executable, "-c", outer], capture_output=True, text=True, timeout=2)
+        check("the limit is reached", False)
+    except subprocess.TimeoutExpired as e:
+        took = time.time() - t0
+        check("a 9 s child under a 2 s limit: back in time (%.1f s)" % took, took < 5)
+        check("and what was printed before the limit is handed over", "begun" in (e.stdout or "") and "child" in (e.stdout or ""))
+    r = hidden.run([sys.executable, "-c", "import sys; d = sys.stdin.read(); print(d.upper()); sys.stderr.write('e'); sys.exit(3)"],
+                   input="hé", capture_output=True, text=True, encoding="utf-8", timeout=20, env=dict(os.environ, PYTHONUTF8="1"))
+    check("input, output, errors and the exit code come through", (r.returncode, r.stdout, r.stderr) == (3, "HÉ\n", "e"))
+    check("bytes stay bytes", hidden.run([sys.executable, "-c", "print(1)"], capture_output=True, timeout=20).stdout.strip() == b"1")
+    leaver = ("import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(6)']); print('done')")
+    t0 = time.time()
+    r = hidden.run([sys.executable, "-c", leaver], capture_output=True, text=True, timeout=20)
+    check("a helper left running on purpose keeps nobody waiting", r.stdout.strip() == "done" and time.time() - t0 < 4)
+    try:
+        hidden.run([sys.executable, "-c", "raise SystemExit(2)"], timeout=20, check=True)
+        check("check=True still raises", False)
+    except subprocess.CalledProcessError as e:
+        check("check=True still raises", e.returncode == 2)
 print("hidden_test: %d of %d checks pass" % (n - failed, n))
 sys.exit(1 if failed else 0)

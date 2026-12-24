@@ -71,7 +71,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits be
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from git_leftovers import leftovers  # noqa: E402
+from git_leftovers import head_log, leftovers, local_branches, stash_count  # noqa: E402
 import lanes_version  # noqa: E402
 
 STATUS_WORKERS = 8                                  # clones read at once; git status is disk-bound
@@ -198,18 +198,22 @@ def ignored(path):
     return p.endswith(IGNORED_SUFFIXES)
 
 
-def side_branch_commits(repo):
+def side_branch_commits(repo, cur=""):
     """Commits on the OTHER local branches that GitHub does not hold (0.95.0). Only HEAD was counted before, so work
     on a side branch (a split branch, a worktree) left the light green while it lived on this PC only. A branch whose
     every commit GitHub already holds as an equal change (an old copy from before a history clean-up, which rewrote
     the commit ids) has nothing to save and is not counted; privacy-guard.py audit names those, since they still
     carry the old details."""
-    ok, cur = git(["rev-parse", "--abbrev-ref", "HEAD"], repo)
-    ok2, heads = git(["for-each-ref", "--format=%(refname:short)", "refs/heads"], repo)
-    if not ok2:
-        return 0
+    if not cur:
+        cur = git(["rev-parse", "--abbrev-ref", "HEAD"], repo)[1]
+    names = local_branches(repo)
+    if names is None:
+        ok2, heads = git(["for-each-ref", "--format=%(refname:short)", "refs/heads"], repo)
+        if not ok2:
+            return 0
+        names = heads.splitlines()
     total = 0
-    for b in heads.splitlines():
+    for b in names:
         if not b or b == cur:
             continue
         ok, n = git(["rev-list", "--count", b, "--not", "--remotes"], repo)
@@ -283,13 +287,36 @@ def all_on_upstream(repo, up):
     return True
 
 
+def head_of(repo):
+    """(commit, branch) of a clone, from its files; git is asked only when they do not tell. "HEAD" = on no branch."""
+    from git_leftovers import common_dir, git_dir
+    gd = git_dir(repo)
+    try:
+        with open(os.path.join(gd, "HEAD"), encoding="utf-8") as f:
+            at = f.read().strip()
+        if re.fullmatch(r"[0-9a-f]{40,64}", at):
+            return at, "HEAD"
+        ref = at[len("ref: "):] if at.startswith("ref: refs/heads/") else ""
+        common = common_dir(gd)
+        if ref and os.path.isfile(os.path.join(common, ref)):
+            with open(os.path.join(common, ref), encoding="utf-8") as f:
+                sha = f.read().strip()
+            if re.fullmatch(r"[0-9a-f]{40,64}", sha):
+                return sha, ref[len("refs/heads/"):]
+    except (OSError, TypeError):
+        pass
+    ok, sha = git(["rev-parse", "HEAD"], repo)
+    return (sha if ok else ""), git(["rev-parse", "--abbrev-ref", "HEAD"], repo)[1]
+
+
 def repo_state(repo):
     """(untracked, changed, unpushed, note, head) for one clone; note is a reason it could not be read."""
-    ok, head = git(["rev-parse", "HEAD"], repo)
-    head = head if ok else ""
+    # 0.138.1 (F-553): what git keeps in plain files is read from them. With 487 copies the box started git about
+    # 4,000 times (28 s for this scan alone, 59 s more for two loops one copy after another), over 120 s on a busy PC.
     # --untracked-files=all: a new folder is otherwise listed collapsed ("dev-archive/"), and the
     # Inspector's notes inside it would count as a file never added
     ok, status = git(["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], repo)
+    head, branch = head_of(repo)
     if not ok:
         return 0, 0, 0, "could not read", head
     untracked = changed = 0
@@ -311,7 +338,7 @@ def repo_state(repo):
         # as "not pushed" here while this copy's view of GitHub was old: a /pd root showed 2 Silent Hill 2 steps
         # unsaved that were on GitHub (Developer PC, 2026-11-19). Before calling steps unsaved, look at GitHub once.
         # A fetch moves only this copy's record of GitHub, never the files or a branch.
-        if git(["fetch", "-q", "origin"], repo, timeout=RECHECK_FETCH_S)[0]:
+        if git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo, timeout=RECHECK_FETCH_S)[0]:
             ok, n = git(["rev-list", "--count", "HEAD", "--not", "--remotes"], repo)
             unpushed = int(n) if ok and n.isdigit() else 0
     old_history = 0
@@ -324,7 +351,7 @@ def repo_state(repo):
         if git(["rev-parse", "-q", "--verify", up], repo)[0] and all_on_upstream(repo, up):
             old_history, unpushed = unpushed, 0
     if ok:
-        unpushed += side_branch_commits(repo)
+        unpushed += side_branch_commits(repo, branch)
     if ok:
         note = leftovers(repo)  # a save cut off half-way: a lock file or a pull left open (two-PC test 4)
         if old_history:
@@ -332,8 +359,7 @@ def repo_state(repo):
             note = (note + "; " + hist) if note else hist
         # 0.99.0 (release audit): a stash lives on this PC only and was invisible here. One from a 2026-10-23 tidy-up
         # sat unseen for ten days. A failed `pull --autostash` leaves one too.
-        sok, stashes = git(["stash", "list"], repo)
-        n_stash = len(stashes.splitlines()) if sok and stashes.strip() else 0
+        n_stash = stash_count(repo)
         if n_stash:
             stash_note = "%d stash(es) kept on this PC only (git stash list)" % n_stash
             note = (note + "; " + stash_note) if note else stash_note
@@ -348,16 +374,28 @@ def repo_state(repo):
 
 HOURS_PER_DAY = 24
 PUSH_ATTEMPTS = 3   # the end report is retried this often when the other PC pushed first
+FETCHED_MARK = "lanes-fetched"   # in .git: when a Lanes tool last fetched this copy
 STALE_VIEW_H = 24   # a copy that last looked at GitHub longer ago than this is named in the box (Run 5 D7)
 
 
 def view_age_h(repo):
-    """hours since this copy last fetched from GitHub (its FETCH_HEAD), or None when it never did / cannot tell"""
-    path = os.path.join(repo, ".git", "FETCH_HEAD")
+    """hours since this copy last fetched from GitHub (its FETCH_HEAD, or our own mark: our fetches leave FETCH_HEAD
+    alone since 0.138.1, F-562), or None when it never did / cannot tell"""
+    seen = []
+    for name in ("FETCH_HEAD", FETCHED_MARK):
+        try:
+            seen.append(os.path.getmtime(os.path.join(repo, ".git", name)))
+        except OSError:
+            pass
+    return (time.time() - max(seen)) / 3600.0 if seen else None
+
+
+def mark_fetched(repo):
     try:
-        return (time.time() - os.path.getmtime(path)) / 3600.0
+        with open(os.path.join(repo, ".git", FETCHED_MARK), "w"):
+            pass
     except OSError:
-        return None
+        pass          # a worktree (.git is a file): FETCH_HEAD is all there is
 
 
 def stale_view_cell(rows):
@@ -385,7 +423,10 @@ def refresh_views(roots):
            if (view_age_h(repo) or STALE_VIEW_H + 1) > STALE_VIEW_H]
 
     def one(repo):
-        return git(["fetch", "-q", "origin"], repo, timeout=FETCH_TIMEOUT_S)[0]
+        ok = git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo, timeout=FETCH_TIMEOUT_S)[0]
+        if ok:
+            mark_fetched(repo)
+        return ok
     with ThreadPoolExecutor(max_workers=STATUS_WORKERS) as pool:
         done = list(pool.map(one, old))
     return len(old), sum(1 for d in done if d)
@@ -671,20 +712,11 @@ def made_here(repo, since):
     Counting the range between the start snapshot and HEAD (before 0.99.2) also counted every commit PULLED during a
     long session, so the box listed dozens of repos as "pushed" that this session never touched (2026-11-02: about 70
     rows, the /gs and /gu copies with hundreds of "new commits" each)."""
-    ok, out = git(["reflog", "show", "--date=unix", "--format=%H%x09%gd%x09%gs", "HEAD"], repo)
     found = []
-    if not ok:
-        return found
-    for line in out.splitlines():
-        parts = line.split("\t", 2)
-        m = re.search(r"\{(\d+)\}", parts[1]) if len(parts) == 3 else None
-        if not m:
-            continue
-        if int(m.group(1)) < since:
-            break
-        action, _, subject = parts[2].partition(": ")
-        if action.startswith("commit") and not subject.startswith("handover: ") and parts[0] not in found:
-            found.append(parts[0])
+    for sha, _, what in head_log(repo, since):
+        action, _, subject = what.partition(": ")
+        if action.startswith("commit") and not subject.startswith("handover: ") and sha not in found:
+            found.append(sha)
     return found
 
 
@@ -772,21 +804,39 @@ def age_text(when):
     return "%d days ago" % (s // SECONDS_PER_DAY)
 
 
-FETCH_REASON = ""   # "" / "unreachable" / "damaged", set by fetch_board (0.41.2)
+FETCH_REASON = ""   # "" / "unreachable" / "damaged" / "busy", set by fetch_board (0.41.2)
 LS_REMOTE_TIMEOUT_S = 20
+FETCH_AGAIN_S = 3   # another window's git may hold the same record for a moment
+FSCK_TIMEOUT_S = 40
+
+
+def really_damaged(board):
+    """True only when git's own check finds something missing or broken in this copy. F-525 (2026-12-23): one fetch
+    that failed beside other windows' git was called a damaged clone, while the only thing wrong was a stale speed-up
+    file (the commit graph), which is rebuilt here."""
+    ok, _ = git(["-c", "core.commitGraph=false", "fsck", "--connectivity-only", "--no-dangling", "--no-progress"], board,
+                timeout=FSCK_TIMEOUT_S)
+    if ok:
+        git(["commit-graph", "write", "--reachable", "--no-progress"], board, timeout=FSCK_TIMEOUT_S)
+    return not ok
 
 
 def fetch_board(board):
     """Fetch the board. When that fails, say whether GitHub was unreachable or this PC's own copy is
     damaged (GitHub answers a plain listing, yet the fetch dies): the first is a network blip, the second
-    stays red until someone repairs the clone, and the two were reported in the same words until 0.41.2."""
+    stays red until someone repairs the clone, and the two were reported in the same words until 0.41.2.
+    F-525: tried twice, and "damaged" is said only when git's own check agrees; else it was "busy"."""
     global FETCH_REASON
-    fetched, _ = git(["fetch", "-q", "origin"], board, timeout=FETCH_TIMEOUT_S)
+    fetched, _ = git(["fetch", "-q", "--no-write-fetch-head", "origin"], board, timeout=FETCH_TIMEOUT_S)
+    if not fetched:
+        time.sleep(FETCH_AGAIN_S)
+        fetched, _ = git(["fetch", "-q", "--no-write-fetch-head", "origin"], board, timeout=FETCH_TIMEOUT_S)
     if fetched:
         FETCH_REASON = ""
+        mark_fetched(board)
     else:
         answers, _ = git(["ls-remote", "--exit-code", "--heads", "origin"], board, timeout=LS_REMOTE_TIMEOUT_S)
-        FETCH_REASON = "damaged" if answers else "unreachable"
+        FETCH_REASON = "unreachable" if not answers else ("damaged" if really_damaged(board) else "busy")
     return fetched, FETCH_REASON
 
 
@@ -794,6 +844,9 @@ def fetch_failed_line():
     if FETCH_REASON == "damaged":
         return ("HANDOVER: (GitHub answers, but this PC's copy of the board could not fetch: the clone is "
                 "probably damaged. Run git fsck in it, or clone it afresh; the line above may be old)")
+    if FETCH_REASON == "busy":
+        return ("HANDOVER: (GitHub answers and this PC's copy of the board is sound, but it could not fetch just now: "
+                "another window's git was busy in it; the line above may be old)")
     return "HANDOVER: (GitHub could not be reached just now; the line above may be old)"
 
 
@@ -951,6 +1004,29 @@ def inspector_check(cell, pushed):
 CLOSE_SAVED_LINES = []     # set by close_box: the saved report the close-out writes to the board as the END
 
 
+STEPS = []                 # [(name, when it was done)] of the box being made
+SLOW_BOX_S = 30            # a box that took longer says where the time went
+
+
+def step_done(name):
+    STEPS.append((name, time.time()))
+
+
+def step_line(always=False):
+    """F-553 (0.138.1): where the box's time went, when it was slow (or asked for with --times)"""
+    if len(STEPS) < 2 or (not always and STEPS[-1][1] - STEPS[0][1] < SLOW_BOX_S):
+        return ""
+    parts = ["%s %.0f s" % (b[0], b[1] - a[1]) for a, b in zip(STEPS, STEPS[1:])]
+    return "HANDOVER: the box took %.0f s: %s" % (STEPS[-1][1] - STEPS[0][1], ", ".join(parts))
+
+
+def own_tool(name):
+    """this very copy's tool as a command may name it: ~ for the home folder, never the login"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name).replace("\\", "/")
+    home = os.path.expanduser("~").replace("\\", "/").rstrip("/")
+    return "~" + path[len(home):] if path.lower().startswith(home.lower() + "/") else path
+
+
 def games_running():
     """project games running on this PC now, from the collector's open run cards (each checked to be still running)"""
     try:
@@ -978,7 +1054,9 @@ def close_box(conf, session):
     roots = roots_from(conf)
     board = conf.get("board", "")
     me = conf.get("machine_name") or conf.get("role") or "PC"
+    step_done("start")
     rows = scan_roots(roots)
+    step_done("%d copies" % len(rows))
     green, saved_lines, count = saved_report(roots, rows)
     global CLOSE_SAVED_LINES
     CLOSE_SAVED_LINES = saved_lines     # the end report main() writes after the box (2026-11-05)
@@ -1004,8 +1082,9 @@ def close_box(conf, session):
     for r in rows:
         if r["problem"] or since is None:
             continue
-        noted = own is not None and notes_commits(r["repo"])   # else every commit made here since the start counts
-        r["made"] = [h for h in made_here(r["repo"], since) if not noted or h in own]
+        r["made"] = made_here(r["repo"], since)
+        if r["made"] and own is not None and notes_commits(r["repo"]):   # else every commit made here since the start counts
+            r["made"] = [h for h in r["made"] if h in own]
         if not r["made"]:
             continue
         pushed.append(r)
@@ -1020,6 +1099,7 @@ def close_box(conf, session):
     if roots and rest > 0:
         word = "the other" if (pushed or problems) else "all"
         lines.append("| 📦 %s %s | nothing to push |" % (word, plural(rest, "repo", "repos")))
+    step_done("this session's commits")
     profile = profile_cell(conf, pushed, snap)
     if profile:
         lines.append("| 🪧 Front page | %s |" % profile)
@@ -1038,6 +1118,7 @@ def close_box(conf, session):
     for g in games_running():
         # 0.103.0 (Run 5 D9): the rule is to close the game when a run ends; the box said nothing when one was open
         lines.append("| 🎮 Game | ⚠️ %s is still running: close it with its own quit if this session's run is done |" % g)
+    step_done("front page and jobs")
     view = stale_view_cell(rows) if roots else ""
     if view:
         lines.append("| 🌐 GitHub view | %s |" % view)
@@ -1071,8 +1152,10 @@ def close_box(conf, session):
     elif green and roots and tidy_need:
         lines[0] = "| 🔦 **NOT SAVED** | **%s TO TIDY: CLOSE WHAT WAS ANSWERED, THEN END** |" % plural(
             len(tidy_need), "HEADSET BOARD", "HEADSET BOARDS")
+    step_done("Inspector and boards")
     has_board = bool(board) and os.path.isdir(board)
     fetched = fetch_board(board)[0] if has_board else False
+    step_done("GitHub")
     held = claims_held(board, me) if has_board else []
     claim_cell = ", ".join(h + " still held" for h in held) + " ⚠️" if held else "none held"
     if not held:
@@ -1103,6 +1186,8 @@ def close_box(conf, session):
         if not fetched:
             if FETCH_REASON == "damaged":
                 lines.append("| 🖥️ GitHub | answers, but this PC's copy of the board could not fetch: probably a damaged clone (git fsck) |")
+            elif FETCH_REASON == "busy":
+                lines.append("| 🖥️ GitHub | answers, but another window's git was busy in this PC's copy of the board; the row above may be old |")
             else:
                 lines.append("| 🖥️ GitHub | could not be reached just now, the row above may be old |")
     else:
@@ -1161,7 +1246,8 @@ def profile_cell(conf, pushed, snap):
     if keeper_owns_front_page(conf):
         # 0.135.6 (F-353): with the Keeper extra on, the Keeper is the one writer of the front page; this row told the
         # session that builds to write it, and it did (Silent Hill 2 /lm, 2026-12-11)
-        return "the Keeper writes it: hand it over with `parcel.py send <project> --note \"<one sentence>\"`"
+        return "the Keeper writes it: hand it over with `python \"%s\" send <project> --note \"<one sentence>\"`" % (
+            own_tool("parcel.py"))     # F-516 (0.138.1): the bare name was run from an old copy that knows no --note
     folder = page if os.path.isdir(page) else os.path.dirname(page)
     rows = profile_rows(os.path.join(folder, "README.md"))
     if not rows:
@@ -1392,7 +1478,7 @@ def write_heartbeat(board, me, role, event, green, problem_lines):
     msg = "handover: %s%s %s, %s" % (me, " (%s)" % role if role else "", event, "SAVED" if green else "NOT SAVED")
     ok = False
     for _attempt in range(PUSH_ATTEMPTS):
-        git(["fetch", "-q", "origin"], board, timeout=FETCH_TIMEOUT_S)
+        git(["fetch", "-q", "--no-write-fetch-head", "origin"], board, timeout=FETCH_TIMEOUT_S)
         if FL.push_change(board, body, msg, rel=rel):
             ok = True
             break
@@ -1420,9 +1506,10 @@ def fresh_report(root, pull):
         return False, ["HANDOVER: no repos found in that root."]
     behind, failed, pulled = [], [], []
     for repo in repos:
-        ok, _ = git(["fetch", "-q"], repo, timeout=FETCH_TIMEOUT_S)
+        ok, _ = git(["fetch", "-q", "--no-write-fetch-head"], repo, timeout=FETCH_TIMEOUT_S)
         if not ok:
             failed.append(os.path.basename(repo)); continue
+        mark_fetched(repo)
         ok, n = git(["rev-list", "--count", "HEAD..@{u}"], repo)
         if ok and n.isdigit() and int(n) > 0:
             if pull and git(["pull", "-q", "--ff-only"], repo, timeout=FETCH_TIMEOUT_S)[0]:
@@ -1473,7 +1560,10 @@ def main(argv):
         if writing:
             end_log("began", session)
         green, lines = close_box(conf, session)
-        print("\n".join(lines))
+        step_done("claims and other PCs")
+        print("\n".join(lines), flush=True)
+        if step_line("--times" in flags):
+            print(step_line(True), file=sys.stderr)      # not part of the box: it is pasted unchanged
         if writing:
             r = write_heartbeat(board, me, role, "end", green, CLOSE_SAVED_LINES)
             if r:

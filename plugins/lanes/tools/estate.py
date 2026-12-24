@@ -36,6 +36,7 @@ import sys
 import time
 from datetime import date
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -590,13 +591,17 @@ def cmd_project(argv):
         write(page, BOARD_PAGE.format(name=name, today=date.today().isoformat()))
         ident = commit_identity(owner)
         steps = (("add", ["git", "add", "--", f"status/{name}.md"]),
-                 ("commit", ["git", *ident, "commit", "-q", "-m", f"{name}: board page", "--", f"status/{name}.md"]),
-                 ("pull", ["git", "pull", "-q", "--rebase", "--autostash"]), ("push", ["git", "push", "-q"]))
-        for label, args in steps:
-            rc, _, err = run(args, cwd=board)
-            if rc != 0:
-                print(f"board page written, but git {label} failed: {err[:200]}")
-                return 1
+                 ("commit", ["git", *ident, "commit", "-q", "-m", f"{name}: board page", "--", f"status/{name}.md"]))
+        with gitsave.hold(board):
+            for label, args in steps:
+                rc, _, err = run(args, cwd=board)
+                if rc != 0:
+                    print(f"board page written, but git {label} failed: {err[:200]}")
+                    return 1
+            why = gitsave.send(board)
+        if why:
+            print(f"board page written, but not on GitHub yet: {why}")
+            return 1
         print(f"board page status/{name}.md: written and pushed")
     lanes_msg = sync_lane_roots(root)
     print("lane roots:", lanes_msg)

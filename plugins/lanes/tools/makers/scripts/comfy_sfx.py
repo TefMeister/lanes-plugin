@@ -4,6 +4,7 @@ Usage: python comfy_sfx.py "<what it sounds like>" <name> [seconds=3] [seed] [mo
 Saves a .flac under ComfyUI-Shared/output/audio/sfx/, prints its path."""
 import json, sys, time, urllib.request, random
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import _memory  # noqa: E402
 import _where  # noqa: E402
 
 HOST = _where.comfy_url()
@@ -24,6 +25,7 @@ wf = {
     "dec": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["ks", 0], "vae": ["ck", 2]}},
     "save": {"class_type": "SaveAudio", "inputs": {"audio": ["dec", 0], "filename_prefix": f"audio/sfx/{name}"}},
 }
+guard = _memory.begin("ComfyUI", HOST, "sounds")
 resp = json.load(urllib.request.urlopen(urllib.request.Request(
     HOST + "/prompt", data=json.dumps({"prompt": wf}).encode(), headers={"Content-Type": "application/json"})))
 if "prompt_id" not in resp:
@@ -38,7 +40,9 @@ while True:
         for node in h[pid]["outputs"].values():
             for a in node.get("audio", []):
                 print("OUT", a["subfolder"], a["filename"], f"{time.time()-t0:.1f}s seed={seed}")
+        guard.end()
         break
+    guard.look()
     if time.time() - t0 > 600:
         print("TIMEOUT"); sys.exit(1)
     time.sleep(1)

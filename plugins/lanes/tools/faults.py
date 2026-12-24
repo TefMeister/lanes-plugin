@@ -444,18 +444,20 @@ def main(argv):
         return 0
     if cmd == "list":
         return cmd_list(b, pos[1] if len(pos) > 1 else "")
+    # 0.138.1 (F-527): reading, numbering and saving in one turn, on GitHub's newest list: two windows filing at the
+    # same moment no longer take the same number
     if cmd == "check":
-        return cmd_check(b, args)
+        return FID.in_turn(b, args, lambda: cmd_check(b, args)) if "--close" in args else cmd_check(b, args)
     if cmd == "number":
-        return cmd_number(b, args)
+        return FID.in_turn(b, args, lambda: cmd_number(b, args))
     if cmd == "add" and len(pos) >= 3:
-        return cmd_add(b, pos[1], pos[2], args)
+        return FID.in_turn(b, args, lambda: cmd_add(b, pos[1], pos[2], args))
     if cmd == "note" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
-        return cmd_note(b, pos[1], pos[2], args)
+        return FID.in_turn(b, args, lambda: cmd_note(b, pos[1], pos[2], args))
     if cmd == "wait" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
-        return cmd_wait(b, pos[1], pos[2], args)
+        return FID.in_turn(b, args, lambda: cmd_wait(b, pos[1], pos[2], args))
     if cmd in ("written", "fixed", "gone") and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
-        return move(b, pos[1], args, pos[2], cmd)
+        return FID.in_turn(b, args, lambda: move(b, pos[1], args, pos[2], cmd))
     print(__doc__)
     return 2
 

@@ -313,7 +313,7 @@ def follow_if_on_github(repo, branch):
     ok, url = git(["remote", "get-url", "origin"], repo)
     if not ok or not url:
         return "", ""
-    git(["fetch", "-q", "origin"], repo)
+    git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo)
     if git(["rev-parse", "--verify", "-q", "refs/remotes/origin/" + branch], repo)[0]:
         git(["branch", "-q", "--set-upstream-to", "origin/" + branch], repo)
         return "origin/" + branch, ""
@@ -383,7 +383,7 @@ def push_direct(pid):
     repo = d.get("path") or os.path.join(root(), d["repo"])        # 0.135.2: the copy the step was saved in
     ok, out = git(["push", "origin", "%s:refs/heads/%s" % (d["tip"], d["branch"])], repo)
     if ok and d.get("new"):
-        git(["fetch", "-q", "origin"], repo)
+        git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo)
         git(["branch", "-q", "--set-upstream-to", "origin/" + d["branch"]], repo)
     if ok:
         done(f, label_path, label_path[:-5] + ".bundle")
@@ -437,7 +437,7 @@ def status():
         if r.get("status") == ON_GITHUB:
             repo = os.path.join(root(), r["repo"])
             if os.path.isdir(repo):
-                git(["fetch", "-q", "origin"], repo)             # so this PC's own view of GitHub is up to date
+                git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo)             # so this PC's own view of GitHub is up to date
             lines.append("✅ %s: on GitHub (%s, %d step(s))" % (r["repo"], r.get("when", "")[5:16], r.get("steps", 0)))
         else:
             lines.append("🔴 %s: REFUSED by the Keeper: %s" % (r["repo"], r.get("why", "?")))
@@ -485,7 +485,7 @@ def light():
             elif new:
                 unsent.append(name + " (new on GitHub)")
             else:
-                git(["fetch", "-q", "origin"], repo)               # perhaps uploaded since: look again, level
+                git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo)               # perhaps uploaded since: look again, level
                 _, count = git(["rev-list", "--count", "@{u}..HEAD"], repo)
                 if count.isdigit() and int(count):
                     unsent.append(name)
@@ -559,7 +559,7 @@ def receive_one(label_path, d, f):
     if now_branch != branch or changed:
         receipt(f, d, NOT_YET, "the Keeper's copy is on another branch or has unsaved changes")
         return 1
-    ok, out = git(["fetch", "-q", "origin"], repo)
+    ok, out = git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo)
     if not ok:
         receipt(f, d, NOT_YET, "the Keeper could not reach GitHub")
         return 1
@@ -625,7 +625,7 @@ def receive_new(label_path, d, f, repo, bundle):
         receipt(f, d, REFUSED, "GitHub has no such project yet (or could not be reached): make the repo there first, "
                                "private unless Tefa says otherwise, then hand over again")
         return 1
-    git(["fetch", "-q", "--prune", "origin"], repo)                # forget the parcel's own branch names
+    git(["fetch", "-q", "--no-write-fetch-head", "--prune", "origin"], repo)                # forget the parcel's own branch names
     if git(["rev-parse", "--verify", "-q", "refs/remotes/origin/" + branch], repo)[0]:
         if git(["merge-base", "--is-ancestor", d["tip"], "origin/" + branch], repo)[0]:
             git(["branch", "-q", "--set-upstream-to", "origin/" + branch], repo)

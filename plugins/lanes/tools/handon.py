@@ -319,6 +319,12 @@ def first_allowed(text):
         and os.path.isfile(plain_path(m.group(2))) and os.path.basename(m.group(2))[:-3] == m.group(1)
 
 
+def first_message_path(text):
+    """the prompt file a first message points at ("" when it is no hand-on message)"""
+    m = FIRST_RE.fullmatch(text or "")
+    return plain_path(m.group(2)) if m and inside_handon_dir(m.group(2)) else ""
+
+
 # 0.123.0 (2026-11-23, Tefa: "we have to make this automatic", then "yes"): a window started by a hand-on could not edit the game
 # it was handed, because the window that wrote the hand-on still held it in the project guard, and only Tefa typing "take over
 # <project>" freed it. `start` notes which session handed the job on; when the new window starts on it, every game that session

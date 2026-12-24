@@ -209,6 +209,9 @@ def check():
                 else:
                     note += "; not GeForce 50-series: the add-on's own parts are used (untested here)"
             lines.append(f"  {t['label']}: {note}")
+    lines.append("Memory: they stop by themselves before this PC runs out (F-552). On a PC with 32 GB or less, also switch "
+                 "on \"Disable smart memory management\" in ComfyUI's settings (Server-Config): it then gives its "
+                 "memory back after each picture instead of keeping it.")
     lines.append(f"Free space where they go ({root()}): {free_gb(root()):.0f} GB; all of them take about "
                  f"{sum(t['gb'] for t in TOOLS.values())} GB")
     return lines

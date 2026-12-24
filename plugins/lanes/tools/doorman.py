@@ -349,7 +349,9 @@ def open_session(name="", first="", background=False):
         # carries (--remote-control "<name>") is replaced by this window's own
         head = args[:m.start()].strip()
         tail = re.sub(r'\s--remote-control(\s+("[^"]*"|[^-\s]\S*))?', "", m.group(2) or "")
-        cmd = '"%s" %s claude%s --remote-control "%s"' % (target, head, tail, name)
+        import connectors                                  # F-519: only what this project's list names, when it has one
+        loads = connectors.for_first_message(first, ROUND_TEXT)
+        cmd = '"%s" %s claude%s%s --remote-control "%s"' % (target, head, tail, " " + loads if loads else "", name)
         if first:
             cmd += ' "%s"' % first
         hidden.Popen(cmd, cwd=sc.get("dir") or None, creationflags=DETACHED_PROCESS)

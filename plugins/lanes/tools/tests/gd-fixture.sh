@@ -204,7 +204,7 @@ check "the digest reads the older name's items too" 'printf "%s" "$out" | grep -
 check "joining twice is said, not repeated" '"$PY" "$TOOL" also rot-vr old-name | grep -q "already read"'
 
 out=$("$PY" "$TOOL" nudge)
-check "the nudge speaks when items wait and no full scan ever ran" 'printf "%s" "$out" | grep -q "never run"'
+check "the nudge speaks when items wait and no full scan ever ran" 'printf "%s" "$out" | grep -q "no full scan is noted"'
 "$PY" "$TOOL" fullscan-done >/dev/null
 out=$("$PY" "$TOOL" nudge)
 check "the nudge is silent right after a full scan" '[ -z "$out" ]'

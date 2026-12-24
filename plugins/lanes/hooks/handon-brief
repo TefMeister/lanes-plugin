@@ -13,5 +13,7 @@ for cand in python3 python py; do
   PY="$cand"; break
 done
 [ -n "$PY" ] || exit 0
-"$PY" "${PLUGIN_ROOT}/tools/handon.py" brief 2>/dev/null | "$PY" "$EMIT"
+# 0.138.1 (F-519): and one line when this PC is nearly out of memory (tools/connectors.py)
+{ "$PY" "${PLUGIN_ROOT}/tools/handon.py" brief 2>/dev/null
+  "$PY" "${PLUGIN_ROOT}/tools/connectors.py" brief 2>/dev/null; } | "$PY" "$EMIT"
 exit 0

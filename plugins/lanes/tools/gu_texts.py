@@ -24,6 +24,7 @@ have been covered by the /fullscan and /gu, can you make a fix for it so next ti
 Tests: LANES_GU_FAKE_REPOS (a JSON list shaped like `gh repo list --json name,description,visibility,isArchived,
 latestRelease`), LANES_GU_NO_NET=1 (no fetch, no gh), LANES_GU_TODAY.
 """
+import concurrent.futures
 import datetime
 import json
 import os
@@ -74,6 +75,7 @@ def says_unreleased(text, own=""):
     return False
 
 
+AT_ONCE = 8            # repos looked at side by side (as tools/standing.py does)
 PRIVATE_RE = re.compile(r"private until|\*\*private[,.]", re.I)
 STATUS_RE = re.compile(r"^#+\s*status\b|\bstatus:", re.I | re.M)
 # 0.135.2 (F-103, F-111): a line that tells the history ("Gun Poser came in this download for one day (v1.1, v1.2)")
@@ -210,7 +212,7 @@ def check_repo(repo, clone, now, owner=""):
     if not clone:
         return flags
     if not os.environ.get("LANES_GU_NO_NET"):
-        git(clone, "fetch", "-q", "origin")
+        git(clone, "fetch", "-q", "--no-write-fetch-head", "origin")
     for page in FRONT_PAGES:
         ref, text = front_page(clone, page)
         if text is None:
@@ -391,16 +393,15 @@ def scan(roots, owner, now, catalogs=(), ours=(), apps=(), summaries=()):
     except Exception as e:
         return {"owner": owner, "checked": 0, "without_clone": 0, "repos": [], "error": str(e)}
     clones = clones_by_name(roots, owner)
-    out, checked, missing = {}, 0, 0
-    public = set()
-    for repo in sorted(repos, key=lambda r: r["name"].lower()):
-        if repo.get("visibility", "").upper() != "PUBLIC" or repo.get("isArchived"):
-            continue
-        public.add(repo["name"].lower())
-        checked += 1
-        clone = clones.get(repo["name"].lower())
-        missing += clone is None
-        flags = check_repo(repo, clone, now, owner)
+    out = {}
+    todo = [r for r in sorted(repos, key=lambda r: r["name"].lower())
+            if r.get("visibility", "").upper() == "PUBLIC" and not r.get("isArchived")]
+    public = {r["name"].lower() for r in todo}
+    checked, missing = len(todo), sum(1 for r in todo if clones.get(r["name"].lower()) is None)
+    # 0.138.1 (F-564): each check waits for GitHub, so they go side by side, not some 60 one after another
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        found = list(pool.map(lambda r: check_repo(r, clones.get(r["name"].lower()), now, owner), todo))
+    for repo, flags in zip(todo, found):
         if flags:
             out[repo["name"]] = flags
     for spec in catalogs:
