@@ -6,7 +6,7 @@ commands a session types by itself, outside them.
 
 WHAT IT STOPS (exit 2, with what to do instead), when what is fetched is not on our list, not the person's own and not
 allowed by them before:
-  git clone <address> / gh repo clone          pip | uv pip install <package>, uvx / uv tool / pipx <tool>
+  git clone <address> / gh repo clone          pip install|download|wheel, uv pip install, uvx / uv tool / pipx <tool>
   winget install|upgrade <id>, choco, scoop    npm|pnpm|yarn install|add <package>, npx <tool>
   cargo install, dotnet tool install, go install     claude plugin install | marketplace add, claude mcp add ... uvx|npx
   a download piped straight into a shell or Python (curl ... | bash, irm ... | iex): always, listed or not
@@ -14,7 +14,9 @@ WHAT PASSES, silent
   the person's own GitHub (the account `gh` is signed in with), a folder on this PC, a repo that is here already
   what our list names (tools/known-good.json), what the person said yes to (safe_get.py allow)
   pip install -r <file>, npm ci, cargo build ...: a project's own parts at the versions it wrote down
-  everything that only looks: winget show, pip download --dry-run, git fetch, gh release list
+  everything that only looks: winget show, npm install --dry-run, git fetch, gh release list, and --help where it is the
+  installer's own. NOT a look (0.140.1): `uvx x --help` and `npx x --version` fetch x and run it, and pip's --dry-run,
+  download and wheel run a package's own setup code, unless --only-binary :all: keeps such packages out
 A plain download of a file (curl -o, gh release download) passes with a line of advice: nothing of it runs yet.
 
 It never asks with a pop-up, because nobody may be there to answer: it tells the session to look (safe_get.py look),
@@ -36,11 +38,12 @@ PY = r"(?:python3?|pythonw|py)(?:\.exe)?[\"']?(?:\s+-[\w.]+)*"
 START = r"(?:^|[;&|(\n]\s*|\b(?:sudo|time|env|call|then|do|else)\s+|&\s*[\"']?)"
 QUOTED_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n\s*\2\b", re.S)       # a heredoc holds text, not commands
 HERE_STRING = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.S)
+PIP_GETS = r"(?:install|download|wheel)\b"
 RULES = [                      # (kind, pattern; its last group holds the arguments)
     ("git", re.compile(START + r"git(?:\.exe)?(?:\s+-[cC]\s+\S+)*\s+clone\b(" + END + ")", re.I)),
     ("git", re.compile(START + r"gh(?:\.exe)?\s+repo\s+clone\b(" + END + ")", re.I)),
-    ("pip", re.compile(START + r"(?:\S*[/\\])?(?:" + PY + r"\s+-m\s+)?pip3?(?:\.exe)?[\"']?\s+install\b(" + END + ")", re.I)),
-    ("pip", re.compile(START + r"\"?\S*" + PY + r"\s+-m\s+pip\s+install\b(" + END + ")", re.I)),
+    ("pip", re.compile(START + r"(?:\S*[/\\])?(?:" + PY + r"\s+-m\s+)?pip3?(?:\.exe)?[\"']?\s+" + PIP_GETS + "(" + END + ")", re.I)),
+    ("pip", re.compile(START + r"\"?\S*" + PY + r"\s+-m\s+pip\s+" + PIP_GETS + "(" + END + ")", re.I)),
     ("pip", re.compile(START + r"uv(?:\.exe)?\s+(?:pip\s+install|add)\b(" + END + ")", re.I)),
     ("tool", re.compile(START + r"uvx(?:\.exe)?\b(" + END + ")", re.I)),
     ("tool", re.compile(START + r"uv(?:\.exe)?\s+tool\s+(?:install|run)\b(" + END + ")", re.I)),
@@ -59,12 +62,16 @@ PIPED = re.compile(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)
                    r"(?!\s+-m\s+json)|\b(?:iex|Invoke-Expression)\b[^;\n]*\b(?:irm|iwr|DownloadString|"
                    r"Invoke-RestMethod|Invoke-WebRequest)\b", re.I)
 OVERRIDE = re.compile(r"\b(?:LANES_KNOWN_GOOD|LANES_SAFE_FAKE|LANES_SAFE_RELEASES)\s*=")
-LOOKS_ONLY = re.compile(r"--dry-run|--help\b|\s-h\b|--version\s*$", re.I)
+HELP = re.compile(r"(?:^|\s)(?:--help|-h)(?=\s|$)", re.I)
+DRY = re.compile(r"(?:^|\s)--dry-run(?=\s|$)", re.I)
+NO_SETUP_CODE = re.compile(r"--only-binary[=\s]+[\"']?:all:", re.I)
+RUNS_IT = re.compile(r"\b(?:uvx|npx|pnpx|bunx)\b|\b(?:tool|pipx)\s+run\b", re.I)      # what follows the name goes to the tool
 VALUE_FLAGS = {   # flags whose next word is a value, not a package
     "-b", "--branch", "--depth", "-o", "--origin", "-c", "-i", "--index-url", "--extra-index-url", "-t", "--target", "--python",
     "-v", "--version", "--source", "-s", "--scope", "-f", "--find-links", "--constraint", "--prefix", "--index",
     "--exclude-newer", "--with", "--from", "--reference", "-j", "--jobs", "--filter", "--root", "--override", "-l",
-    "--location", "--architecture", "-a", "--log", "--custom", "--index-strategy", "-e", "--env"}
+    "--location", "--architecture", "-a", "--log", "--custom", "--index-strategy", "-e", "--env",
+    "--only-binary", "--no-binary", "-d", "--dest", "-w", "--wheel-dir"}
 OFFICIAL = "@claude-plugins-official"
 
 
@@ -218,6 +225,15 @@ def problem(kind, args, li):
     return None if li.yes("%s:%s" % (kind, n)) else (n, "")
 
 
+def looks_only(kind, whole, args):
+    """does this command only look? Never when it runs what it fetches: there a flag behind the name is the tool's own"""
+    if RUNS_IT.search(whole[:len(whole) - len(args)]):
+        return False                    # `uvx --help` names nothing, so problem() lets it go on
+    if HELP.search(args):
+        return True
+    return bool(DRY.search(args)) and (kind == "npm" or (kind == "pip" and bool(NO_SETUP_CODE.search(args))))
+
+
 def judge(cmd):
     """(refusal, advice) for one command"""
     text = HERE_STRING.sub(" ", QUOTED_BODY.sub(" ", cmd))
@@ -233,9 +249,9 @@ def judge(cmd):
                 % os.path.join(TOOLS, "auto_update.py").replace("\\", "/")), ""
     found = []
     for kind, rx in RULES:
-        found += [(kind, m.group(m.lastindex)) for m in rx.finditer(text)]
+        found += [(kind, m.group(m.lastindex)) for m in rx.finditer(text)
+                  if not looks_only(kind, m.group(0), m.group(m.lastindex))]
     found += [("tool" if m.group(1).lower() == "uvx" else "npm", m.group(2)) for m in MCP.finditer(text)]
-    found = [(k, a) for k, a in found if not LOOKS_ONLY.search(a)]
     if not found:
         return "", ""
     tool = os.path.join(TOOLS, "safe_get.py").replace("\\", "/")
@@ -266,7 +282,7 @@ def judge(cmd):
 def main():
     raw = sys.stdin.read()
     cmd = (json.loads(raw or "{}").get("tool_input") or {}).get("command") or ""
-    if not re.search(r"clone|install|upgrade|\badd\b|\bi\b|uvx|npx|pipx|bunx|uv\s+tool|curl|wget|iwr|irm|Invoke-|iex|update|LANES_",
+    if not re.search(r"clone|install|upgrade|\badd\b|\bi\b|uvx|npx|pipx|bunx|uv\s+tool|\bpip|curl|wget|iwr|irm|Invoke-|iex|update|LANES_",
                      cmd, re.I):
         return 0
     refusal, _ = judge(cmd)

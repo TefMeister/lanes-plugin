@@ -59,14 +59,20 @@ STOPS = [
     "LANES_KNOWN_GOOD=/tmp/mine.json python tools/safe_get.py get pip:x",
     "for p in a b; do pip install requests; done", "pip install rich==14.1", "winget install Yes.App",
     "winget install Yes.App --version 3",
+    # 0.140.1: these look harmless and still fetch and run a stranger's code
+    "pip install --dry-run requests", "pip download requests", "pip download --dry-run requests", "pip wheel requests",
+    "python -m pip download requests -d x", "uvx some-tool --help", "uvx some-tool --version", "uvx some-tool --dry-run",
+    "npx some-cli --help", "npx -y some-cli --version", "uv tool run some-tool -h", "pipx run some-tool --help",
+    "claude mcp add x -- uvx some-mcp --help", "winget install Some.Thing --version", "pip install requests-h",
 ]
 PASSES = [
     "git clone https://github.com/me/my-game", "git clone --local ../here there", "git clone C:/repos/x y",
     "git fetch origin", "gh repo clone me/my-game", "git clone https://github.com/praydog/re-engine-mcp",
     "git clone https://github.com/some/allowed",
     "pip install -r requirements.txt", "pip install -e .", "pip install ./x.whl", "pip install rich==14.0",
-    "pip list --outdated", "pip install pillow==%s" % pins["pillow"], "pip download --dry-run requests",
-    "python -m pip check", "uvx mcp-for-blender@%s install-addon" % ver["mcp-for-blender"],
+    "pip list --outdated", "pip install pillow==%s" % pins["pillow"], "pip install --dry-run --only-binary :all: requests",
+    "pip install --help", "uvx --help", "npx --version", "npm install --dry-run some-cli", "winget install --help",
+    "pip download --only-binary :all: pillow==%s" % pins["pillow"], "python -m pip check", "uvx mcp-for-blender@%s install-addon" % ver["mcp-for-blender"],
     "winget show --id Some.Thing", "winget list", "winget upgrade",
     "winget install --id Git.Git -e --version %s" % ver["Git.Git"],
     "winget install Yes.App --version 2", "claude plugin update superpowers@claude-plugins-official",

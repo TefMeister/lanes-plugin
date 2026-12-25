@@ -135,7 +135,8 @@ def norm(name):
 
 def dry_run(name, new):
     """(ok, {norm name: (version, [requires_dist])} of what pip would install or change, error text). Nothing is
-    installed: `pip install --dry-run --report`."""
+    installed: `pip install --dry-run --report`. Ready-built packages only (0.140.1): for any other kind pip runs the
+    package's own setup code already while it looks."""
     fake = os.environ.get("LANES_GU_FAKE_DRYRUN")
     if fake:
         table = json.load(open(fake, encoding="utf-8"))
@@ -147,7 +148,7 @@ def dry_run(name, new):
     fd, report = tempfile.mkstemp(suffix=".json")
     os.close(fd)
     try:
-        r = hidden.run([sys.executable, "-m", "pip", "install", "--dry-run", "--quiet", "--disable-pip-version-check",
+        r = hidden.run([sys.executable, "-m", "pip", "install", "--dry-run", "--only-binary", ":all:", "--quiet", "--disable-pip-version-check",
                         "--report", report, "%s==%s" % (name, new)], capture_output=True, text=True,
                        timeout=DRYRUN_TIMEOUT_S)
         if r.returncode != 0:
