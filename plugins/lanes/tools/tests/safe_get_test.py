@@ -148,6 +148,32 @@ entries[1]["commit"] = first
 put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 7, "entries": entries})
 git("fetch", "-q", "--unshallow", src, "main", cwd=d)
 check(G.git_at("maker/src", d) == second, "a copy already past the listed commit is never set back")
+real_two, looked = G.check_two, []
+G.check_two = lambda path, *a, **k: looked.append(os.path.abspath(path)) or real_two(path, *a, **k)
+G.git_at("maker/src", d)
+check(os.path.abspath(d) in looked, "and that newer copy itself is looked at too, not only the listed one (0.140.2)")
+
+
+def says(color):
+    def two(path, what, *a, **k):
+        raise G.Refused(color, what, "found in what was unpacked")
+    return two
+
+
+real = G.need, G._pip, G.L.lock_file, G.L.lock_packages
+lock = os.path.join(W, "lock.txt")
+put(lock, "nothing==1.0 --hash=sha256:%s\n" % ("0" * 64))
+G.need, G._pip = lambda *a: {"id": "DL-009", "kind": "pip", "source": "set"}, lambda *a, **k: ""
+G.L.lock_file, G.L.lock_packages = lambda e: lock, lambda f: []
+for color, stays in (("RED", False), ("YELLOW", True)):
+    env_dir = os.path.join(W, "env-" + color)
+    os.makedirs(os.path.join(env_dir, "Scripts"))
+    put(os.path.join(env_dir, "pyvenv.cfg"), "home = x")
+    G.check_two = says(color)
+    c, _ = refused(G.pip_venv, os.path.join(env_dir, "Scripts", "python.exe"), "set")
+    check(c == color and os.path.isdir(env_dir) == stays, "a Python set with something found in it is %s (%s)" % ("left for the person to decide" if stays else "removed", color))
+G.need, G._pip, G.L.lock_file, G.L.lock_packages = real
+G.check_two = real_two
 
 print("check 2: does this PC see anything wrong")
 scan("bad")

@@ -48,6 +48,7 @@ import urllib.request
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 import safe_checks as C  # noqa: E402
+import safe_model as M  # noqa: E402
 import safe_list as L  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -252,6 +253,9 @@ def check_two(path, what, entry=None, packages=None, sha=None):
     results = [("scanner", C.scan(path))]
     if results[0][1][0] != C.BAD:
         results.append(("signature", C.signatures(path, (entry or {}).get("signer"))))
+        model = M.look(path, (entry or {}).get("loads", ()))        # orders hidden in a model file (0.141.0)
+        if model:
+            results.append(("model", model))
         if packages:
             results.append(("packages", C.known_bad(packages)))
         if sha and _vt_on():
@@ -565,8 +569,14 @@ def hf_check(repo, dest):
     for d, dirs, files in os.walk(dest):
         dirs[:] = [x for x in dirs if x != ".cache"]
         for f in files:
+            p = os.path.join(d, f)
             if not f.lower().endswith(DATA_ONLY):
-                check_two(os.path.join(d, f), repo, e)
+                try:
+                    check_two(p, repo, e)
+                except Refused:
+                    if M.wanted(p) and os.path.exists(p):   # the folder is the model's own place already: a file that
+                        os.remove(p)                        # did not pass must not lie where a program loads it
+                    raise
     note(e, e["commit"], dest)
 
 

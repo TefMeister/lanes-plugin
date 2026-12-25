@@ -1,6 +1,6 @@
 {
  "_about": "The downloads we tried, each with what pins it down (tools/safe_list.py explains every field). Written by tools/safe_record.py, never by hand. Signed with the rest of Lanes.",
- "next_id": 81,
+ "next_id": 83,
  "entries": [
   {
    "id": "DL-001",
@@ -226,7 +226,8 @@
    "source": "Git.Git",
    "version": "2.56.1",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-024",
@@ -234,7 +235,8 @@
    "source": "7zip.7zip",
    "version": "26.06",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-025",
@@ -274,7 +276,8 @@
    "source": "ViGEm.ViGEmBus",
    "version": "1.22.0",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-030",
@@ -290,7 +293,8 @@
    "source": "GIMP.GIMP.3",
    "version": "3.2.8.0",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-032",
@@ -298,7 +302,8 @@
    "source": "BlenderFoundation.Blender",
    "version": "5.3.0",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-033",
@@ -391,7 +396,8 @@
    "source": "Microsoft.PIX",
    "version": "2611.19",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-046",
@@ -399,7 +405,8 @@
    "source": "OBSProject.OBSStudio",
    "version": "33.0.3",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-047",
@@ -461,19 +468,20 @@
    "source": "Microsoft.DotNet.SDK.10",
    "version": "10.0.404",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "pc_wide": true
   },
   {
    "id": "DL-054",
    "kind": "release",
    "source": "TefMeister/window-view-vr",
-   "version": "v1.17",
-   "files": {
-    "WindowView-v1.17.zip": "b831b50a8b4ff7783805721f0e9ab7d3d7fca9096f307263dafae4bb39600ae3"
-   },
-   "released": "2026-12-14",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "version": "v1.18",
+   "files": {
+    "WindowView-v1.18.zip": "b2f338eb4363821e7cede621a1363f13cd299448b8cb68c5cd536b30b11c1a78"
+   },
+   "released": "2026-12-25"
   },
   {
    "id": "DL-055",
@@ -736,6 +744,24 @@
    "released": "2026-02-04",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC (the picture cut-out); its code read 2026-12-25"
+  },
+  {
+   "id": "DL-081",
+   "kind": "hf",
+   "source": "hexgrad/Kokoro-82M",
+   "commit": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+   "released": "2025-04-10",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC (voices); its model files looked into 2026-12-25: only numbers"
+  },
+  {
+   "id": "DL-082",
+   "kind": "hf",
+   "source": "ResembleAI/chatterbox",
+   "commit": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+   "released": "2026-06-10",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC (voices); its model files looked into 2026-12-25: only numbers"
   }
  ]
 }

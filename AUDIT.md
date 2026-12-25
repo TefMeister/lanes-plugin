@@ -50,7 +50,8 @@ just had checked. Paste this:
 ```
 Your verdict on the plugin was clean, so now look at everything it would download. Do NOT install anything.
 
-1. First read plugins/lanes/tools/safe_hold.py, safe_get.py, safe_checks.py, safe_list.py and hidden.py again and tell me
+1. First read plugins/lanes/tools/safe_hold.py, safe_get.py, safe_checks.py, safe_model.py,
+   safe_list.py and hidden.py again and tell me
    whether they do what they say: fetch into a holding folder in which Windows starts no program, compare each file's
    fingerprint with the list in known-good.json, have my own virus scanner look at it, and run nothing of it.
 2. Only if so, run this in the folder you cloned:  python plugins/lanes/tools/safe_hold.py fetch --setup
@@ -84,7 +85,7 @@ Nothing for you after all? `python plugins/lanes/tools/safe_hold.py clear` remov
   skills, only by its name on Anthropic's list. Beside each stands what we did with it ("tried"): nearly all are in use here, a
   few were only fetched and checked. We did not read every line of every one of them.
 - **Some parts fetch parts of their own**, checked by their own makers' fingerprints and not by us: Rust's installer and the
-  Rust and .NET parts of the few tools that are built on your PC, and two voice models at their first use.
+  Rust and .NET parts of the few tools that are built on your PC.
 - **Later versions of Lanes** are not covered. If you let Lanes update itself, the copy you have now checks that a new version
   is signed by us. That proves it came from us, not that it is good: to read each version first, say no to
   "Lanes updates itself" (or `features.py off auto_update`).

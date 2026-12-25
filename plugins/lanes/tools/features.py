@@ -164,8 +164,8 @@ FEATURES = {
     # on_unless_off: a safety check that waits for setup's question would be off exactly when setup downloads things.
     "safe_downloads": {"label": "Two checks on every download", "set": "tools", "on_unless_off": True,
                        "what": "whatever Claude downloads, installs or updates must be exactly the version on our list, and "
-                               "this PC's virus scanner must find nothing in it; anything else is stopped until you "
-                               "say yes",
+                               "this PC's virus scanner must find nothing in it; AI model files are looked into for "
+                               "hidden code; anything else is stopped until you say yes",
                        "link": PROTO_LINK + "59-two-checks-on-every-download-01400-2026-12-25"},
     "virustotal": {"label": "Ask about 70 virus scanners", "set": "tools", "ask_on_update": True, "recommended": False,
                    "what": "also asks VirusTotal, a free website, what about 70 virus scanners say of a download; it "
@@ -289,9 +289,9 @@ FEATURES = {
                            "probably safe, yours to decide); it never deletes anything",
                    "link": GH + "tools/spacecheck.py"},
     "quiet_installs": {"label": "Installs with no Yes click", "set": "tools", "ask_on_update": True,
-                       "what": "one Windows Yes click, once, lets Lanes install and update programs from Windows' own "
-                               "catalogue without asking again, so nothing ever sits waiting for a click while you "
-                               "are away; it can do nothing else",
+                       "what": "one Windows Yes click, once, lets Lanes install and update the programs on its signed list "
+                               "of tried downloads without asking again, so nothing ever sits waiting for a click "
+                               "while you are away; it can do nothing else",
                        "link": PROTO_LINK + "49-installs-with-no-yes-click-01100-2026-11-11"},
     "collector": {"label": "Every game run noted", "set": "checkup",
                   "what": "every time one of your project games runs, its load, temperature, hangs, logs and crashes "

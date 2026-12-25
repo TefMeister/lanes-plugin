@@ -346,7 +346,12 @@ def get_voices(log):
     # the lock holds the set that works, without both (0.136.0)
     packages(py, "voices", log)
     run([py, "-c", "import kokoro; from chatterbox.tts import ChatterboxTTS; print('ok')"], log)
-    say("voices ready; their models download on first use (no sign-in)", log)
+    # their models too, at the listed versions and looked into: before 0.141.0 the first use fetched whatever was online
+    models = os.path.join(folder, "models")
+    hf_get(py, "hexgrad/Kokoro-82M", os.path.join(models, "kokoro"), log, files=["config.json", "kokoro-v1_0.pth", "voices/*.pt"])
+    hf_get(py, "ResembleAI/chatterbox", os.path.join(models, "chatterbox"), log,
+           files=["ve.safetensors", "t3_cfg.safetensors", "s3gen.safetensors", "tokenizer.json", "conds.pt"])
+    say("voices ready, their models with them", log)
 
 
 def hf_get(py, repo, dest, log, files=None, leave=None):

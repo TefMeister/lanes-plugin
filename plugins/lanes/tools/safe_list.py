@@ -13,11 +13,14 @@ ENTRY {"id", "kind", "source", "version", ... , "listed", "tried"}
             url      one file:          source = its address, sha256
             pip      Python packages:   lock = a file in tools/locks
             winget   the Windows catalogue: version (the catalogue checks its own fingerprint)
+                     pc_wide = it is installed for the whole PC: the no-click installer may do it (quiet_install.py)
             hf       a model on Hugging Face: commit = the revision
             uvx      a Python tool run by uvx: version, before = no part of it younger than this
             plugin   a Claude Code plugin from Anthropic's own marketplace (they check it; nothing is pinned)
   tried     in plain words who used it and since when; "checked, not used yet" when nobody did
   signer    (optional) who must have signed its programs
+  loads     (optional, hf) names its model files ask for that safe_model.py does not know and somebody looked up; it never
+            excuses one that starts programs, reaches files or the internet
   bad       (optional) why it must not be used any more: refused, and named at session start where it was got
 Tests set LANES_KNOWN_GOOD (another list).
 """

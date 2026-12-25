@@ -66,7 +66,7 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Lanes updates itself:** new versions install in the background, never during a game or a test, and only when
   they carry our signature.
 - **Two checks on every download:** exactly the version on our list, and nothing found by your virus scanner; anything
-  else waits for your yes.
+  else waits for your yes. AI model files are also looked into for hidden code.
   At setup everything is fetched into a closed holding folder and read by Claude before anything is installed.
 - **Ask about 70 virus scanners:** also asks the free website VirusTotal, with a free account of your own.
 - **Fresh-session nudge:** suggests a fresh conversation when a long one is done, since long ones cost more.
@@ -75,7 +75,8 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Session hand-on:** Claude writes the next job down, opens a new window for it and closes the old one.
 - **Hold Lanes updates during a test:** nothing changes under a test while it runs.
 - **Test builds before updates:** an update that could break your builds is tried first and undone if it does.
-- **Installs with no Yes click:** one Windows Yes, once, so nothing waits for a click while you are away.
+- **Installs with no Yes click:** one Windows Yes, once, so nothing waits for a click while you are away; only for
+  programs on our signed list.
 
 ### 4. The weekly check-up
 
@@ -460,7 +461,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.140.2`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.141.0`, public, in daily use |
 
 ## Modding games?
 

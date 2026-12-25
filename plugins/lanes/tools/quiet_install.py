@@ -15,14 +15,21 @@ a one time windows task with admin rights that Lanes uses for installs, that sou
 
 HOW IT WORKS
   setup starts tools/quiet-install/setup.ps1 with administrator rights. That makes a folder in ProgramData that only
-  administrators can change, copies tools/quiet-install/runner.ps1 into it, and registers a Windows task that runs
-  that copy with the highest rights, started by hand only. From then on `run` writes a small order into the folder's
-  queue, starts the task (no Yes click: starting one's own task needs none) and reads the answer.
+  administrators can change, copies tools/quiet-install/runner.ps1 and the maker's public key into it, and registers a
+  Windows task that runs that copy as Windows itself, started by hand only. From then on `run` writes a small order into
+  the folder's queue, starts the task (no Yes click) and reads the answer.
 
-WHAT THE TASK CAN DO: only "install or upgrade this package id from the official winget catalogue, at this version".
-  The runner builds the command line itself; an order cannot carry a program, a path or a switch. So the task is not
-  a way to run anything as administrator. What it does allow: any program already running under this login can have
-  a catalogue program installed without a Yes click. That is the trade this extra makes; switch it off to take it back.
+WHAT THE TASK CAN DO (0.141.0, F-640): install or upgrade a program that stands on OUR list of tried downloads, marked
+  there `pc_wide`, at exactly the listed version. The list goes along with every order, and the task believes it only
+  with the maker's signature under it (the same one every Lanes version carries). It builds the command line itself; an
+  order cannot carry a program, a path or a switch. It runs as SYSTEM, not as the person: a task with the person's name
+  and the highest rights starts with the person's own settings, which any program of theirs can change, and that was a
+  way to administrator rights. What is left: a program already running under this login can have one of those listed
+  programs installed at that version without a Yes click.
+
+WHAT GOES IN AS THE PERSON, with no administrator rights: everything else. A program for one person only needs no click
+  anyway. One that is not on the list but that the person said yes to, or one with --force, is installed the ordinary
+  way, so Windows asks.
 
 WHEN IT IS NOT SET UP (or the extra is off, or the runner changed with a Lanes update and setup has not been run
   again): `run` installs the ordinary way, but never waits for ever: an install still running after DIRECT_LIMIT_MIN
@@ -35,10 +42,14 @@ WHICH VERSION (0.140.0): the one on our list of tried downloads (safe_get.py), n
   the file against the catalogue's fingerprint, and Windows' scanner looks at it as it lands.
 
 RUST (F-104, 0.137.3): an upgrade of Rustlang.Rustup on a PC that has rustup is done by rustup itself (self update,
-  then update --no-self-update), hidden, as the user, never by its winget installer (it hung 16 minutes once).
+  then update --no-self-update), hidden, as the user, never by its winget installer (it hung 16 minutes once). rustup
+  always fetches the newest, so it is asked first what that is, and goes on only when our list or the person's yes names
+  exactly that (F-632, 0.141.0).
 
-Tests set LANES_QUIET_ROOT (the folder), LANES_QUIET_FAKE (run the runner directly, no task) and LANES_QUIET_WINGET.
+Tests set LANES_QUIET_ROOT (the folder), LANES_QUIET_FAKE (run the runner directly, no task), LANES_QUIET_WINGET and,
+with LANES_QUIET_FAKE only, LANES_QUIET_PROOF (a folder with a signed stand-in list).
 """
+import base64
 import hashlib
 import json
 import os
@@ -58,6 +69,8 @@ TASK = "Lanes quiet install"
 FOLDER = "LanesQuietInstall"
 RUNNER_SRC = os.path.join(HERE, "quiet-install", "runner.ps1")
 SETUP_PS1 = os.path.join(HERE, "quiet-install", "setup.ps1")
+SIGNERS = os.path.join(HERE, "release-signers")
+MANIFEST = os.path.join(os.path.dirname(HERE), ".claude-plugin", "release.manifest")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]{1,99}$")
 VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]{0,39}$")
 MAX_ITEMS = 40
@@ -65,6 +78,7 @@ DEFAULT_WAIT_MIN = 45        # how long `run` waits for the task's answer, per o
 DIRECT_LIMIT_MIN = 15        # without the task: an install still running after this is taken for a waiting Yes click
 POLL_S = 2
 MIN_S = 60                   # seconds in a minute
+RUST_CHECK_S = 90            # rustup's own question to its server what is new
 NUDGE_AFTER_S = 60           # an order still in the queue this long after the start: start the task again
 SAID_CHARS = 200             # how much of an installer's or a tool's own words is passed on in one line
 SETUP_WAIT_S = 300           # how long setup waits for the Yes click and the few seconds of work after it
@@ -74,6 +88,8 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # an administrator context on packages installed within the user scope"); such a program needs no Yes click, so it is
 # done again the ordinary way, as the user (LLVM-MinGW: 34 s that way, 2026-12-11)
 WINGET_USER_SCOPE = {-1978335107, 2316632189}
+# asked for an upgrade, the task (which sees only programs installed for the whole PC) finds none: it is this person's own
+WINGET_NOT_HERE = {-1978335212, 2316632084}
 WINGET_NOTHING_TO_DO = {-1978335189: "already up to date", -1978335135: "already installed",
                         2316632107: "already up to date", 2316632161: "already installed"}
 
@@ -136,10 +152,12 @@ def ready():
     info = read_json(os.path.join(root(), "installed.json"))
     if not info or not task_exists():
         return False, "not set up on this PC yet: quiet_install.py setup (one Yes click, once)"
-    if sha256(os.path.join(root(), "runner.ps1")) != sha256(RUNNER_SRC):   # the copy the task really runs
+    # what the task really uses: its own copies of the runner and the maker's key
+    if sha256(os.path.join(root(), "runner.ps1")) != sha256(RUNNER_SRC) \
+            or sha256(os.path.join(root(), "release-signers")) != sha256(stand_in("release-signers", SIGNERS)):
         return False, ("this Lanes version ships a newer runner than the one set up on this PC: "
                        "quiet_install.py setup again (one Yes click)")
-    return True, "ready: installs from the Windows package catalogue need no Yes click"
+    return True, "ready: the whole-PC programs on our list of tried downloads need no Yes click"
 
 
 # ----- setup / uninstall: the one Yes click -----
@@ -181,7 +199,7 @@ def setup():
     if os.name != "nt":
         print("QUIET INSTALLS: Windows only.")
         return 1
-    r = elevated_setup(["-Source", RUNNER_SRC, "-User", who(), "-TaskName", TASK])
+    r = elevated_setup(["-Source", RUNNER_SRC, "-Signers", SIGNERS, "-User", who(), "-TaskName", TASK])
     if not r.get("ok"):
         print("QUIET INSTALLS: not set up: %s" % r.get("error", "?"))
         return 1
@@ -235,6 +253,34 @@ def listed(it):
     return "it is not on our list of tried downloads. %s" % how
 
 
+def for_the_task(it):
+    """may the task do this one: a whole-PC program on our list, at the listed version, and nothing forced?"""
+    import safe_list
+    e = safe_list.find("winget", it["package"]) or {}
+    return bool(e.get("pc_wide")) and not e.get("bad") and e.get("version") == it.get("version") and not it.get("force")
+
+
+def stand_in(name, real):
+    """the tests' own signed files, only while the runner is started without the task"""
+    d = os.environ.get("LANES_QUIET_PROOF") if fake() else ""
+    return os.path.join(d, name) if d else real
+
+
+def proof():
+    """our list, the signed list of every file of this Lanes version and its signature: the task believes nothing less.
+    (Before a release the list may already be newer than the signature; the task then keeps to the last one it took.)"""
+    out = {}
+    for name, p in (("list", stand_in("known-good.json", os.path.join(HERE, "known-good.json"))),
+                    ("manifest", stand_in("release.manifest", MANIFEST)),
+                    ("sig", stand_in("release.manifest.sig", MANIFEST + ".sig"))):
+        try:
+            with open(p, "rb") as f:
+                out[name] = base64.b64encode(f.read().replace(b"\r\n", b"\n")).decode("ascii")
+        except OSError:
+            return None
+    return out
+
+
 IN_USE_EXES = {   # programs whose running processes hold their install folder (0.127.0); the id's last part is tried too
     "astral-sh.uv": ("uv.exe", "uvx.exe"), "git.git": ("git.exe", "bash.exe", "sh.exe"),
     "obsproject.obsstudio": ("obs64.exe",), "python.python": ("python.exe", "pythonw.exe"),
@@ -257,6 +303,46 @@ def rustup_exe():
     import shutil
     mine = os.path.join(os.path.expanduser("~"), ".cargo", "bin", "rustup.exe")
     return shutil.which("rustup") or (mine if os.path.isfile(mine) else None)
+
+
+def rust_news(exe):
+    """(the rustup version an upgrade would end at, or "", and what else it would bring) as rustup says it"""
+    try:
+        p = hidden.run([exe, "check"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=RUST_CHECK_S, creationflags=NO_WINDOW, shell=exe.lower().endswith((".cmd", ".bat")))
+    except (OSError, subprocess.SubprocessError):
+        return "", []
+    newest, brings = "", []
+    for line in (p.stdout or "").splitlines():
+        m = re.match(r"^(\S+) - (up to date|update available)\s*:\s*(\S+)(?:.*->\s*(\S+))?", line.strip(), re.I)
+        if m and m.group(1).lower() == "rustup":
+            newest = m.group(4) or m.group(3)
+        if m and m.group(4):
+            brings.append("%s %s" % (m.group(1), m.group(4)))
+    return newest, brings
+
+
+def rust_may(exe):
+    """F-632: '' when rustup may go on, 'nothing' when there is nothing new, else why it waits for the person"""
+    import safe_get
+    newest, brings = rust_news(exe)
+    if newest and not brings:
+        return "nothing"
+    if not safe_get.switched_on():
+        return ""
+    if not newest:
+        return "rustup did not say which versions it would fetch, so nothing was fetched"
+    key = "Rustlang.Rustup"
+    try:
+        listed_now = safe_get.winget(key)
+    except safe_get.Refused as e:
+        return e.why
+    what = "+".join([newest] + [b.rsplit(" ", 1)[1] for b in brings if not b.lower().startswith("rustup ")])
+    if safe_get.allowed_version("winget", key) == what or (what == newest == listed_now):
+        return ""
+    return ("rustup always fetches the newest, and this would bring %s, which is not on our list of tried downloads. Ask "
+            "the person; with their yes: safe_get.py allow \"winget:%s@%s\" --quote \"<their words>\""
+            % (" and ".join(brings), key, what))
 
 
 def run_rustup(it, exe, limit_min=DIRECT_LIMIT_MIN):
@@ -320,7 +406,7 @@ def order(items, wait_min=DEFAULT_WAIT_MIN):
     path = os.path.join(queue, rid + ".json")
     try:
         with open(path + ".part", "w", encoding="utf-8") as f:
-            json.dump({"id": rid, "items": items}, f)
+            json.dump({"id": rid, "items": items, "proof": proof()}, f)
         os.replace(path + ".part", path)
     except OSError as e:
         return None, "could not write the order: %s" % e
@@ -423,14 +509,21 @@ def run(argv):
             print("QUIET INSTALLS: %s left out: %s is running (other sessions use it); try again when they are closed."
                   % (it["package"], ", ".join(running)))
             items.remove(it)
+    waits = []    # 0.140.0: only the version on our list of tried downloads, or one the person said yes to
     own = []      # F-104: programs that bring themselves up to date (Rust), done as the user, hidden
     for it in list(items):
         if it["action"] == "upgrade" and it["package"].lower() == "rustlang.rustup" and not it.get("version"):
             exe = rustup_exe()
             if exe:
-                own.append(run_rustup(it, exe, limit_min))
                 items.remove(it)
-    waits = []    # 0.140.0: only the version on our list of tried downloads, or one the person said yes to
+                why = rust_may(exe)
+                if why == "nothing":
+                    own.append(dict(it, status="ran", exit=next(iter(WINGET_NOTHING_TO_DO))))
+                elif why:
+                    waits.append(it["package"])
+                    print("YELLOW: %s was not updated: %s." % (it["package"], why))
+                else:
+                    own.append(run_rustup(it, exe, limit_min))
     for it in list(items):
         why = listed(it)
         if why:
@@ -443,27 +536,30 @@ def run(argv):
         print("QUIET INSTALLS: nothing to install." if not items else "QUIET INSTALLS: at most %d at a time." % MAX_ITEMS)
         return 1 if bad or items else 0
     ok, why = ready()
-    if not items:
-        answers, how = [], "by the program itself"
-    elif ok:
-        answer, err = order(items, wait_min)
+    answers, how = [], []
+    mine = [it for it in items if not for_the_task(it)]       # these go in as the person, set up or not
+    if not ok and len(mine) < len(items):
+        print("QUIET INSTALLS: %s. Installing the ordinary way; anything that waits for a Yes click is skipped." % why)
+        mine = items
+    theirs = [it for it in items if it not in mine]
+    if theirs:
+        answer, err = order(theirs, wait_min)
         if answer is None or answer.get("error"):
             print("QUIET INSTALLS: %s" % (err or answer.get("error")))
             return 1
         answers = answer.get("items") or []
-        how = "no Yes click"
-        mine = [a for a in answers if a.get("status") == "ran" and a.get("exit") in WINGET_USER_SCOPE]
-        if mine:
-            print("QUIET INSTALLS: %s %s installed for this user only: done as the user (no Yes click needed)."
-                  % (", ".join(a.get("package", "?") for a in mine), "is" if len(mine) == 1 else "are"))
-            again = run_direct([{k: a[k] for k in ("action", "package", "version", "force") if k in a} for a in mine],
-                               limit_min)
-            answers = [a for a in answers if a not in mine] + again
-            how = "no Yes click; %d as the user" % len(mine)
-    else:
-        print("QUIET INSTALLS: %s. Installing the ordinary way; anything that waits for a Yes click is skipped." % why)
-        answers = run_direct(items, limit_min)
-        how = "the ordinary way"
+        how.append("no Yes click")
+        again = [a for a in answers if a.get("status") == "refused" or (a.get("status") == "ran" and (
+            a.get("exit") in WINGET_USER_SCOPE or (a.get("action") == "upgrade" and a.get("exit") in WINGET_NOT_HERE)))]
+        for a in again:
+            print("QUIET INSTALLS: %s goes in the ordinary way: %s." % (a.get("package", "?"), (
+                a.get("tail") if a.get("status") == "refused" else "it is installed for this person only")))
+        answers = [a for a in answers if a not in again]
+        mine += [{k: a[k] for k in ("action", "package", "version") if a.get(k)} for a in again]
+    if mine:
+        answers += run_direct(mine, limit_min)
+        how.append("%d as the user" % len(mine) if theirs else "the ordinary way")
+    how = "; ".join(how) or "by the program itself"
     if own:
         answers = own + answers
         how += "; Rust by rustup itself" if items else ""
@@ -490,10 +586,12 @@ def probe():
     if answer is None:
         print("QUIET INSTALLS: the task did not answer: %s" % err)
         return 1
-    good = bool(answer.get("elevated")) or fake()
-    print("QUIET INSTALLS: the task answered%s; winget %s."
-          % (" with administrator rights" if answer.get("elevated") else " WITHOUT administrator rights",
-             answer.get("winget") or "not found"))
+    good = bool(answer.get("elevated") and answer.get("as_windows")) or fake()
+    print("QUIET INSTALLS: the task answered%s; winget %s; %s."
+          % (" as Windows itself" if answer.get("as_windows") else " WITHOUT Windows' own rights",
+             answer.get("winget") or "not found",
+             ("it holds the signed list of Lanes " + answer["list"]) if answer.get("list")
+             else "it has no signed list yet, so it installs nothing"))
     return 0 if good and (answer.get("winget") or fake()) else 1
 
 

@@ -415,6 +415,16 @@ out=$(LANES_CONFIG="$RG/lanes.conf" bash "$HOOKS/repo-rule" 2>&1)
 out=$(LANES_CONFIG="$RG/lanes.conf" CLAUDE_PLUGIN_ROOT=x bash "$HOOKS/repo-rule" 2>&1)
 assert_contains 'private by default' "$out" "the session-start rule is printed by default"
 unset LANES_CONFIG; rm -rf "$RG"
+# F-640 (0.141.0): the no-click installer of an older Lanes is named until it is replaced; the repaired one is not
+QO=$(mktemp -d); mkdir -p "$QO/old" "$QO/new"
+printf '{"task": "Lanes quiet install"}' > "$QO/old/installed.json"
+printf '{"task": "Lanes quiet install", "runs_as": "SYSTEM"}' > "$QO/new/installed.json"
+export LANES_STATE_DIR="$QO/state"
+LANES_QUIET_ROOT="$QO/old" bash "$HOOKS/bad-download" 2>&1 | grep -q "OLD NO-CLICK INSTALLER" \
+  && ok "an old no-click installer is named at every start" || fail "bad-download does not name the old no-click installer"
+out="$(LANES_QUIET_ROOT="$QO/new" bash "$HOOKS/bad-download" 2>&1)$(LANES_QUIET_ROOT="$QO/none" bash "$HOOKS/bad-download" 2>&1)"
+[ -z "$out" ] && ok "the repaired one, and none at all: silent" || fail "bad-download should be silent: $out"
+unset LANES_STATE_DIR; rm -rf "$QO"
 grep -q 'repo-guard.py' "$HOOKS/hooks.json" "$HOOKS/tool-guards.py" && grep -q 'repo-rule' "$HOOKS/hooks.json" "$HOOKS/start-bundle.py" \
   && ok "repo-guard and repo-rule are registered" || fail "hooks.json is missing repo-guard or repo-rule"
 

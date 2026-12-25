@@ -245,7 +245,7 @@ def get_hf(e, d):
         G.check_two(d, e["source"], e)
     risky = sorted(x["path"] for x in files if x["path"].lower().endswith(RUNS_WHEN_LOADED))
     said = "%.1f GB of numbers come with the install itself, at exactly this version" % (big / 1e9)
-    return said + ("; %d file(s) in Python's own format, which can hold code: %s" % (len(risky), ", ".join(risky[:3]))
+    return said + ("; %d file(s) in Python's own format, which can hold code, so each is looked into before its first use: %s" % (len(risky), ", ".join(risky[:3]))
                    if risky else "")
 
 

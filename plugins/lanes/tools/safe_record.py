@@ -17,7 +17,7 @@ to meet before it is written down:
     python safe_record.py git <owner/repo> [commit] --tried "..."
     python safe_record.py url <address> --tried "..."
     python safe_record.py hf <owner/repo> [revision] --tried "..."
-    python safe_record.py winget <id> <version> --tried "..."
+    python safe_record.py winget <id> <version> --tried "..." [--pc-wide]     (--pc-wide: the no-click installer may do it)
     python safe_record.py uvx <tool> <version> --tried "..."
     python safe_record.py pip <name> <lock file> --tried "..."
     python safe_record.py ours                          every app and library of our own at its newest, after a release
@@ -404,7 +404,7 @@ def main(a):
     elif c == "hf" and len(a) > 1:
         rec_hf(a[1], a)
     elif c == "winget" and len(a) > 2:
-        put("winget", a[1], a, version=a[2])
+        put("winget", a[1], a, version=a[2], pc_wide="--pc-wide" in a)     # stays on the entry once it is there
     elif c == "plugin" and len(a) > 1:
         put("plugin", a[1], a)
     elif c == "uvx" and len(a) > 2:

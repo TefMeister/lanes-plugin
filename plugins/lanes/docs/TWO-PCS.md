@@ -106,7 +106,7 @@ session is opened on the same PC only while there is a job for it (`keeper.py as
   full scan ... is running on the Keeper)". PROTOCOL section 48.
 - **Installs with no Yes click.** A full scan left running with nobody at the PC used to stop at the first Windows
   "Yes" prompt of an install. `quiet_install.py setup`, one Yes click once per PC, makes a Windows task that installs
-  and updates programs from the Windows package catalogue, and nothing else; without it an install that asks is
+  and updates the whole-PC programs on our signed list of tried downloads, and nothing else; without it an install that asks is
   skipped and listed for the person. PROTOCOL section 49.
 
 ## Which channel for what

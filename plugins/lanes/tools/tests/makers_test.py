@@ -80,6 +80,10 @@ code, out = run("get", "voices")
 lock = open(os.path.join(TOOLS, "locks", "voices.txt"), encoding="utf-8").read()
 check("tools/locks/voices.txt" in out and "\nchatterbox-tts==" in lock and "\ntorch==2.7.0" in lock and "\nkernels==" not in lock,
       "voices: not the set that works (Chatterbox beside torch 2.7, without `kernels`)")
+with open(os.path.join(TOOLS, "makers", "scripts", "say.py"), encoding="utf-8") as f:
+    say = f.read()
+check("hexgrad/Kokoro-82M" in out and "ResembleAI/chatterbox" in out and "from_pretrained" not in say and "HF_HUB_OFFLINE" in say,
+      "voices: the models come in with the install at the listed version; the script itself fetches nothing")
 
 # 5. the shipped scripts carry no PC's drive letters or home folders
 sdir = os.path.join(TOOLS, "makers", "scripts")

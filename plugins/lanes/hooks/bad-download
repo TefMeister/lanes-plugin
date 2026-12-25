@@ -2,6 +2,8 @@
 # SessionStart part (0.140.0): did something this PC downloaded through Lanes turn out bad since? The list of tried
 # downloads that comes with every Lanes version marks such a thing; safe_get.py remembers what this PC got. One line for
 # each, every session until it is gone. Silent when there is nothing, when `safe_downloads` is off, and on every failure.
+# Also (0.141.0, F-640): the no-click installer an older Lanes set up is still on this PC. Whatever the extras say: the
+# weak task is there until somebody gives the one Yes click that replaces it or takes it off.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -13,9 +15,18 @@ for cand in python3 python py; do
   PY="$cand"; break
 done
 [ -n "$PY" ] || exit 0
-"$PY" "${PLUGIN_ROOT}/tools/features.py" is-on safe_downloads >/dev/null 2>&1 || exit 0
-BAD="$("$PY" "${PLUGIN_ROOT}/tools/safe_get.py" bad-here 2>/dev/null)"
-[ -n "$BAD" ] || exit 0
-printf 'A DOWNLOAD ON THIS PC TURNED BAD (lanes plugin): %s\nSay so at the top of your first reply, in plain words: what it is, what is wrong with it, and that it should come off this PC now. Do not run it. Take it off only on the person'"'"'s yes, and say what else they should do when it could have read passwords (change them from another device).' "$BAD" \
-  | "$PY" "${SCRIPT_DIR}/emit_context.py"
+SAY=""
+QUIET="${LANES_QUIET_ROOT:-${PROGRAMDATA:-C:/ProgramData}/LanesQuietInstall}/installed.json"
+if [ -f "$QUIET" ] && ! grep -q '"runs_as"' "$QUIET" 2>/dev/null; then
+  SAY="$(printf 'THE OLD NO-CLICK INSTALLER IS STILL ON THIS PC (lanes plugin): the Windows task "Lanes quiet install" was made by a Lanes older than 0.141.0, and any program running under this login could use it to get administrator rights. Say so at the top of your first reply, in plain words, and offer both ways, each with one Windows Yes click while the person is at the PC: replace it with the repaired one (python "%s/tools/quiet_install.py" setup) or take it off (the same with uninstall). Start neither without their word.' "$PLUGIN_ROOT")"
+fi
+BAD=""
+if "$PY" "${PLUGIN_ROOT}/tools/features.py" is-on safe_downloads >/dev/null 2>&1; then
+  BAD="$("$PY" "${PLUGIN_ROOT}/tools/safe_get.py" bad-here 2>/dev/null)"
+fi
+if [ -n "$BAD" ]; then
+  SAY="${SAY:+$SAY$'\n'}$(printf 'A DOWNLOAD ON THIS PC TURNED BAD (lanes plugin): %s\nSay so at the top of your first reply, in plain words: what it is, what is wrong with it, and that it should come off this PC now. Do not run it. Take it off only on the person'"'"'s yes, and say what else they should do when it could have read passwords (change them from another device).' "$BAD")"
+fi
+[ -n "$SAY" ] || exit 0
+printf '%s' "$SAY" | "$PY" "${SCRIPT_DIR}/emit_context.py"
 exit 0
