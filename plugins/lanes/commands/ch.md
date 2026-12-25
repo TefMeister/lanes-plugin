@@ -56,8 +56,8 @@ python "${CLAUDE_PLUGIN_ROOT}/tools/inspector.py" review <repo>     # once per r
 
 `scan` lists possible errors and unused imports, code with no caller left anywhere, settings named but never read,
 twin copies that drifted apart (the same `twin =` lines `/gu` uses), and leftovers on this PC (old cached plugin
-versions, stray files among the commands). Without ruff and vulture it says so: offer `pip install ruff vulture`
-among the questions at the end. The Inspector's full review writes every finding into the repo's inspector notes.
+versions, stray files among the commands). Without ruff and vulture it says so: offer them (`python
+"${CLAUDE_PLUGIN_ROOT}/tools/safe_get.py" get pip:code-health`) among the questions at the end. The Inspector's full review writes every finding into the repo's inspector notes.
 
 **Read before changing.** For each "no caller" line, look at the code: a hit can still be wrong (a name built at
 run time, a function a person runs by hand). For each drifted twin, diff both sides and take the newer one's change

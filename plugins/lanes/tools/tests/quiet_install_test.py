@@ -30,10 +30,16 @@ if os.name != "nt":
     sys.exit(0)
 
 sys.path.insert(0, TOOLS)
+sys.path.insert(0, HERE)
+import known_good_stand_in as K  # noqa: E402
 import quiet_install as Q  # noqa: E402
 
 T = tempfile.mkdtemp(prefix="quiet-")
 ROOT = os.path.join(T, "root")
+for app, version in (("Good.App", "1.0"), ("Same.App", "1.0"), ("Broken.App", "1.0"), ("Slow.App", "1.0"),
+                     ("Pinned.App", "1.2.3"), ("Some.UserApp", "1.0"), ("Rustlang.Rustup", "1.0")):
+    K.add(T, "winget", app, version)                # the programs on our list of tried downloads (0.140.0)
+K.use(T)
 for d in ("queue", "results"):
     os.makedirs(os.path.join(ROOT, d))
 ASKED = os.path.join(T, "asked.txt")
@@ -110,6 +116,12 @@ check(rc == 1 and "FAIL install Broken.App" in out and "ok   install Good.App" i
       "a failed install is said, with the installer's answer; the others still run")
 rc, out = qi(["run", "winget:a&calc", "winget:Good.App"], env())
 check("not a catalogue id" in out and "calc" not in asked(), "a bad id is left out and never reaches the runner")
+rc, out = qi(["run", "winget:Unknown.App", "winget:Good.App@9.9", "winget:Good.App"], env())
+check(rc == 1 and out.count("YELLOW:") == 2 and "Unknown.App" not in asked() and "9.9" not in asked()
+      and "ok   install Good.App" in out and "--version 1.0" in asked(),
+      "a program or version not on our list waits for the person; the others go in at the listed version")
+rc, out = qi(["run", "winget:Unknown.App"], env())
+check(rc == 1 and "safe_get.py look" in out, "only such a program: nothing is ordered, and it says how to ask")
 check(not os.listdir(os.path.join(ROOT, "queue")), "answered orders leave the queue")
 
 # ----- the runner refuses what it is not for, even when an order is written by hand -----

@@ -39,7 +39,7 @@ def pretend(newer=True, installed="0.115.0", latest="0.117.0", held=False, ok=Tr
     d = {"installed": installed, "latest": latest, "newer": newer, "held": held,
          "hold": {"why": "a headset test"} if held else None,
          "changes": [["0.116.0", "the full scan checks network safety."], ["0.117.0", "Lanes updates itself."]],
-         "update_commands": [cmd if ok else fail]}
+         "marketplace_source": "directory", "update_commands": [cmd if ok else fail]}   # signatures: release_sign_test.py
     json.dump(d, open(CHECK, "w", encoding="utf-8"))
     if after:
         json.dump(dict(d, **after), open(CHECK + ".after", "w", encoding="utf-8"))

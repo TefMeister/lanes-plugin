@@ -25,7 +25,7 @@ Exit 0 = done or nothing to do, 1 = could not (the reason is printed), 2 = not a
 
 WHAT INSTALL DOES, AND DOES NOT
   Fetches the newest release from GitHub's API (no sign-in), downloads its zip into a fresh temporary folder, checks
-  it against the release's own SHA-256 file when there is one, and unpacks it into the folder. It does NOT switch the
+  it twice (safe_get.py: our own fingerprint, then this PC's scanner), and unpacks it into the folder. It does NOT switch the
   simulator on: that would change which runtime EVERY OpenXR game on the PC uses. To use it for one game, point that
   game's mod at the simulator's json (for example a runtime_json setting); to use it for every game, run the
   "Activate Simulator" script in its folder (Windows asks for approval), and "Deactivate Simulator" to go back to the
@@ -41,16 +41,15 @@ Tests set LANES_OPENXRSIM_DIR (the default folder), LANES_OPENXRSIM_OFFLINE=1 (s
 answer), LANES_OPENXRSIM_NOREG=1 (skip the registry), LANES_STATE_DIR and LANES_CONFIG, so no network is needed.
 """
 import glob
-import hashlib
 import json
 import os
 import shutil
 import sys
 import tempfile
-import urllib.request
 import zipfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
+import safe_get  # noqa: E402  the one door every download goes through (0.140.0)
 
 SOURCES = {"original": "elliotttate/OpenXR-Simulator", "fork": "webhead2oo9/OpenXR-Simulator"}
 NET_TIMEOUT_S = 60
@@ -217,10 +216,10 @@ def latest_release(source):
     if fake:
         with open(fake, encoding="utf-8") as f:
             return json.load(f)[source]
-    url = f"https://api.github.com/repos/{SOURCES[source]}/releases/latest"
-    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-        return json.load(r)
+    rel = safe_get.release(SOURCES[source])          # the newest release we tried (0.140.0)
+    if not rel:
+        raise RuntimeError("its release could not be read")
+    return rel
 
 
 def load_state():
@@ -259,7 +258,7 @@ def status(as_json):
         c_src, c_have = marker(c)
         c_latest = tags.get(source_of(c), "")
         rows.append({"folder": c, "source": c_src, "release": c_have or None, "in_use": same_folder(c, active),
-                     "newer": bool(c_latest) and c_have != c_latest, "latest_release": c_latest or None})
+                     "newer": bool(c_latest) and safe_get.is_newer(c_latest, c_have), "latest_release": c_latest or None})
     # A copy put in by hand has no release note, so its age cannot be read. It used to count as up to date, and the dev
     # PC sat on 1.5.x for months while 1.6.0 added the frame checks a real headset makes (2026-11-06: Silent Hill 2's
     # "Early" frames were black in the headset and fine in the simulator). Unknown now counts as maybe out of date: a
@@ -353,15 +352,6 @@ def safe_extract(zpath, out_dir):
                 shutil.copyfileobj(i, o)
 
 
-def fetch(url, dest):
-    if url.startswith("file:") or os.path.isfile(url):          # tests hand a local file
-        shutil.copyfile(url.replace("file:", ""), dest)
-        return
-    req = urllib.request.Request(url, headers={"User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r, open(dest, "wb") as o:
-        shutil.copyfileobj(r, o)
-
-
 def install(source, to):
     if sys.platform != "win32" and not os.environ.get("LANES_OPENXRSIM_RELEASE"):
         print("The OpenXR Simulator is for Windows; nothing to do here.")
@@ -383,18 +373,11 @@ def install(source, to):
         return 1
     work = tempfile.mkdtemp(prefix="openxr-sim-")
     try:
-        zpath = os.path.join(work, zips[0]["name"])
-        fetch(zips[0]["browser_download_url"], zpath)
-        sums = [a for a in assets if a.get("name", "").lower() == zips[0]["name"].lower() + ".sha256"]
-        if sums:
-            spath = zpath + ".sha256"
-            fetch(sums[0]["browser_download_url"], spath)
-            want = open(spath, encoding="utf-8").read().split()[0].lower()
-            got = hashlib.sha256(open(zpath, "rb").read()).hexdigest()
-            if want != got:
-                print(f"The download does not match the release's SHA-256 file ({got[:12]} against {want[:12]}); "
-                      "nothing was installed.")
-                return 1
+        try:
+            zpath = safe_get.take(SOURCES[source], zips[0]["name"], work, rel)
+        except (RuntimeError, OSError) as e:       # Refused is one: which check said no, in plain words
+            print(e)
+            return 1
         out_dir = os.path.join(work, "unzipped")
         safe_extract(zpath, out_dir)
         if not glob.glob(os.path.join(out_dir, "**", DLL64), recursive=True):

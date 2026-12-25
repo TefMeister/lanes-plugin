@@ -1,0 +1,732 @@
+{
+ "_about": "The downloads we tried, each with what pins it down (tools/safe_list.py explains every field). Written by tools/safe_record.py, never by hand. Signed with the rest of Lanes.",
+ "next_id": 80,
+ "entries": [
+  {
+   "id": "DL-001",
+   "kind": "release",
+   "source": "elliotttate/OpenXR-Layer-OBSMirror",
+   "version": "v0.3.0-beta.15",
+   "files": {
+    "OpenXR-OBSMirror-0.3.0-beta.15-Setup.exe": "cd04d7d97c4bc163cd0b2857b1be87a39f410220bbeadb0246695c956bd0fcd7"
+   },
+   "released": "2026-10-27",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-002",
+   "kind": "release",
+   "source": "elliotttate/xrFPS",
+   "version": "v0.6.0",
+   "files": {
+    "xrFPS-0.6.0-Setup.exe": "08b575e3589ca15a6cb828f4dd845ef46ae895ac80d686af4452ebb4d7a953cb"
+   },
+   "released": "2026-10-28",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-003",
+   "kind": "release",
+   "source": "elliotttate/OpenXR-CAS",
+   "version": "v1.1.0",
+   "files": {
+    "OpenXR-CAS-v1.1.0-win64.zip": "79ff7e776a14163003cc9864bd034e77fe103bf256433d7a3350d08da2b0c744"
+   },
+   "released": "2025-08-08",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-004",
+   "kind": "release",
+   "source": "elliotttate/UEVR-RenderDoc-Capture",
+   "version": "v1.0.1",
+   "files": {
+    "UEVR-RenderDoc-Capture-v1.0.1.zip": "e7839fbf8d7c21511747faa7581980d11c17e52e0b091338e024535b9fdf53a5"
+   },
+   "released": "2026-06-13",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-005",
+   "kind": "release",
+   "source": "elliotttate/uevr-mcp",
+   "version": "v1.0.0",
+   "files": {
+    "UevrMcp-v1.0.0.zip": "6dda2bdbd719a24613ca60704b2040f2ec218ad7349e36e5e9123a1f0fdefb68"
+   },
+   "released": "2026-05-15",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-006",
+   "kind": "release",
+   "source": "elliotttate/OpenXR-Simulator",
+   "version": "v1.7.1",
+   "files": {
+    "OpenXR-Simulator-v1.7.1-windows.zip": "8bc7039f9762cfebbec583884c1cec4abb3095733323230eb9ba741bc86f976a"
+   },
+   "released": "2026-10-28",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-007",
+   "kind": "release",
+   "source": "webhead2oo9/OpenXR-Simulator",
+   "version": "v1.5.1",
+   "files": {
+    "OpenXR-Simulator-v1.5.1-windows.zip": "8d9f9808ab00b85c728801af0eab8b0647729d519455bacfd02c520b1586339e"
+   },
+   "released": "2026-08-25",
+   "listed": "2026-12-25",
+   "tried": "checked, used on the Workshop PC"
+  },
+  {
+   "id": "DL-008",
+   "kind": "git",
+   "source": "elliotttate/pix-mcp",
+   "commit": "41d354a02e51573925ffb52ae1d41cf044927f73",
+   "released": "2026-05-18",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-009",
+   "kind": "git",
+   "source": "elliotttate/vrframework",
+   "commit": "751863e2076c9c142553c69a73d159f483b2ab5e",
+   "released": "2026-06-05",
+   "listed": "2026-12-25",
+   "tried": "read on the Build PC"
+  },
+  {
+   "id": "DL-010",
+   "kind": "git",
+   "source": "elliotttate/MelonMCP",
+   "commit": "ce87f4f7828903c9f4d61f05d87da4334f69f021",
+   "released": "2026-01-23",
+   "listed": "2026-12-25",
+   "tried": "downloaded on the Build PC, not built yet"
+  },
+  {
+   "id": "DL-011",
+   "kind": "git",
+   "source": "elliotttate/nsight-graphics-mcp",
+   "commit": "f1d0c996bb20b880021ef0f391aec1057b8e1486",
+   "released": "2026-05-21",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-012",
+   "kind": "git",
+   "source": "dariushoule/x64dbg-skills",
+   "commit": "0409f535af6f29389676f1d7f60f25cc83801cb8",
+   "released": "2026-03-13",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-013",
+   "kind": "git",
+   "source": "praydog/re-engine-mcp",
+   "commit": "aa7754a53e3f5e9034e0b0b57ddf8c0578edd6de",
+   "released": "2026-03-11",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-014",
+   "kind": "git",
+   "source": "elliotttate/uevr-cutscene-comfort",
+   "commit": "d160e26f762bdf9c00ff33fd9fa3cd105b227840",
+   "released": "2026-08-03",
+   "listed": "2026-12-25",
+   "tried": "downloaded on the Build PC, not built yet"
+  },
+  {
+   "id": "DL-015",
+   "kind": "git",
+   "source": "oofz/Ghidrust",
+   "commit": "c8052e005b873380003e6d63ace0fee84b175d0e",
+   "released": "2026-08-05",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-016",
+   "kind": "git",
+   "source": "EasternJournalist/utils3d",
+   "commit": "f790a93df118c5efdcd89f0e59dac0d086588b0f",
+   "released": "2026-11-27",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-017",
+   "kind": "git",
+   "source": "VAST-AI-Research/SkinTokens",
+   "commit": "273b691d35989d71cd17ff2895fdc735097b92d1",
+   "released": "2026-05-12",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-018",
+   "kind": "git",
+   "source": "comfyanonymous/ComfyUI",
+   "commit": "c1739380c6fab78e7e263cb665d04aafbfe24593",
+   "released": "2026-08-17",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC, for TRELLIS.2"
+  },
+  {
+   "id": "DL-019",
+   "kind": "git",
+   "source": "visualbruno/ComfyUI-Trellis2",
+   "commit": "4c117c323351b9cfbd6fcaa7e9027da10a9b8011",
+   "released": "2026-12-10",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-020",
+   "kind": "uvx",
+   "source": "mcp-for-blender",
+   "version": "2.6.7",
+   "before": "2026-12-19T00:00:00Z",
+   "released": "2026-12-16",
+   "listed": "2026-12-25",
+   "tried": "checked, not used yet (the Build PC runs its older name, blender-mcp)"
+  },
+  {
+   "id": "DL-021",
+   "kind": "winget",
+   "source": "GitHub.cli",
+   "version": "2.106.0",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-022",
+   "kind": "winget",
+   "source": "astral-sh.uv",
+   "version": "0.13.10",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-023",
+   "kind": "winget",
+   "source": "Git.Git",
+   "version": "2.56.1",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-024",
+   "kind": "winget",
+   "source": "7zip.7zip",
+   "version": "26.06",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-025",
+   "kind": "winget",
+   "source": "Rustlang.Rustup",
+   "version": "1.29.3",
+   "listed": "2026-12-25",
+   "tried": "checked; the Build PC runs 1.29.4, which it fetched itself"
+  },
+  {
+   "id": "DL-026",
+   "kind": "winget",
+   "source": "Kitware.CMake",
+   "version": "4.4.4",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-027",
+   "kind": "winget",
+   "source": "DEVCOM.Lua",
+   "version": "5.4.6",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-028",
+   "kind": "winget",
+   "source": "x64dbg.x64dbg",
+   "version": "2026.05.27",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-029",
+   "kind": "winget",
+   "source": "ViGEm.ViGEmBus",
+   "version": "1.22.0",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-030",
+   "kind": "url",
+   "source": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+   "sha256": "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-031",
+   "kind": "winget",
+   "source": "GIMP.GIMP.3",
+   "version": "3.2.8.0",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-032",
+   "kind": "winget",
+   "source": "BlenderFoundation.Blender",
+   "version": "5.3.0",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-033",
+   "kind": "url",
+   "source": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors",
+   "sha256": "ed9cf1b6172f1a8c2921a9560c21109ff3239524563ced9dce6dcdef41e2f515",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-034",
+   "kind": "url",
+   "source": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors",
+   "sha256": "1e1eba25be8872edb0d3c6335c6658fd6388e7b14b60da6e454e404cfcd8150e",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-035",
+   "kind": "hf",
+   "source": "visualbruno/TRELLIS.2-4B-FP8",
+   "commit": "b867be02d3dd9a73f460b576f12d44e9bdd4a370",
+   "released": "2026-02-22",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-036",
+   "kind": "hf",
+   "source": "visualbruno/dinov3-vitl16-pretrain-lvd1689m",
+   "commit": "08c5608ed1bca47d7ae446892dc3c5a39aa764d1",
+   "released": "2026-12-11",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-037",
+   "kind": "hf",
+   "source": "microsoft/TRELLIS-image-large",
+   "commit": "25e0d31ffbebe4b5a97464dd851910efc3002d96",
+   "released": "2024-12-06",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-038",
+   "kind": "hf",
+   "source": "VAST-AI/SkinTokens",
+   "commit": "79736cad0fd84de384d5eede659b4ebd24effe33",
+   "released": "2026-04-20",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-039",
+   "kind": "hf",
+   "source": "Qwen/Qwen3-0.6B",
+   "commit": "c1899de289a04d12100db370d81485cdf75e47ca",
+   "released": "2025-07-26",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-042",
+   "kind": "url",
+   "source": "https://huggingface.co/Comfy-Org/flux1-schnell/resolve/main/flux1-schnell-fp8.safetensors",
+   "sha256": "ead426278b49030e9da5df862994f25ce94ab2ee4df38b556ddddb3db093bf72",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-043",
+   "kind": "winget",
+   "source": "Gyan.FFmpeg",
+   "version": "9.1",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-044",
+   "kind": "winget",
+   "source": "MartinStorsjo.LLVM-MinGW.UCRT",
+   "version": "23.1.7-20261202",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-045",
+   "kind": "winget",
+   "source": "Microsoft.PIX",
+   "version": "2611.19",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-046",
+   "kind": "winget",
+   "source": "OBSProject.OBSStudio",
+   "version": "33.0.3",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-047",
+   "kind": "pip",
+   "source": "python-base",
+   "lock": "python-base.txt",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC, one or two of them a version newer or older"
+  },
+  {
+   "id": "DL-048",
+   "kind": "winget",
+   "source": "Python.Python.3.12",
+   "version": "3.12.10",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-049",
+   "kind": "pip",
+   "source": "obsws",
+   "lock": "obsws.txt",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-050",
+   "kind": "winget",
+   "source": "Comfy.ComfyUI-Desktop",
+   "version": "1.3.0",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-051",
+   "kind": "pip",
+   "source": "x64dbg-automate",
+   "lock": "x64dbg.txt",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-052",
+   "kind": "pip",
+   "source": "vgamepad",
+   "lock": "vgamepad.txt",
+   "from_source": {
+    "vgamepad": {
+     "url": "https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz",
+     "sha256": "6ac247e6441e194a0277b46f6f9abc02d7995de5ed8dc495b67eddd214364a88"
+    }
+   },
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-053",
+   "kind": "winget",
+   "source": "Microsoft.DotNet.SDK.10",
+   "version": "10.0.404",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-054",
+   "kind": "release",
+   "source": "TefMeister/window-view-vr",
+   "version": "v1.17",
+   "files": {
+    "WindowView-v1.17.zip": "b831b50a8b4ff7783805721f0e9ab7d3d7fca9096f307263dafae4bb39600ae3"
+   },
+   "released": "2026-12-14",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-055",
+   "kind": "pip",
+   "source": "pix-mcp",
+   "lock": "pix-mcp.txt",
+   "listed": "2026-12-25",
+   "tried": "checked; the Build PC runs slightly older parts"
+  },
+  {
+   "id": "DL-056",
+   "kind": "pip",
+   "source": "nsight-mcp",
+   "lock": "nsight-mcp.txt",
+   "listed": "2026-12-25",
+   "tried": "checked; the Build PC runs slightly older parts"
+  },
+  {
+   "id": "DL-057",
+   "kind": "release",
+   "source": "TefMeister/hand-poser-vr",
+   "version": "v0.11",
+   "files": {
+    "HandPoser-v0.11.zip": "839a5b2428b80cd1492caa41365ff0ede0e1f041fbfc4318561b0da02383040b"
+   },
+   "released": "2026-12-09",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-058",
+   "kind": "pip",
+   "source": "trellis2",
+   "lock": "trellis2.txt",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC, exactly these versions"
+  },
+  {
+   "id": "DL-059",
+   "kind": "pip",
+   "source": "animate",
+   "lock": "animate.txt",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC, exactly these versions"
+  },
+  {
+   "id": "DL-060",
+   "kind": "release",
+   "source": "TefMeister/grip-zones-vr",
+   "version": "v1.9",
+   "files": {
+    "GripZones-v1.9.zip": "05b2074c6f525a82b99988ca1d20c175d1ef25c5dc450467ebd2f6b1f988d3f2"
+   },
+   "released": "2026-12-14",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-061",
+   "kind": "pip",
+   "source": "voices",
+   "lock": "voices.txt",
+   "from_source": {
+    "docopt": {
+     "url": "https://files.pythonhosted.org/packages/a2/55/8f8cab2afd404cf578136ef2cc5dfb50baa1761b68c9da1fb1e4eed343c9/docopt-0.6.2.tar.gz",
+     "sha256": "49b3a825280bd66b3aa83585ef59c4a8c82f2c8a522dbe754a8bc8d08c85c491"
+    }
+   },
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC, exactly these versions"
+  },
+  {
+   "id": "DL-062",
+   "kind": "release",
+   "source": "TefMeister/holster-zones-vr",
+   "version": "v1.4",
+   "files": {
+    "HolsterZones-v1.4.zip": "782f2dc48efd1c8f2cb7fa0d5cc4b18db6465d10b17e63045156a6f047c8b383"
+   },
+   "released": "2026-12-14",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-063",
+   "kind": "release",
+   "source": "TefMeister/weapon-poser-vr",
+   "version": "v1.1",
+   "files": {
+    "GunPoser-v1.1.zip": "c51795a5d5030fcc15043f93dd15935dbd583dacccba42df877c084273a2809e"
+   },
+   "released": "2026-11-14",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-064",
+   "kind": "release",
+   "source": "TefMeister/pcvr-performance-optimizer",
+   "version": "v0.1.26",
+   "files": {
+    "PCVRPerformanceOptimizer-AI-assisted-0.1.26.zip": "40711c4bbc8662ac85cb6f80219eb909a1d49ce09e202a38f918c8e2537d0c90",
+    "PCVRPerformanceOptimizer-Standalone-0.1.26.zip": "68cbbe81c0655d7cb61acbcc827bf863486c0e09df18718291730ae90c1eb429"
+   },
+   "released": "2026-12-14",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-065",
+   "kind": "release",
+   "source": "TefMeister/animation-timing-vr",
+   "version": "v0.6",
+   "files": {
+    "AnimationTiming-v0.6.zip": "a36008df812ba0779dc4fcb74a1228892f91a55be5755bb9cc96fc73ae1e42a2"
+   },
+   "released": "2026-12-14",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-066",
+   "kind": "release",
+   "source": "TefMeister/hand-freeze-vr",
+   "version": "v6.1",
+   "files": {
+    "HandFreeze-v6.1.zip": "6dc24fdd7343cb1151014ca27d5746f0f94ed5eb13064e967f2a5614eedd7a3d"
+   },
+   "released": "2026-12-14",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-067",
+   "kind": "release",
+   "source": "TefMeister/vr-bench",
+   "version": "v0.1.2",
+   "files": {
+    "vr-bench-v0.1.2.zip": "b94c6875ca0c535da9e28e5e7e641a1f96abd96070ab9a3060dfdf7263d5d17b"
+   },
+   "released": "2026-11-01",
+   "listed": "2026-12-25",
+   "tried": "our own app, built and used here"
+  },
+  {
+   "id": "DL-068",
+   "kind": "git",
+   "source": "TefMeister/blender-cubekit",
+   "commit": "9db6b2f981950d816c59ecfb2dcac8586357f650",
+   "released": "2026-12-05",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-069",
+   "kind": "git",
+   "source": "TefMeister/skin-checker",
+   "commit": "d881b48ece9a1fca0d994ec7896f3b0eb8a5feb8",
+   "released": "2026-11-27",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-070",
+   "kind": "git",
+   "source": "TefMeister/free-mod-animations",
+   "commit": "7e655155af7bc010a38da6f975044bb2e0a40fb1",
+   "released": "2026-12-14",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-071",
+   "kind": "git",
+   "source": "TefMeister/flat-to-vr-RE-toolkit",
+   "commit": "2d9cbe31e76412038f8d4f7bfcbdf22cd5661607",
+   "released": "2026-12-23",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-072",
+   "kind": "git",
+   "source": "TefMeister/ai-game-control-profiles",
+   "commit": "0b9f030fc9bd32af62a508e459ccaa0cfce5f285",
+   "released": "2026-12-25",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-073",
+   "kind": "git",
+   "source": "TefMeister/flat-to-vr-cross-engine-research",
+   "commit": "894ffb177ecb30d059867ef9e9551c846d0ae400",
+   "released": "2026-12-23",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-074",
+   "kind": "git",
+   "source": "TefMeister/BeG0nE",
+   "commit": "dc6767eb2dc9a518643055c2954337279d011bdf",
+   "released": "2026-12-25",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-075",
+   "kind": "git",
+   "source": "TefMeister/terminal-themes",
+   "commit": "0ca54224e70ad94c48d43b055862ad685fe626f1",
+   "released": "2026-11-01",
+   "listed": "2026-12-25",
+   "tried": "our own work"
+  },
+  {
+   "id": "DL-076",
+   "kind": "git",
+   "source": "una-dinosauria/cmu-mocap",
+   "commit": "09a07f54f3bbb58797325f009282d0b2048a2871",
+   "released": "2015-12-08",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-077",
+   "kind": "release",
+   "source": "MakitaToki/trellis2-blackwell-wheels",
+   "version": "v1.0-sm120",
+   "files": {
+    "cumesh-1.0-cp312-cp312-win_amd64.whl": "22c0235b8eca9e646a1571d90c9c8b301b002d7b6b626ebc9f8aaa3c339db4a6",
+    "flex_gemm-1.0.0-cp312-cp312-win_amd64.whl": "fd3442c3c877ab787d3c10fd26993c4fba9134ebcecabe7b01df1a0ed5072c3f",
+    "o_voxel-0.0.1-cp312-cp312-win_amd64.whl": "2bf3d42b31e59f447a4d63e768d02f1ce839a500e0a9e6414f0d48b7854cdb55"
+   },
+   "released": "2026-08-17",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-078",
+   "kind": "plugin",
+   "source": "superpowers@claude-plugins-official",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC; Anthropic's own marketplace checks it"
+  },
+  {
+   "id": "DL-079",
+   "kind": "pip",
+   "source": "code-health",
+   "lock": "code-health.txt",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC"
+  }
+ ]
+}

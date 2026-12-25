@@ -21,10 +21,14 @@ WHAT STOPS IT (it waits, and tries again at the next session start):
     (tools/clash.py: live, bench, release, update);
   - an update already running (one at a time; a run cut off frees itself after RUN_STALE_MIN minutes).
   It never forces anything: a failed update is reported in plain words with its error, and the old version stays.
+CHECKED BEFORE IT GOES IN (0.140.0): the new version is fetched but not installed, and this copy, the one already here,
+  checks that it carries the maker's signature and is exactly what was signed (release_sign.py). If not, nothing is
+  installed and the session says so. After the install the installed copy is checked once more; one that does not fit
+  is switched off. A Lanes that runs from the person's own folder is theirs and is not checked.
   A new version takes effect in sessions started after it is installed (restart Claude Code); running sessions keep
   the version they started with.
 Test overrides: AUTO_UPDATE_TEST_CHECK (a file standing in for update-check.py --json), AUTO_UPDATE_TEST_GAMES
-(comma-separated running games), LANES_STATE_DIR.
+(comma-separated running games), AUTO_UPDATE_TEST_SIGNERS (the keys a test signs with), LANES_STATE_DIR.
 """
 import json
 import os
@@ -157,6 +161,33 @@ def installed_plugins_version(market=None):
     return best
 
 
+def installed_path(version, market=None):
+    """the folder Claude Code installed this version into, by its own list"""
+    path = os.environ.get("AUTO_UPDATE_TEST_INSTALLED") or os.path.join(
+        os.path.expanduser("~"), ".claude", "plugins", "installed_plugins.json")
+    for key, entries in (_read(path).get("plugins") or {}).items():
+        name, _, mk = key.partition("@")
+        for e in entries if isinstance(entries, list) else [entries]:
+            if name == "lanes" and (not market or mk == market) and isinstance(e, dict) \
+                    and e.get("version") == version and e.get("installPath"):
+                return e["installPath"]
+    return None
+
+
+def signed(info, version, installed=None):
+    """(good | bad | unknown, why). installed: the folder it went into (the look afterwards)."""
+    import release_sign as S
+    if info.get("marketplace_source") == "directory":
+        return S.GOOD, ""                       # this Lanes runs from the person's own folder
+    keys = os.environ.get("AUTO_UPDATE_TEST_SIGNERS") or S.SIGNERS
+    if not info.get("clone") or (installed is None and not info.get("ref")):
+        return S.UNKNOWN, "it could not be looked at before installing"
+    state, words = S.after(installed, info["clone"], version, keys) if installed \
+        else S.before(info["clone"], info["ref"], version, keys)
+    log("signature %s: %s, %s" % ("after" if installed else "before", state, words))
+    return state, words
+
+
 def vtuple(v):
     out = []
     for part in str(v or "0").split("."):
@@ -188,6 +219,11 @@ def report_last(info=None):
     if r.get("ok"):
         return ("LANES UPDATED ITSELF (auto_update): %s -> %s at %s. Sessions started from now on run it; say so in "
                 "one plain line." % (r.get("from", "?"), r.get("to", "?"), r.get("when", "?")))
+    if r.get("refused"):
+        return ("LANES REFUSED AN UPDATE (auto_update): version %s was NOT kept at %s, because %s. Tell the person in "
+                "one plain line: nothing of it runs here, the version they have keeps working, and they should not "
+                "update by hand until its maker has said what happened (the issues on the Lanes GitHub page). Do not "
+                "try to install it another way." % (r.get("latest", "?"), r.get("when", "?"), r.get("error", "?")))
     return ("LANES COULD NOT UPDATE ITSELF (auto_update) from %s to %s at %s: %s. The old version still works. Say so "
             "in one plain line and put it on the fault list; the next session start tries again."
             % (r.get("from", "?"), r.get("latest", "?"), r.get("when", "?"), r.get("error", "no reason given")))
@@ -246,8 +282,11 @@ def cmd_run(own_lock=False):
             return 0
         frm, latest = info.get("installed"), info.get("latest")
         log("updating %s -> %s" % (frm, latest))
-        error = ""
-        for cmd in info.get("update_commands", []):
+        state, why = signed(info, latest)
+        refused = state == "bad"
+        error = "" if state == "good" else "%s: %s; nothing was installed" % (
+            "it does not pass the signature check" if refused else "its signature could not be checked", why)
+        for cmd in [] if error else info.get("update_commands", []):
             try:
                 r = hidden.run(cmd, shell=True, capture_output=True, text=True, encoding="utf-8",
                                    errors="replace", timeout=COMMAND_TIMEOUT_S)
@@ -264,8 +303,20 @@ def cmd_run(own_lock=False):
         now_v = newest_of(after.get("installed"), installed_plugins_version(info.get("marketplace"))) if not error else None
         if not error and now_v != latest:
             error = "the installer finished but this PC still has %s" % now_v
+        if not error and info.get("marketplace_source") != "directory":
+            where = installed_path(now_v, info.get("marketplace"))
+            # not found, or not readable: it was good on GitHub a moment ago, so only a copy that does not fit goes off
+            state, why = signed(info, now_v, where) if where else ("unknown", "the installed copy was not found")
+            if state == "unknown":
+                log("signature after: not checked, " + why)
+            if state == "bad":
+                refused = True
+                off = hidden.run(info["disable_command"], shell=True, capture_output=True, text=True, encoding="utf-8",
+                                 errors="replace", timeout=COMMAND_TIMEOUT_S).returncode if info.get("disable_command") else 1
+                error = "the installed copy does not pass the signature check: %s; Lanes %s" % (
+                    why, "was switched off" if off == 0 else "could NOT be switched off: do it with /plugin")
         _write(RESULT, {"when": time.strftime("%Y-%m-%d %H:%M"), "from": frm, "latest": latest, "to": now_v,
-                        "ok": not error, "error": error})
+                        "ok": not error, "error": error, "refused": refused})
         log("done: %s" % (error or "now %s" % now_v))
         return 0 if not error else 1
     finally:

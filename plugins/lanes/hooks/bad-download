@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SessionStart part (0.140.0): did something this PC downloaded through Lanes turn out bad since? The list of tried
+# downloads that comes with every Lanes version marks such a thing; safe_get.py remembers what this PC got. One line for
+# each, every session until it is gone. Silent when there is nothing, when `safe_downloads` is off, and on every failure.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+PY=""
+for cand in python3 python py; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  "$cand" -c "" >/dev/null 2>&1 || continue
+  PY="$cand"; break
+done
+[ -n "$PY" ] || exit 0
+"$PY" "${PLUGIN_ROOT}/tools/features.py" is-on safe_downloads >/dev/null 2>&1 || exit 0
+BAD="$("$PY" "${PLUGIN_ROOT}/tools/safe_get.py" bad-here 2>/dev/null)"
+[ -n "$BAD" ] || exit 0
+printf 'A DOWNLOAD ON THIS PC TURNED BAD (lanes plugin): %s\nSay so at the top of your first reply, in plain words: what it is, what is wrong with it, and that it should come off this PC now. Do not run it. Take it off only on the person'"'"'s yes, and say what else they should do when it could have read passwords (change them from another device).' "$BAD" \
+  | "$PY" "${SCRIPT_DIR}/emit_context.py"
+exit 0

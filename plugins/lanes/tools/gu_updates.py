@@ -237,6 +237,22 @@ def group_by_dry_run(items):
     return items
 
 
+def on_our_list(kind, name, new):
+    """is this version one we tried (safe_list.py, 0.140.0)? A tick on one that is not is the person's own yes"""
+    import safe_list
+    have = set()
+    for e in safe_list.load()["entries"]:
+        if e.get("bad"):
+            continue
+        if kind == "winget" and e["kind"] == "winget" and e["source"].lower() == name.lower():
+            have.add(e["version"])
+        if kind == "pip" and e["kind"] == "pip":
+            have.update(v for n, v in safe_list.lock_packages(safe_list.lock_file(e)) if norm(n) == norm(name))
+    if new in have:
+        return "on our list of tried downloads"
+    return "NOT on our list yet (we tried %s)" % ", ".join(sorted(have)) if have else "not on our list of tried downloads"
+
+
 def collect():
     items = []
     for name, pid, have, new in winget_rows(winget_text()):
@@ -263,7 +279,7 @@ def collect():
             it.update(verdict="PINNED", why="kept back by " + "; ".join(pinned))
             continue
         crit, why = gu_guard.risk(it["item"])
-        it.update(verdict="BUILD-CRITICAL" if crit else "low", why=why)
+        it.update(verdict="BUILD-CRITICAL" if crit else "low", why=why + "; " + on_our_list(kind, name, new))
     return group_by_dry_run(items)
 
 

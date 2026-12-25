@@ -28,9 +28,9 @@ LANES_SETUP_FAIL=<step id,...> (those fail), LANES_SETUP_SCAN=<file> (a setup-sc
 """
 import json
 import os
+import re
 import subprocess
 import sys
-import urllib.request
 import zipfile
 from datetime import datetime
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
@@ -59,8 +59,8 @@ WINGET = [("git", "Git.Git"), ("gh", "GitHub.cli"), ("uv", "astral-sh.uv"), ("7z
           ("x64dbg", "x64dbg.x64dbg"), ("vigembus", "ViGEm.ViGEmBus"), ("blender", "BlenderFoundation.Blender"),
           ("gimp", "GIMP.GIMP.3"), ("obs", "OBSProject.OBSStudio"), ("ffmpeg", "Gyan.FFmpeg"),
           ("dotnet10", "Microsoft.DotNet.SDK.10"), ("llvm-mingw", "MartinStorsjo.LLVM-MinGW.UCRT")]
-PIP = [("pypkgs", ["pefile", "capstone", "pillow", "psutil", "pywin32", "numpy"]), ("vgamepad", ["vgamepad"]),
-       ("obsws", ["obsws-python"]), ("x64dbg-automate", ["x64dbg-automate"])]
+PIP = [("pypkgs", "python-base", "pefile, capstone, pillow, psutil, pywin32, numpy"), ("vgamepad", "vgamepad", "vgamepad"),
+       ("obsws", "obsws", "obsws-python"), ("x64dbg-automate", "x64dbg-automate", "x64dbg-automate")]   # tools/locks
 
 # About how long a step takes, in minutes, for the "how long" line (F-132: setup said "an hour or more" before a run
 # of 3 minutes). Unnamed steps count STEP_MIN.
@@ -207,7 +207,8 @@ def sh(step_id, args, timeout=STEP_TIMEOUT_S, cwd=None):
                            encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         out = ((p.stdout or "") + (p.stderr or "")).strip()
         log(f"[{step_id}] exit {p.returncode}: {out[-600:]}")
-        return p.returncode == 0, out[-300:]
+        said = re.findall(r"(?:YELLOW|RED): [^\n]+", out)       # a download check's answer, whole (0.140.0)
+        return p.returncode == 0, said[-1] if said and p.returncode else out[-300:]
     except (OSError, subprocess.TimeoutExpired) as e:
         log(f"[{step_id}] could not run: {e}")
         return False, str(e)[:300]
@@ -286,9 +287,9 @@ def winget_step(pkg):
     return run_it
 
 
-def pip_step(sid, pkgs):
+def pip_step(sid, name):
     def run_it(_):
-        return sh(sid, [PY, "-m", "pip", "install", "--user", *pkgs])
+        return sh(sid, [PY, tool("safe_get.py"), "get", "pip:" + name])
     return run_it
 
 
@@ -305,9 +306,8 @@ def cmd_step(sid, *cmds):
 
 def ghidrust_step(_):
     folder = os.path.join(HOME, "Tools", "Ghidrust")
-    steps = [] if os.path.isdir(os.path.join(folder, ".git")) else [
-        ["git", "clone", "--depth", "1", "https://github.com/oofz/Ghidrust", folder]]
-    steps += [["cargo", "build", "--release"],
+    steps = [[PY, tool("safe_get.py"), "get", "git:oofz/Ghidrust", "--to", folder],
+             ["cargo", "build", "--release", "--locked"],      # its own list of parts, each with a fingerprint
               ["claude", "mcp", "add", "--scope", "user", "ghidrust", "--",
                os.path.join(folder, "target", "release", "ghidrust.exe"), "mcp"]]
     for c in steps:
@@ -325,14 +325,13 @@ def realesrgan_step(_):
         log(f"[realesrgan] would download {REALESRGAN_ZIP} into {dest}")
         return True, "fake"
     try:
-        os.makedirs(dest, exist_ok=True)
-        zpath = os.path.join(dest, "download.zip")
-        urllib.request.urlretrieve(REALESRGAN_ZIP, zpath)
+        import safe_get
+        zpath = safe_get.url_file(REALESRGAN_ZIP, dest)
         with zipfile.ZipFile(zpath) as z:
             z.extractall(dest)
         os.remove(zpath)
         return True, "unpacked"
-    except (OSError, zipfile.BadZipFile) as e:
+    except (RuntimeError, OSError, zipfile.BadZipFile) as e:      # Refused is a RuntimeError
         return False, str(e)[:300]
 
 
@@ -412,9 +411,9 @@ def build_steps(present, record):
         if not present.get(sid):
             steps.append(("program:" + pkg, "Install " + (".NET 10 SDK" if sid == "dotnet10" else pkg.split(".", 1)[-1]),
                           winget_step(pkg)))
-    for sid, pkgs in PIP:
+    for sid, name, pkgs in PIP:
         if not present.get(sid):
-            steps.append((sid, "Python packages: " + ", ".join(pkgs), pip_step(sid, pkgs)))
+            steps.append((sid, "Python packages: " + pkgs, pip_step(sid, name)))
     lanes = [("re-engine-mcp", "The live connector for RE Engine games", [tool("engine-mcp.py"), "install", "re"]),
              ("uevr-mcp", "The live connector for Unreal games", [tool("engine-mcp.py"), "install", "uevr"]),
              ("openxrsim", "The pretend headset and VR Bench", [tool("openxr-sim.py"), "install", "--fork", "--bench"]),
@@ -423,15 +422,18 @@ def build_steps(present, record):
         if not present.get(sid):
             steps.append((sid, title, cmd_step(sid, [PY, *args])))
     if not present.get("x64dbg-skills"):
+        skills = os.path.join(HOME, "Tools", "x64dbg-skills")       # our listed copy is the source, not its live page
         steps.append(("x64dbg-skills", "Debugger routines for Claude (x64dbg-skills)", cmd_step(
-            "x64dbg-skills", ["claude", "plugin", "marketplace", "add", "dariushoule/x64dbg-skills"],
+            "x64dbg-skills", [PY, tool("safe_get.py"), "get", "git:dariushoule/x64dbg-skills", "--to", skills],
+            ["claude", "plugin", "marketplace", "add", skills],
             ["claude", "plugin", "install", "x64dbg-skills@x64dbg-skills"])))
     steps.append(("superpowers", "The superpowers skills", cmd_step(
         "superpowers", ["claude", "plugin", "install", "superpowers@claude-plugins-official"])))
     if not present.get("blender-mcp"):
+        import safe_get
+        uvx = safe_get.uvx("mcp-for-blender")
         steps.append(("blender-mcp", "The Blender link (its part outside Blender)", cmd_step(
-            "blender-mcp", ["claude", "mcp", "add", "--scope", "user", "blender", "--", "uvx", "mcp-for-blender"],
-            ["uvx", "mcp-for-blender", "install-addon"])))
+            "blender-mcp", ["claude", "mcp", "add", "--scope", "user", "blender", "--", *uvx], [*uvx, "install-addon"])))
     if not present.get("ghidrust"):
         steps.append(("ghidrust", "Ghidrust, the program reader (built here, several minutes)", ghidrust_step))
     if not present.get("realesrgan"):
@@ -490,6 +492,18 @@ def person_items(record, present=None):
                   "why": "the new links and skills only appear after a restart",
                   "how": "close this window and open Claude Code again"})
     return items
+
+
+def checks_item(sid, r):
+    """a step the download checks held back (safe_get.py): it never goes in by itself, the person decides"""
+    red = r["detail"].startswith("RED")
+    why = r["detail"].split(": ", 1)[-1].split(". Ask the person first")[0]
+    return {"id": "retry:" + sid, "done": False,
+            "title": f"{r['title']}: " + ("refused by the download checks" if red else "waits for your yes"), "why": why,
+            "how": "nothing of it is on this PC. Say \"look at the download warnings\": Claude says in plain words what "
+                   "is wrong and whether its maker should be told" if red else
+                   "say \"look at the download warnings\": Claude says in plain words what could not be checked, and "
+                   "puts it in only on your yes"}
 
 
 # ---------------------------------------------------------------- commands
@@ -551,7 +565,9 @@ def cmd_run():
     sh("mark-done", [PY, tool("setup-scan.py"), "--mark-done", "--choices", json.dumps({"recommended-run": "installed-by-claude"})])
     todo = [dict(p, done=False) for p in person_items(record, scan())]   # scanned again: the run installed things
     for sid, r in record["steps"].items():
-        if r["status"] == "failed":
+        if r["status"] == "failed" and re.match(r"YELLOW|RED", str(r["detail"])):
+            todo.insert(0, checks_item(sid, r))
+        elif r["status"] == "failed":
             todo.insert(0, {"id": "retry:" + sid, "title": f"{r['title']}: did not finish",
                             "why": r["detail"] or "no reason given",
                             "how": "say \"try it again\" (the same run picks up only what is left), or do it by hand "

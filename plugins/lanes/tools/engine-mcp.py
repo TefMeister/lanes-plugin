@@ -40,10 +40,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.request
 import zipfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
+import safe_get  # noqa: E402  the one door every download goes through (0.140.0)
 
 HOME = os.path.expanduser("~")
 LOCALAPPDATA = os.environ.get("LOCALAPPDATA", os.path.join(HOME, "AppData", "Local"))
@@ -125,21 +125,14 @@ def dotnet10():
     return rc == 0 and any(line.startswith("10.") for line in out.splitlines())
 
 
-def gh_json(url):
-    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-        return json.load(r)
-
-
 def latest_of(kind):
-    """Newest upstream version: a release tag (uevr) or the main branch's commit (re). '' when unknown."""
+    """The newest version on our list of tried downloads: a release tag (uevr) or a commit (re). '' when unknown."""
     if OFFLINE:
         return ""
     try:
         if kind == "uevr":
-            return gh_json(f"https://api.github.com/repos/{SERVERS[kind]['repo']}/releases/latest").get("tag_name", "")
-        rc, out = run(["git", "ls-remote", f"https://github.com/{SERVERS[kind]['repo']}", "HEAD"])
-        return out.split()[0][:12] if rc == 0 and out.strip() else ""
+            return safe_get.need("release", SERVERS[kind]["repo"])["version"]
+        return safe_get.need("git", SERVERS[kind]["repo"])["commit"][:12]
     except Exception:
         return ""
 
@@ -207,14 +200,13 @@ def install_re():
         say("RE Engine MCP needs the .NET 10 SDK first. Install it with (needs admin; Windows asks to approve):\n"
             "  winget install --id Microsoft.DotNet.SDK.10 -e\nthen run this again.")
         return 1
-    if os.path.isdir(os.path.join(d, ".git")):
-        rc, out = run(["git", "-C", d, "pull", "--ff-only", "-q"])
-    else:
+    if not OFFLINE or not os.path.isdir(os.path.join(d, ".git")):
         os.makedirs(APPS, exist_ok=True)
-        rc, out = run(["git", "clone", "-q", "--depth", "1", f"https://github.com/{SERVERS['re']['repo']}", d])
-    if rc != 0:
-        say(f"Could not fetch RE Engine MCP: {out.strip()}")
-        return 1
+        try:
+            safe_get.git_at(SERVERS["re"]["repo"], d)
+        except (RuntimeError, OSError) as e:
+            say(f"Could not fetch RE Engine MCP: {e}")
+            return 1
     if not OFFLINE:
         rc, out = run(["dotnet", "build", "-c", "Release", "mcp-server"], cwd=d, timeout=BUILD_TIMEOUT_S)
         if rc != 0:
@@ -245,9 +237,10 @@ def install_uevr():
         say("UEVR-MCP is running (a session is using it). Close Claude Code's other sessions, then run this again.")
         return 1
     try:
-        rel = gh_json(f"https://api.github.com/repos/{SERVERS['uevr']['repo']}/releases/latest")
+        safe_get.need("release", SERVERS["uevr"]["repo"], "UEVR-MCP")
+        rel = safe_get.release(SERVERS["uevr"]["repo"]) or {}
     except Exception as e:
-        say(f"Could not reach GitHub: {e}")
+        say(str(e) if isinstance(e, safe_get.Refused) else f"Could not reach GitHub: {e}")
         return 1
     zips = [a for a in rel.get("assets", []) if a.get("name", "").lower().endswith(".zip")]
     if not zips:
@@ -255,8 +248,11 @@ def install_uevr():
         return 1
     work = tempfile.mkdtemp(prefix="uevr-mcp-")
     try:
-        zpath = os.path.join(work, "release.zip")
-        urllib.request.urlretrieve(zips[0]["browser_download_url"], zpath)
+        try:
+            zpath = safe_get.take(SERVERS["uevr"]["repo"], zips[0]["name"], work, rel)
+        except (RuntimeError, OSError) as e:       # Refused is one: which check said no, in plain words
+            say(str(e))
+            return 1
         with zipfile.ZipFile(zpath) as z:
             bad = [n for n in z.namelist() if n.startswith(("/", "\\")) or ".." in n.replace("\\", "/").split("/")]
             if bad:

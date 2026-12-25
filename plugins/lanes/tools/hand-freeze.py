@@ -28,13 +28,12 @@ import os
 import subprocess
 import sys
 import tempfile
-import urllib.request
 import zipfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
+import safe_get  # noqa: E402  the one door every download goes through (0.140.0)
 
 REPO = "TefMeister/hand-freeze-vr"
-API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 NET_TIMEOUT_S = 30
 LOCALAPPDATA = os.environ.get("LOCALAPPDATA", os.path.join(os.path.expanduser("~"), "AppData", "Local"))
 INSTALL_DIR = os.environ.get("LANES_HANDFREEZE_DIR") or os.path.join(LOCALAPPDATA, "Programs", "HandFreeze")
@@ -58,10 +57,10 @@ def latest_release():
     if fake:
         with open(fake, encoding="utf-8") as f:
             return json.load(f)
-    req = urllib.request.Request(API_LATEST, headers={"Accept": "application/vnd.github+json",
-                                                      "User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-        return json.load(r)
+    rel = safe_get.release(REPO)                     # the newest release on our list (0.140.0)
+    if not rel:
+        raise RuntimeError("its release could not be read")
+    return rel
 
 
 def app_running():
@@ -83,7 +82,7 @@ def status(as_json):
     if have == "" and latest:   # 0.126.0 (issue #10): installed from its own page: judged by the program's date
         import release_date
         have = release_date.judge(INSTALL_DIR, os.path.join(INSTALL_DIR, EXE), rel, MARKER)
-    newer = bool(latest) and have is not None and have != latest
+    newer = bool(latest) and have is not None and safe_get.is_newer(latest, have)
     if as_json:
         print(json.dumps({"installed": have is not None, "installed_release": have or None,
                           "latest_release": latest or None, "newer": newer, "error": err}))
@@ -117,15 +116,11 @@ def install():
         print(f"The newest release ({tag}) has no zip to install.")
         return 1
     work = tempfile.mkdtemp(prefix="handfreeze-")
-    zpath = os.path.join(work, "release.zip")
-    src = zips[0]["browser_download_url"]
-    if src.startswith("file:") or os.path.isfile(src):          # tests hand a local zip
-        with open(src.replace("file:", ""), "rb") as i, open(zpath, "wb") as o:
-            o.write(i.read())
-    else:
-        req = urllib.request.Request(src, headers={"User-Agent": "lanes-plugin"})
-        with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r, open(zpath, "wb") as o:
-            o.write(r.read())
+    try:
+        zpath = safe_get.take(REPO, zips[0]["name"], work, rel)
+    except (RuntimeError, OSError) as e:           # Refused is one: which check said no, in plain words
+        print(e)
+        return 1
     out_dir = os.path.join(work, "unzipped")
     with zipfile.ZipFile(zpath) as z:
         for m in z.infolist():

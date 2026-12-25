@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""safe_get_test.py - the two download checks refuse what they must (0.140.0). No network: a JSON file stands in for
+GitHub, local files and a local git repo for the downloads, LANES_SAFE_FAKE for the scanner's answer.
+
+`--virus` also feeds the standard harmless virus test file (EICAR, put together here at run time, inside a zip) to this
+PC's real scanner. Windows may show an alert about it: expected, so it is not part of the ordinary run."""
+import hashlib
+import http.server
+import io
+import threading
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)
+W = tempfile.mkdtemp(prefix="lanes-safe-test-")
+os.environ.update(LANES_STATE_DIR=os.path.join(W, "state"), LANES_CONFIG=os.path.join(W, "lanes.conf"),
+                  LANES_KNOWN_GOOD=os.path.join(W, "list.json"), LANES_SAFE_FAKE=os.path.join(W, "fake.json"),
+                  LANES_SAFE_RELEASES=os.path.join(W, "gh.json"))
+sys.path.insert(0, TOOLS)
+import safe_checks as C  # noqa: E402
+import safe_get as G  # noqa: E402
+import safe_list as L  # noqa: E402
+import safe_record as R  # noqa: E402
+
+bad = 0
+
+
+def check(ok, what):
+    global bad
+    print(("  ok   " if ok else "FAIL: ") + what)
+    bad += not ok
+
+
+def put(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(data if isinstance(data, str) else json.dumps(data))
+
+
+def refused(fn, *a):
+    try:
+        fn(*a)
+        return "", ""
+    except G.Refused as e:
+        return e.color, e.why
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+GOOD, SWAPPED = b"the tool we tried", b"the tool somebody swapped"
+put(os.path.join(W, "lanes.conf"), "safe_downloads = on\n")
+tool = os.path.join(W, "served", "tool.zip")
+os.makedirs(os.path.dirname(tool))
+open(tool, "wb").write(GOOD)
+
+
+def gh(digest=None, name="tool.zip", tag="v1"):
+    a = {"name": name, "browser_download_url": tool}
+    if digest:
+        a["digest"] = "sha256:" + digest
+    other = {"name": "extra.exe", "browser_download_url": tool}
+    put(os.environ["LANES_SAFE_RELEASES"], {"maker/tool/releases/tags/" + tag: {"tag_name": tag, "assets": [a, other]}})
+
+
+def git(*a, cwd=None):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=", *a],
+                          cwd=cwd, capture_output=True, text=True).stdout.strip()
+
+
+src = os.path.join(W, "src-repo")
+git("init", "-q", "-b", "main", src)
+git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=src)
+put(os.path.join(src, "a.txt"), "one")
+git("add", "a.txt", cwd=src)
+git("commit", "-q", "-m", "one", cwd=src)
+first = git("rev-parse", "HEAD", cwd=src)
+put(os.path.join(src, "a.txt"), "two, by somebody else")
+git("commit", "-q", "-a", "-m", "two", cwd=src)
+second = git("rev-parse", "HEAD", cwd=src)
+
+entries = [
+    {"id": "DL-001", "kind": "release", "source": "maker/tool", "version": "v1", "files": {"tool.zip": sha(GOOD)},
+     "listed": "2026-12-25", "tried": "test"},
+    {"id": "DL-002", "kind": "git", "source": "maker/src", "commit": first, "url": src, "listed": "2026-12-25", "tried": "test"},
+    {"id": "DL-003", "kind": "release", "source": "maker/turned", "version": "v1", "files": {"tool.zip": sha(GOOD)},
+     "listed": "2026-12-25", "tried": "test", "bad": "it steals passwords"},
+    {"id": "DL-004", "kind": "winget", "source": "Maker.Program", "version": "1.2", "listed": "2026-12-25", "tried": "test"},
+    {"id": "DL-005", "kind": "url", "source": "file:" + tool.replace("\\", "/"), "sha256": sha(GOOD), "listed": "2026-12-25", "tried": "test"},
+    {"id": "DL-006", "kind": "uvx", "source": "linker", "version": "2.0", "before": "2026-12-18T00:00:00Z",
+     "listed": "2026-12-25", "tried": "test"}]
+put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 7, "entries": entries})
+scan = lambda s="clean", **k: put(os.environ["LANES_SAFE_FAKE"], dict({"scan": s}, **k))  # noqa: E731
+scan()
+gh(sha(GOOD))
+into = os.path.join(W, "in")
+
+
+def nothing_left():
+    left = [f for _, _, fs in os.walk(into) for f in fs] if os.path.isdir(into) else []
+    return not left and not [d for d in (os.listdir(into) if os.path.isdir(into) else []) if d.startswith(G.WAITING)]
+
+
+print("check 1: is it the one we tried")
+rel = G.release("maker/tool")
+check([a["name"] for a in rel["assets"]] == ["tool.zip"], "a file our list does not know is not even offered")
+p = G.take("maker/tool", "tool.zip", into)
+check(open(p, "rb").read() == GOOD, "the file we tried goes in")
+check([g["id"] for g in G._read("got.json", [])] == ["DL-001"], "it is written down as got here")
+os.remove(p)
+open(tool, "wb").write(SWAPPED)
+c, why = refused(G.take, "maker/tool", "tool.zip", into)
+check(c == "RED" and "not the file we tried" in why and nothing_left(), "a swapped file is refused and nothing of it stays")
+gh(sha(SWAPPED))
+c, why = refused(G.take, "maker/tool", "tool.zip", into)
+check(c == "RED" and "another file" in why, "GitHub naming another fingerprint is refused before the download")
+gh()
+c, why = refused(G.url_file, entries[4]["source"], into)
+check(c == "RED" and nothing_left(), "a swapped plain download is refused")
+open(tool, "wb").write(GOOD)
+check(refused(G.take, "maker/unknown", "tool.zip", into)[0] == "YELLOW", "something not on the list waits (yellow)")
+check(refused(G.take, "maker/tool", "extra.exe", into)[0] == "YELLOW", "another file of a listed release waits (yellow)")
+c, why = refused(G.release, "maker/turned")
+check(c == "RED" and "steals passwords" in why, "a listed tool that turned bad is refused, saying why")
+
+print("check 1: source code")
+d = os.path.join(W, "clone")
+check(G.git_at("maker/src", d) == first and open(os.path.join(d, "a.txt")).read() == "one",
+      "the listed commit comes in, not the newer one")
+check(not [n for n in os.listdir(W) if n.startswith(G.WAITING)], "no waiting folder is left beside it")
+entries[1]["commit"] = "0" * 40
+put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 7, "entries": entries})
+try:
+    G.git_at("maker/src", os.path.join(W, "clone2"))
+    check(False, "a commit that is not there must not pass")
+except RuntimeError:
+    check(not os.path.exists(os.path.join(W, "clone2")), "a commit that is not there: nothing goes in")
+entries[1]["commit"] = second
+put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 7, "entries": entries})
+check(G.git_at("maker/src", d) == second and open(os.path.join(d, "a.txt")).read().startswith("two"),
+      "an older copy moves to a newly listed commit")
+entries[1]["commit"] = first
+put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 7, "entries": entries})
+git("fetch", "-q", "--unshallow", src, "main", cwd=d)
+check(G.git_at("maker/src", d) == second, "a copy already past the listed commit is never set back")
+
+print("check 2: does this PC see anything wrong")
+scan("bad")
+c, why = refused(G.take, "maker/tool", "tool.zip", into)
+check(c == "RED" and nothing_left(), "what the scanner calls a virus is refused though it is on our list")
+c, _ = refused(G.git_at, "maker/src", os.path.join(W, "clone3"))
+check(c == "RED" and not os.path.exists(os.path.join(W, "clone3")), "the same for source code")
+scan("unknown")
+c, _ = refused(G.take, "maker/tool", "tool.zip", into)
+check(c == "YELLOW" and nothing_left(), "a scanner that could not run is never taken for a clean answer")
+G.allow("scanner", "go on without a scanner")
+G.take("maker/tool", "tool.zip", into)
+check(os.path.isfile(os.path.join(into, "tool.zip")), "with the person's yes it goes on without one")
+put(os.path.join(W, "lanes.conf"), "safe_downloads = off\n")
+scan("bad")
+check(refused(G.take, "maker/tool", "tool.zip", into)[0] == "", "switched off: this PC's own check rests")
+open(tool, "wb").write(SWAPPED)
+check(refused(G.take, "maker/tool", "tool.zip", into)[0] == "RED", "switched off: the fingerprint must still fit")
+open(tool, "wb").write(GOOD)
+put(os.path.join(W, "lanes.conf"), "safe_downloads = on\n")
+scan()
+
+print("the rest")
+entries[0]["bad"] = "its maker's account was taken over"
+put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 7, "entries": entries})
+out = G.bad_here()
+check(len(out) == 1 and "DL-001" in out[0] and "taken over" in out[0], "a thing got here that turned bad is named")
+check(G.uvx("linker") == ["uvx", "--exclude-newer", "2026-12-18T00:00:00Z", "linker@2.0"], "uvx runs the listed version")
+check([G.is_newer(*x) for x in (("v2", "v1"), ("v1", "v2"), ("v1", "v1"), ("v1", ""))] == [True, False, False, True],
+      "never offers a step back")
+import quiet_install as Q  # noqa: E402
+it = {"package": "maker.program"}
+check(Q.listed(it) == "" and it["version"] == "1.2", "a Windows program gets the listed version")
+check("not the one on our list" in Q.listed({"package": "Maker.Program", "version": "1.3"}), "another version waits")
+check("not on our list" in Q.listed({"package": "Some.Thing"}), "a program not on the list waits")
+G.allow("winget:Some.Thing@4", "yes, that one")
+it = {"package": "Some.Thing"}
+check(Q.listed(it) == "" and it["version"] == "4", "the person's yes lets in exactly the version they were told about")
+check(Q.listed({"package": "Some.Thing", "version": "5"}) != "", "and no other")
+
+print("keeping the list")
+for age, words in ((2, "too young is refused"), (9, "a week old may go on")):
+    import time
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - age * 86400))
+    try:
+        R.old_enough(stamp, "x", [])
+        ok = age >= G.WAIT_DAYS
+    except SystemExit:
+        ok = age < G.WAIT_DAYS
+    check(ok, words)
+real = os.path.join(TOOLS, "known-good.json")
+os.environ["LANES_KNOWN_GOOD"] = real
+check(L.lint() == [], "the list Lanes ships is whole")
+ids = [e["id"] for e in L.load()["entries"]]
+check(len(ids) == len(set(ids)), "every entry has a number of its own")
+for f in sorted(os.listdir(L.LOCKS)):
+    if f != "build.txt":
+        check(not L.lock_problems(os.path.join(L.LOCKS, f)), "every part in %s has a fingerprint" % f)
+import makers  # noqa: E402
+import ours  # noqa: E402
+import outside  # noqa: E402
+import setup_run  # noqa: E402
+for t in list(ours.TOOLS.values()) + list(outside.TOOLS.values()):
+    if t["kind"] == "link":
+        continue                        # only its page is named, nothing is fetched
+    k = "release" if t["kind"] in ("app", "setup", "zip") else "git"
+    e = L.find(k, t["repo"])
+    check(bool(e) and (k == "git" or not t.get("asset") or any(n.endswith(t["asset"]) for n in e["files"])),
+          "%s is on the list" % t["repo"])
+    if t.get("lock"):
+        check(bool(L.find("pip", t["lock"])), "its parts too")
+for _, pkg in setup_run.WINGET:
+    check(bool(L.find("winget", pkg)), "%s is on the list" % pkg)
+for _, name, _ in setup_run.PIP:
+    check(bool(L.find("pip", name)), "%s is on the list" % name)
+for url in [u for m in makers.MODELS.values() for u, _ in m] + [setup_run.REALESRGAN_ZIP]:
+    check(bool(L.find("url", url)), "%s is on the list" % url.rsplit("/", 1)[-1])
+
+if "--virus" in sys.argv:
+    print("the standard harmless virus test file, for this PC's real scanner")
+    del os.environ["LANES_SAFE_FAKE"]
+    v = os.path.join(W, "virus")
+    os.makedirs(v)
+    eicar = "X5O!P%@AP[4" + "\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-" + "ANTIVIRUS-TEST-FILE!" + "$H+H*"
+    made = io.BytesIO()
+    with zipfile.ZipFile(made, "w") as z:
+        z.writestr("inside/readme.com", eicar)
+    buf = made.getvalue()                       # kept in memory: Windows locks the file as soon as it is looked at
+    with open(os.path.join(v, "tool.zip"), "wb") as f:
+        f.write(buf)
+    state, words = C.scan(os.path.join(v, "tool.zip"))
+    check(state == C.BAD, "the scanner finds it inside a zip: " + words)
+    try:
+        open(os.path.join(v, "tool.zip"), "rb").read()
+        print("  note Windows did not lock the file by itself")
+    except OSError as e:
+        check(C.held_back(e), "a file Windows locked is known for what it is, not taken for a broken download")
+    check(C.Amsi().bad(eicar.encode(), "readme.com"), "the other door (AMSI) finds it too")
+
+    class Page(http.server.BaseHTTPRequestHandler):         # a download the way a real one comes in
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(buf)
+
+        def log_message(self, *a):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    entries[0].pop("bad")
+    entries[0]["files"]["tool.zip"] = sha(buf)
+    os.environ["LANES_KNOWN_GOOD"] = os.path.join(W, "list.json")
+    put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 7, "entries": entries})
+    tool = "http://127.0.0.1:%d/tool.zip" % server.server_port
+    gh()
+    G._write("allowed.json", {})
+    os.remove(os.path.join(into, "tool.zip"))
+    c, why = refused(G.take, "maker/tool", "tool.zip", into)
+    check(c == "RED" and nothing_left(), "a download with it inside is refused, even with the right fingerprint: " + why)
+
+G.rmtree(W)
+print("safe_get_test: %s" % ("all right" if not bad else "%d wrong" % bad))
+sys.exit(1 if bad else 0)

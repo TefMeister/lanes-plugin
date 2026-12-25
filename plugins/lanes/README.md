@@ -17,8 +17,9 @@ matters at the start of a session: *what can I actually do right now?*
 
 > 🚧 **Early version, still being built.** It has been in daily use since 2026-09-09, on two
 > machines, through twenty-odd versions - but it is one person's working tool, made public so
-> others can use it and find what breaks. Expect changes. `/lanes:update` tells you when there is
-> a new version and what changed, and never installs anything without asking.
+> others can use it and find what breaks. Expect changes. New versions install by themselves only if you
+> say yes to that once (the extra `auto_update`); otherwise `/lanes:update` tells you what changed and asks.
+> Everything Lanes downloads passes [two checks](docs/PROTOCOL.md#59-two-checks-on-every-download-01400-2026-12-25) first.
 
 > 🔍 **Check it yourself before you install.** Ask your own Claude Code to audit every file and
 > link first: [`AUDIT.md`](../../AUDIT.md) has a request to copy and paste.

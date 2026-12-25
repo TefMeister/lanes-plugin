@@ -334,7 +334,9 @@ def main():
     if args.json:
         print(json.dumps({"plugin": PLUGIN_NAME, "installed": installed, "latest": latest, "newer": newer,
                           "snoozed": snoozed, "held": bool(hold), "hold": hold, "marketplace": name, "changes": missed,
-                          "update_commands": update_cmds,
+                          "update_commands": update_cmds, "clone": clone,
+                          "ref": tracking_ref(clone) if clone else None,       # what auto_update.py checks first
+                          "disable_command": f"claude plugin disable {PLUGIN_NAME}@{name}" if name else None,
                           "installed_root": root, "ran_from_repo": ran_from_repo,
                           "marketplace_source": source, "marketplace_behind": behind,
                           "running": RUNNING["version"] or installed,
@@ -353,7 +355,7 @@ def main():
               f"What changed, every version in between:\n{changes_text(missed)}\n"
               f"Tell the user in plain words: one short line per version above on what it means for them (never "
               f"'and N more': the rule is a line for every version, F-363), and "
-              f"ASK whether you may update it now: end that with this question, exactly, on a line of its own with its bell icon and nothing else on the line: " + ASK_LINE + f" Only if they say yes, run: {' && '.join(update_cmds)} - then tell "
+              f"ASK whether you may update it now: end that with this question, exactly, on a line of its own with its bell icon and nothing else on the line: " + ASK_LINE + f" Only if they say yes, run: python \"${{CLAUDE_PLUGIN_ROOT}}/tools/auto_update.py\" start --wait --skill (it checks the maker's signature first; never `claude plugin update` by hand), then the same tool's `status` - then tell "
               f"them the new version takes effect after they restart Claude Code. If they say not now, run: "
               f"python \"${{CLAUDE_PLUGIN_ROOT}}/tools/update-check.py\" --dismiss  (this version is not offered again).")
     return 0

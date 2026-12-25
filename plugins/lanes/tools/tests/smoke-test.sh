@@ -466,7 +466,7 @@ assert_contains "A NEW VERSION of the lanes plugin is available: 9.9.0 (this mac
 assert_contains "the newest thing" "$out" "it says what changed"
 assert_contains "an older thing" "$out" "including every version the machine missed"
 assert_not_contains "ancient" "$out" "but not versions it already has"
-assert_contains "claude plugin update lanes@demo-market" "$out" "it names the exact update command"
+assert_contains "auto_update.py\" start --wait --skill" "$out" "it names the exact update command, the one that checks the signature"
 assert_contains "ASK whether you may update" "$out" "and asks before updating"
 assert_contains "New plugin update available! Would you like to install it now?" "$out" "and asks it in the fixed words"
 env "${UPENV[@]}" "$PY" "$TOOLS/update-check.py" --dismiss >/dev/null 2>&1
@@ -1103,7 +1103,7 @@ else
   fail "gu-fixture.sh failed"
 fi
 # 0.127.0: tests added with 0.126.0 and 0.127.0 (the Workshop's pull requests #20 and #26, and issue #25)
-for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py shiptest_test.py parcel_sides_test.py; do
+for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py shiptest_test.py parcel_sides_test.py safe_get_test.py download_guard_test.py release_sign_test.py safe_hold_test.py; do
   if out=$(run_test "$t"); then ok "$(printf '%s\n' "$out" | tail -n 1)"
   else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
 done

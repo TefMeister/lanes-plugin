@@ -8,35 +8,34 @@ this file knows how to get it.
 
     python outside.py list [--json]          every tool: on or off, got or not, the newest release, the link
     python outside.py get <name>|on          download and install one (or every one switched on); safe to re-run
-    python outside.py newer                  the tools got here that have a newer release (exit 0 = none)
+    python outside.py newer                  the tools got here that our list has a newer version of (exit 0 = none)
 
-HOW EACH ONE IS GOT ("kind"):
-  setup   the release's installer, checked against the release's SHA256SUMS.txt, then run (it may ask for admin)
-  zip     the release's zip, checked the same way, unpacked into <outside_dir>/<name>
-  git     a shallow clone into <outside_dir>/<name> (pulled when it is there already)
-  mcp     git, then its own Python environment (.venv, `pip install -e .`), then `claude mcp add --scope user`
+HOW EACH ONE IS GOT ("kind"), every one through the two download checks (safe_get.py, 0.140.0: exactly the version on
+our list of tried downloads, then this PC's own look at it):
+  setup   the release's installer, then run (it may ask for admin)
+  zip     the release's zip, unpacked into <outside_dir>/<name>
+  git     the source at the listed commit, in <outside_dir>/<name>
+  mcp     git, then its own Python environment (.venv) from its lock file, then `claude mcp add --scope user`
   link    nothing to download: the link and what to do are printed
   `needs` is what has to be on the PC first (a program from winget, or a download only its maker offers); get says so
   and, for winget ids, installs it.
 WHERE: `outside_dir =` in lanes.conf, else ~/Documents/Lanes outside tools. Each folder gets lanes-release.txt.
 Tests: LANES_OUTSIDE_DIR, LANES_OUTSIDE_FAKE (a JSON file standing in for the GitHub answers), LANES_CONFIG.
 """
-import hashlib
 import json
 import os
-import shutil
 import sys
 import urllib.request
 import zipfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
+import safe_get  # noqa: E402  the one door every download goes through (0.140.0)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NET_TIMEOUT_S = 120
 RUN_TIMEOUT_S = 900
 # mcp 2.x renamed FastMCP and both of elliotttate's frame-tool connectors crashed at start ("No module named
-# mcp.server.fastmcp", home PC and dev PC, 2026-11-05). Held at 1.x until they move to 2.x.
-MCP_PIN = ["mcp<2"]
+# mcp.server.fastmcp", home PC and dev PC, 2026-11-05): their lock files (tools/locks) hold it at 1.x.
 GH = "https://github.com/"
 
 # name: what it is. `feature` is its features.py name; `repo` its GitHub home; `asset` the release file to take.
@@ -55,11 +54,11 @@ TOOLS = {
                    "what": "sharpens the headset picture (AMD's FidelityFX CAS) and adjusts colour in any OpenXR game; "
                            "changes what every test sees, so it is downloaded, not switched on"},
     "pix_mcp": {"label": "PIX MCP", "maker": "elliotttate", "repo": "elliotttate/pix-mcp", "kind": "mcp",
-                "mcp": "pix", "exe": "pix-mcp", "needs": ["winget:Microsoft.PIX"], "pins": MCP_PIN,
+                "mcp": "pix", "exe": "pix-mcp", "needs": ["winget:Microsoft.PIX"], "lock": "pix-mcp",
                 "what": "takes apart one captured frame of a Direct3D 12 game, draw by draw, through Microsoft PIX: "
                         "which pass drew what, with which textures and numbers (the RE Engine games are Direct3D 12)"},
     "nsight_mcp": {"label": "Nsight Graphics MCP", "maker": "elliotttate", "repo": "elliotttate/nsight-graphics-mcp",
-                   "kind": "mcp", "mcp": "nsight-graphics", "exe": "nsight-graphics-mcp", "pins": MCP_PIN,
+                   "kind": "mcp", "mcp": "nsight-graphics", "exe": "nsight-graphics-mcp", "lock": "nsight-mcp",
                    "needs": ["NVIDIA Nsight Graphics, from https://developer.nvidia.com/nsight-graphics (an NVIDIA "
                              "graphics card only)"],
                    "what": "the same for NVIDIA's frame tool: capture a frame of a D3D11, D3D12 or Vulkan game and "
@@ -122,14 +121,14 @@ def is_on(name):
 
 
 def latest(repo):
+    """the newest release WE TRIED (0.140.0), not whatever the page holds today; None when it cannot be read"""
     fake = os.environ.get("LANES_OUTSIDE_FAKE")
     if fake:
         return json.load(open(fake, encoding="utf-8")).get(repo)
-    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "lanes-plugin"})
     try:
-        with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-            return json.load(r)
+        return safe_get.release(repo)
+    except safe_get.Refused:
+        raise
     except Exception:
         return None
 
@@ -149,15 +148,6 @@ def releases(repo):
         return []
 
 
-def fetch(url, dest):
-    if url.startswith("file:"):
-        shutil.copyfile(url[5:], dest)
-        return
-    req = urllib.request.Request(url, headers={"User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r, open(dest, "wb") as o:
-        shutil.copyfileobj(r, o)
-
-
 def got(name):
     try:
         return open(os.path.join(root(), name, "lanes-release.txt"), encoding="utf-8").read().strip()
@@ -171,27 +161,13 @@ def mark(name, release):
     open(os.path.join(d, "lanes-release.txt"), "w", encoding="utf-8").write(release + "\n")
 
 
-def checked_download(name, rel, pattern):
-    """the release file whose name ends with `pattern`, in <root>/<name>/downloads, checked against SHA256SUMS.txt
-    when the release has one; returns its path, or raises"""
-    assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
-    pick = next((n for n in assets if n.endswith(pattern)), None)
+def checked_download(name, repo, rel, pattern):
+    """the release file whose name ends with `pattern`, in <root>/<name>/downloads, through both checks; returns its
+    path, or raises"""
+    pick = next((a["name"] for a in rel.get("assets", []) if a["name"].endswith(pattern)), None)
     if not pick:
-        raise RuntimeError(f"the newest release has no file ending {pattern}")
-    d = os.path.join(root(), name, "downloads")
-    os.makedirs(d, exist_ok=True)
-    dest = os.path.join(d, pick)
-    fetch(assets[pick], dest)
-    if "SHA256SUMS.txt" in assets:
-        sums = os.path.join(d, "SHA256SUMS.txt")
-        fetch(assets["SHA256SUMS.txt"], sums)
-        want = {ln.split()[1].lstrip("*"): ln.split()[0].lower()
-                for ln in open(sums, encoding="utf-8").read().splitlines() if len(ln.split()) >= 2}
-        have = hashlib.sha256(open(dest, "rb").read()).hexdigest()
-        if want.get(pick) != have:
-            os.remove(dest)
-            raise RuntimeError(f"{pick} does not match the release's SHA256SUMS.txt: removed, nothing installed")
-    return dest
+        raise RuntimeError(f"release {rel.get('tag_name')} has no file ending {pattern}")
+    return safe_get.take(repo, pick, os.path.join(root(), name, "downloads"), rel)
 
 
 def run(cmd, cwd=None):
@@ -214,7 +190,7 @@ def needs(t):
                     hidden.run([sys.executable, quiet, "run", "winget:" + wid])   # and never a wait for ever
                 else:
                     run(["winget", "install", "--id", wid, "-e", "--accept-package-agreements",
-                         "--accept-source-agreements", "--silent"])
+                         "--accept-source-agreements", "--silent", "--version", safe_get.need("winget", wid)["version"]])
                 notes.append(f"installed {wid}")
         else:
             notes.append(f"needs {n}")
@@ -223,12 +199,7 @@ def needs(t):
 
 def clone(name, repo):
     d = os.path.join(root(), name, "src")
-    if os.path.isdir(os.path.join(d, ".git")):
-        run(["git", "-C", d, "pull", "-q", "--ff-only"])
-    else:
-        os.makedirs(os.path.dirname(d), exist_ok=True)
-        run(["git", "clone", "-q", "--depth", "1", f"{GH}{repo}.git", d])
-    return d, run(["git", "-C", d, "rev-parse", "--short", "HEAD"]).strip()
+    return d, safe_get.git_at(repo, d)[:7]
 
 
 def get(name):
@@ -239,10 +210,11 @@ def get(name):
         mark(name, "link only")
         return [f"{t['label']}: {GH}{t['repo']} ({t.get('after', '')})"] + notes
     if kind in ("setup", "zip"):
+        safe_get.need("release", t["repo"], t["label"])
         rel = latest(t["repo"])
         if not rel:
-            raise RuntimeError("could not read its newest release from GitHub")
-        f = checked_download(name, rel, t["asset"])
+            raise RuntimeError("could not read its release from GitHub")
+        f = checked_download(name, t["repo"], rel, t["asset"])
         if kind == "setup":
             hidden.Popen([f])          # the maker's installer: it shows its own steps (and may ask for admin)
             notes.append("its installer is open: click through it")
@@ -259,9 +231,8 @@ def get(name):
             if not os.path.isdir(venv):
                 run([sys.executable, "-m", "venv", venv])
             py = os.path.join(venv, "Scripts", "python.exe") if os.name == "nt" else os.path.join(venv, "bin", "python")
-            run([py, "-m", "pip", "install", "-q", "-e", d])
-            if t.get("pins"):                  # held-back libraries: installed after the tool so they win
-                run([py, "-m", "pip", "install", "-q"] + t["pins"])
+            safe_get.pip_venv(py, t["lock"])       # its parts, and what it is built with, at the versions we tried
+            run([py, "-m", "pip", "install", "-q", "--no-deps", "--no-build-isolation", "-e", d])
             exe =os.path.join(os.path.dirname(py), t["exe"] + (".exe" if os.name == "nt" else ""))
             listed = hidden.run(["claude", "mcp", "list"], capture_output=True, text=True, timeout=RUN_TIMEOUT_S)
             if f"{t['mcp']}:" not in (listed.stdout or ""):
@@ -280,7 +251,7 @@ def newer():
         if not have or t["kind"] not in ("setup", "zip"):
             continue
         rel = latest(t["repo"])
-        if rel and rel.get("tag_name") and rel["tag_name"] != have:
+        if rel and safe_get.is_newer(rel.get("tag_name"), have):
             out.append(f"{t['label']}: {have} -> {rel['tag_name']} ({GH}{t['repo']}/releases)")
     return out
 

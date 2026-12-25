@@ -10,7 +10,7 @@ session walks the same menus dozens of times.
 **Role: Tester** (one-PC roles, 0.120.0, PROTOCOL §50): the first reply of this window says so in one line, beside the version line: `🎮 Tester — the only role that starts a game, the headset or VR Bench`.
 
 The tool is `python "${CLAUDE_PLUGIN_ROOT}/tools/menu-o-matic/menu_o_matic.py"`, below `mom`. Its own `README.md`
-beside it explains the route format. Windows only; needs Pillow (`python -m pip install pillow`).
+beside it explains the route format. Windows only; needs Pillow (`python "${CLAUDE_PLUGIN_ROOT}/tools/safe_get.py" get pip:python-base`).
 
 > Since 0.66.0 `/lm` drives with this tool's routes first and keeps what it learns per app (`KNOWN.md`, below);
 > fast direct driving (`commands/lm.md` §5b) is for the stretches no route covers yet.

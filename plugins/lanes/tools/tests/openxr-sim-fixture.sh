@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # openxr-sim-fixture.sh - tools/openxr-sim.py (0.73.0) against a scratch "GitHub": a release zip with one top folder
 # and its SHA-256 file. Not on the PC -> installs into the default folder, unpacked flat, release noted; finds it again
-# through lanes.conf when it lives elsewhere; a wrong checksum installs nothing; decline is remembered.
+# through lanes.conf when it lives elsewhere; a file that is not the one we tried installs nothing; decline is remembered.
 # Exit 0 = all passed.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,21 +25,25 @@ with zipfile.ZipFile(z, "w") as f:
         f.writestr(n, "x" + n)
 h = hashlib.sha256(open(z, "rb").read()).hexdigest()
 open(z + ".sha256", "w").write(h + "  sim.zip\n")
-open(os.path.join(t, "bad.sha256"), "w").write("0" * 64 + "  sim.zip\n")
 def rel(tag, sha):
     return {"tag_name": tag, "assets": [{"name": "sim.zip", "browser_download_url": z},
                                         {"name": "sim.zip.sha256", "browser_download_url": sha}]}
 json.dump({"original": rel("v9.0", z + ".sha256"), "fork": rel("v9.1", z + ".sha256")}, open(os.path.join(t, "rel.json"), "w"))
-json.dump({"original": rel("v9.0", os.path.join(t, "bad.sha256")), "fork": rel("v9.1", os.path.join(t, "bad.sha256"))},
-          open(os.path.join(t, "bad.json"), "w"))
 EOF
+# our list of tried downloads (0.140.0): the fingerprint that counts is ours; bad/ holds another one
+mkdir -p "$T/bad"; W="$T"; command -v cygpath >/dev/null 2>&1 && W="$(cygpath -m "$T")"
+for r in "elliotttate/OpenXR-Simulator v9.0" "webhead2oo9/OpenXR-Simulator v9.1"; do
+  "$PY" "$HERE/known_good_stand_in.py" "$W" release $r "sim.zip=$W/sim.zip"
+  "$PY" "$HERE/known_good_stand_in.py" "$W/bad" release $r "sim.zip=0000000000000000000000000000000000000000000000000000000000000000"
+done
+export LANES_KNOWN_GOOD="$W/list.json" LANES_SAFE_FAKE="$W/fake.json"
 export LANES_OPENXRSIM_NOREG=1 LANES_STATE_DIR="$T/state" LANES_CONFIG="$T/none.conf"
 run() { LANES_OPENXRSIM_DIR="$T/default" LANES_OPENXRSIM_RELEASE="$T/${REL:-rel.json}" "$PY" "$TOOL" "$@"; }
 
 out="$(run status --json)"
 check "nothing there: not installed, newest release read" '[[ "$out" == *"\"installed\": false"* && "$out" == *"v9.0"* ]]'
-REL=bad.json run install >"$T/o" 2>&1
-check "a wrong checksum installs nothing" '[ ! -e "$T/default/openxr_simulator.dll" ] && grep -q "does not match" "$T/o"'
+LANES_KNOWN_GOOD="$W/bad/list.json" run install >"$T/o" 2>&1
+check "a file that is not the one we tried installs nothing" '[ ! -e "$T/default/openxr_simulator.dll" ] && grep -q "not the file we tried" "$T/o"'
 out="$(run install)"
 check "install unpacks flat into the default folder" '[ -f "$T/default/openxr_simulator.dll" ] && [ -f "$T/default/mcp-server/helper.py" ]'
 check "install notes the source and release" 'grep -q "original v9.0" "$T/default/lanes-release.txt"'

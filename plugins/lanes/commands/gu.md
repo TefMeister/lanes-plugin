@@ -110,6 +110,13 @@ Five sections (the fifth only points at `/lanes:od`). If one is empty because no
    pins, not code** (0.73.2): on 2026-10-16 `mcp` 1.29 → 2.3 passed it while removing `FastMCP`, which a debugger's
    MCP server imports. After a major jump, import-test every Python MCP server listed in `~/.claude.json` (and any
    tool the jump touches); one that fails puts the package back.
+   **Only the version we tried goes in by itself** (0.140.0, PROTOCOL section 59). An update newer than our list says so
+   in its line ("not on our list yet", with its age when known). Offer it with that said; **a tick is the person's yes for that
+   one version**: note it with `safe_get.py allow "winget:<Id>@<version>"` (or `"pip:<name>==<version>"`) `--quote "<their tick or
+   words>"`, then install exactly that version. Something younger than 7 days: advise waiting.
+   What is on the list and newly offered goes through `safe_hold.py fetch <what>` and `places` first, as at setup (0.140.0).
+   On the PC Lanes is made on (`release_public` in lanes.conf): `safe_record.py review` too, and move the list on for what passes
+   its rules (read the changes with `diff`, try it, then record it); it reaches everybody with the next release.
    **Install PC programs through the quiet installer** (0.110.0; the maintainer: "many times i cannot actually be
    present to click yes"): `python "${CLAUDE_PLUGIN_ROOT}/tools/quiet_install.py" run winget:<Id> [winget:<Id> ...]
    --upgrade` (leave `--upgrade` out for a new install; `winget:<Id>@<version>` for one version). With the extra

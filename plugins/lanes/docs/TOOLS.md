@@ -15,6 +15,10 @@ Rules for every entry:
 - **The "Claude installs it" command** is what the session runs, shown to you before it runs. Most
   use `winget`, Windows' own package manager. Anything that needs administrator rights says so,
   because Windows will ask you to approve it.
+- **Two checks before anything goes in** (0.140.0, `docs/PROTOCOL.md` section 59). Claude installs a program with
+  `tools/quiet_install.py run winget:<Id>` and Python packages with `tools/safe_get.py get pip:<set>` (`python-base`, `vgamepad`,
+  `obsws`, `x64dbg-automate`, `code-health`), source with `tools/safe_get.py get git:<owner>/<repo> --to <folder>`: each brings the
+  version we tried, not simply the newest. A command below typed by hand gets the newest one, unchecked by us.
 - **"How to check"** is what `tools/setup-scan.py` looks for. A tool counts as present only when
   that check passes.
 - **"(ours)"** marks a tool made alongside Lanes, by the same maintainer. **"Not offered yet"** marks one

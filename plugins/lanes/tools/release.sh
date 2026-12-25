@@ -17,7 +17,8 @@
 #   4. the privacy scan finds nothing that identifies a person
 #   5. the smoke test and the hooks test pass
 #   6. no black windows: every process start goes through hidden.py (window-scan.py), and a live run shows none
-# Then it pushes, tags vX.Y.Z, pushes the tag, and creates the GitHub Release marked Latest.
+#   7. the list of tried downloads is whole (safe_get.py lint) and the signing key is here (0.140.0)
+# Then it signs every file (release_sign.py: without a good signature no user's PC takes the update), pushes, tags vX.Y.Z, pushes the tag, and creates the GitHub Release marked Latest.
 set -uo pipefail
 
 VERSION="${1:-}"
@@ -126,6 +127,11 @@ case "$(uname -s 2>/dev/null)" in
     ;;
 esac
 
+# 7. the two download checks (0.140.0, PROTOCOL section 59)
+out=$("$PY" "$REL/tools/safe_get.py" lint) || stop "the list of tried downloads is not whole: $out"
+"$PY" "$REL/tools/release_sign.py" have-key || stop "the signing key is not on this PC: users would refuse this version"
+ok "the list of tried downloads is whole, and the signing key is here"
+
 if [ "$NOTES" = "--check" ]; then
   echo; echo "All checks passed. --check: nothing was published."
   exit 0
@@ -135,6 +141,10 @@ echo "All checks passed. Publishing lanes $VERSION"
 # once (2026-11-16) a pull here failed with "Cannot rebase onto multiple branches" and worked a minute later: try twice
 level() { git fetch -q --no-write-fetch-head && git rebase -q '@{u}'; }   # never `git pull` (F-562, tools/gitsave.py)
 level || { sleep "$PULL_RETRY_S"; level; } || stop "could not bring the branch up to date"
+"$PY" "$REL/tools/release_sign.py" sign . || stop "could not sign this version"
+git add "$REL/.claude-plugin/release.manifest" "$REL/.claude-plugin/release.manifest.sig"
+git diff --cached --quiet || git commit -q -m "Lanes $VERSION: signed" || stop "could not save the signature"
+"$PY" "$REL/tools/release_sign.py" verify-ref . HEAD || stop "the signature does not fit what would be published"
 git push -q || stop "push failed"
 git tag "v$VERSION" && git push -q origin "v$VERSION" || stop "could not push the tag"
 gh release create "v$VERSION" --verify-tag --latest --title "$VERSION" --notes "$NOTES" || stop "the tag is pushed but the GitHub Release failed; run: gh release create v$VERSION --verify-tag --latest"

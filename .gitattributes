@@ -7,3 +7,6 @@
 *.py text eol=lf
 *.tsv text eol=lf
 plugins/lanes/hooks/** text eol=lf
+plugins/lanes/.claude-plugin/release.manifest* text eol=lf
+plugins/lanes/tools/release-signers text eol=lf
+plugins/lanes/tools/locks/*.txt text eol=lf

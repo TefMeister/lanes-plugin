@@ -10,14 +10,14 @@ extra in features.py (set "ours"), so a PC switches it on or off there; this fil
     python ours.py newer                  the apps got here that have a newer release (exit 0 = none)
 
 HOW EACH ONE IS GOT ("kind"):
-  app      the newest release zip, checked against the release's SHA256SUMS.txt when it has one, unpacked into a
+  app      the release zip our list names, through the two download checks (safe_get.py), unpacked into a
            fresh temporary folder, then the zip's own install.ps1 copies it to %LOCALAPPDATA%\\Programs\\<folder> and
            puts its icon on the Desktop (no administrator rights). An app with no release yet says so and installs
            nothing. Nothing is switched on in any game: each app has its own ON button.
   blender  a shallow clone, then the newest add-on zip in its dist\\ folder (or the one its "zip" names) is installed
            into Blender 4.2 or newer; "legacy" names an old-style add-on (no extension manifest), installed and
            switched on through Blender's add-on preferences instead (Skin Checker, 0.136.3)
-  git      a shallow clone into <ours_dir>/<name> (pulled when it is there already)
+  git      the source at the commit our list names, in <ours_dir>/<name>
 Hand Freeze and VR Bench have their own installers (hand-freeze.py, vrbench.py) and their own setup questions, so they
 are not repeated here. Apps still private (they are, until they work) are never listed.
 WHERE: apps in %LOCALAPPDATA%\\Programs; the rest in `ours_dir =` from lanes.conf, else ~/Documents/Lanes our tools.
@@ -235,7 +235,7 @@ def get_app(name, t):
     before = os.environ.get("LANES_OUTSIDE_DIR")
     try:
         os.environ["LANES_OUTSIDE_DIR"] = work                  # the download lands in the temporary folder
-        z = outside.checked_download(name, rel, ".zip")
+        z = outside.checked_download(name, t["repo"], rel, ".zip")
         if before is None:
             del os.environ["LANES_OUTSIDE_DIR"]
         else:
@@ -277,12 +277,7 @@ def get_app(name, t):
 
 def clone(name, repo):
     d = where(name)
-    if os.path.isdir(os.path.join(d, ".git")):
-        outside.run(["git", "-C", d, "pull", "-q", "--ff-only"])
-    else:
-        os.makedirs(os.path.dirname(d), exist_ok=True)
-        outside.run(["git", "clone", "-q", "--depth", "1", f"{GH}{repo}.git", d])
-    return d, outside.run(["git", "-C", d, "rev-parse", "--short", "HEAD"]).strip()
+    return d, outside.safe_get.git_at(repo, d)[:7]
 
 
 def blender_exe():
@@ -348,7 +343,7 @@ def newer():
         rel = latest(t["repo"])
         if by_hand:
             have = by_hand_state(name, rel)          # 0.131.0: the same words `list` shows
-        if rel and rel.get("tag_name") and rel["tag_name"] != have:
+        if rel and outside.safe_get.is_newer(rel.get("tag_name"), have):
             out.append(f"{t['label']}: {have} -> {rel['tag_name']} ({GH}{t['repo']}/releases)")
     return out
 

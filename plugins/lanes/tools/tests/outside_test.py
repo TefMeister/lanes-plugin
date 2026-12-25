@@ -10,6 +10,8 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+import known_good_stand_in as K  # noqa: E402
 
 fails = 0
 
@@ -36,20 +38,22 @@ def main():
 
         def release(tag, digest):
             open(sums, "w").write(f"{digest} *Thing-v2.zip\n")
+            K.add(t, "release", "elliotttate/UEVR-RenderDoc-Capture", tag, {"Thing-v2.zip": digest})      # the fingerprint on our list
             json.dump({"elliotttate/UEVR-RenderDoc-Capture": {"tag_name": tag, "assets": [
                 {"name": "Thing-v2.zip", "browser_download_url": "file:" + z},
                 {"name": "SHA256SUMS.txt", "browser_download_url": "file:" + sums}]}}, open(fake, "w"))
         os.environ["LANES_OUTSIDE_FAKE"] = fake
         import outside
         import features
+        K.use(t)
 
         release("v2", "0" * 64)
         try:
             outside.get("uevr_renderdoc")
-            check(False, "a download that does not match its checksum is refused")
+            check(False, "a download that is not the file we tried is refused")
         except RuntimeError as e:
-            check("does not match" in str(e) and not outside.got("uevr_renderdoc"),
-                  "a download that does not match its checksum is refused, and nothing is noted as got")
+            check("not the file we tried" in str(e) and not outside.got("uevr_renderdoc"),
+                  "a download that is not the file we tried is refused, and nothing is noted as got")
         release("v2", good)
         lines = outside.get("uevr_renderdoc")
         check(outside.got("uevr_renderdoc") == "v2" and os.path.isfile(

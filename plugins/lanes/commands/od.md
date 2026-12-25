@@ -41,7 +41,9 @@ look older than it is.
    its notes say it was used), build it, run its tests, pack the zip the way its last release was packed (same file
    names, `install.ps1` inside, `SHA256SUMS.txt` beside), and publish a release whose notes say in plain words what is
    new and how far it was tested. Bring every page that names the version along (its README, the toolkit's catalog,
-   the profile row). Not ready yet (half-done work on main): leave it and say why in the report.
+   the profile row). Then put it on the list of tried downloads (`safe_record.py ours`, 0.140.0): until a Lanes version
+   carries it there, Lanes goes on fetching the listed release. Our releases are locked once they are out (0.140.0): files cannot be
+   swapped or added afterwards, so give `gh release create` every file at once, and a mistake gets a new number. Not ready yet (half-done work on main): leave it and say why in the report.
 2. **Tools with no download.** An app or add-on with none: as above, its first release. A library: add a "Download"
    section near the top of its README with the one-zip link (`https://github.com/<owner>/<repo>/archive/refs/heads/main.zip`,
    always the newest copy), and a line saying Lanes can get it too. A repo that is not meant to be downloaded goes in

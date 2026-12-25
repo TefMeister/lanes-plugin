@@ -10,6 +10,8 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+import known_good_stand_in as K  # noqa: E402
 
 fails = 0
 
@@ -38,12 +40,14 @@ def main():
 
         def release(tag, digest):
             open(sums, "w").write(f"{digest} *WindowView-v1.2.zip\n")
+            K.add(t, "release", "TefMeister/window-view-vr", tag, {"WindowView-v1.2.zip": digest})      # the fingerprint on our list
             json.dump({"TefMeister/window-view-vr": {"tag_name": tag, "assets": [
                 {"name": "WindowView-v1.2.zip", "browser_download_url": "file:" + z},
                 {"name": "SHA256SUMS.txt", "browser_download_url": "file:" + sums}]}}, open(fake, "w"))
         os.environ["LANES_OURS_FAKE"] = fake
         import ours
         import features
+        K.use(t)
         # 2026-11-24: the test installs into a pretend folder, so the real Window View being open (Tefa in the headset)
         # must not stop it; the release's smoke test failed on exactly that
         ours.app_running = lambda exe: False
@@ -51,10 +55,10 @@ def main():
         release("v1.2", "0" * 64)
         try:
             ours.get("window_view")
-            check(False, "an app that does not match its checksum is refused")
+            check(False, "an app that is not the file we tried is refused")
         except RuntimeError as e:
-            check("does not match" in str(e) and not ours.got("window_view"),
-                  "an app that does not match its checksum is refused, and nothing is noted as got")
+            check("not the file we tried" in str(e) and not ours.got("window_view"),
+                  "an app that is not the file we tried is refused, and nothing is noted as got")
         release("v1.2", good)
         lines = ours.get("window_view")
         check(ours.got("window_view") == "v1.2" and os.path.isfile(

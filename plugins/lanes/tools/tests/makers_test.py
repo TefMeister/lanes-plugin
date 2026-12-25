@@ -73,9 +73,13 @@ for name in makers.TOOLS:
 check(not os.path.exists(os.path.join(tmp, "makers", "trellis2")), "the fake install made folders")
 code, out = run("get", "trellis2")
 check("GeForce 50-series parts" in out and "tiled" in out, "TRELLIS.2's install does not fetch the rebuilt parts or patch")
-check("transformers==4.57.1" in out, "TRELLIS.2's install does not pin transformers 4.57.1")
+lock = open(os.path.join(TOOLS, "locks", "trellis2.txt"), encoding="utf-8").read()
+check("tools/locks/trellis2.txt" in out and "\ntransformers==4.57.1 " in lock,
+      "TRELLIS.2's install does not pin transformers 4.57.1")
 code, out = run("get", "voices")
-check("--no-deps chatterbox-tts" in out and "uninstall" in out, "voices: Chatterbox not installed without its pins")
+lock = open(os.path.join(TOOLS, "locks", "voices.txt"), encoding="utf-8").read()
+check("tools/locks/voices.txt" in out and "\nchatterbox-tts==" in lock and "\ntorch==2.7.0" in lock and "\nkernels==" not in lock,
+      "voices: not the set that works (Chatterbox beside torch 2.7, without `kernels`)")
 
 # 5. the shipped scripts carry no PC's drive letters or home folders
 sdir = os.path.join(TOOLS, "makers", "scripts")

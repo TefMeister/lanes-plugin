@@ -34,6 +34,7 @@ HOW A NEW INSTALL IS TOLD FROM AN UPDATE
   An explicit `<name> = on|off` in lanes.conf always wins, on either kind of PC.
   An extra marked "ask_on_update" (one that changes how every session starts, such as remote_control) is off on
   both kinds of PC until asked: setup asks a new install, and /lanes:update asks once on a PC that had Lanes.
+  An extra marked "on_unless_off" (a safety check, 0.140.0) is on from the first minute, before setup has asked.
 Tests set LANES_STATE_DIR and LANES_CONFIG.
 """
 import json
@@ -159,6 +160,17 @@ FEATURES = {
                             "is running, and the next session says what it added; a failed update leaves the old "
                             "version working",
                     "link": GH + "tools/auto_update.py"},
+    # 0.140.0 (Tefa 2026-12-25): "some sort of a double security check on everything we download ... for every user".
+    # on_unless_off: a safety check that waits for setup's question would be off exactly when setup downloads things.
+    "safe_downloads": {"label": "Two checks on every download", "set": "tools", "on_unless_off": True,
+                       "what": "whatever Claude downloads, installs or updates must be exactly the version we tried, and "
+                               "this PC's virus scanner must find nothing in it; anything else is stopped until you "
+                               "say yes",
+                       "link": PROTO_LINK + "59-two-checks-on-every-download-01400-2026-12-25"},
+    "virustotal": {"label": "Ask about 70 virus scanners", "set": "tools", "ask_on_update": True, "recommended": False,
+                   "what": "also asks VirusTotal, a free website, what about 70 virus scanners say of a download; it "
+                           "sends the file's fingerprint, never the file, and needs a free account of your own",
+                   "link": PROTO_LINK + "59-two-checks-on-every-download-01400-2026-12-25"},
     "fresh_nudge": {"label": "Fresh-session nudge", "set": "tools", "ask_on_update": True,
                     "what": "when a job is finished and saved and the conversation has grown long, one line suggests "
                             "starting a fresh one, because every step of a long one costs more; never in the middle "
@@ -478,6 +490,8 @@ def why(name):
         return True, "switched on"
     if v in OFF_WORDS:
         return False, "switched off"
+    if FEATURES[name].get("on_unless_off"):
+        return True, "on unless you switch it off"
     if FEATURES[name].get("ask_on_update"):
         return False, "not chosen yet (asked once)"
     if kind() == "update":

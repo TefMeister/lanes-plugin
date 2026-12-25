@@ -22,29 +22,24 @@ import json
 import os
 import shutil
 import sys
-import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(HERE)
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window
+import safe_get  # noqa: E402  the one door every download goes through (0.140.0)
 
 FAKE = os.environ.get("LANES_MAKERS_FAKE") == "1"
 HF = "https://huggingface.co/"
 GH = "https://github.com/"
-NET_TIMEOUT_S = 120
 STEP_TIMEOUT_S = 2 * 60 * 60
-TORCH = ["torch==2.7.0", "torchvision==0.22.0", "torchaudio==2.7.0"]
 TORCH_INDEX = "https://download.pytorch.org/whl/cu128"   # CUDA 12.8: the first builds with GeForce 50-series kernels
 COMFY_SHARED = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Comfy-Desktop",
                             "ComfyUI-Shared", "models")
 LINK = "LanesMakers"
-# Pinned to what was proven on a 16 GB GeForce 5080 (Build PC, 2026-12-13): newer heads of these broke it more than once.
-COMFY_COMMIT = "c1739380c"           # ComfyUI, 2026-08-18: TRELLIS.2's code imports its folder_paths
-TRELLIS2_NODES_COMMIT = "4c117c3"    # visualbruno/ComfyUI-Trellis2, 2026-12-10
+# Every part below comes through the one door (safe_get.py, 0.140.0) at the version proven on a 16 GB GeForce 5080 (Build
+# PC, 2026-12-13 and 12-21): newer heads of these broke it more than once. The versions stand in known-good.json, the
+# Python parts in tools/locks (trellis2, voices, animate), copied from the environments that work.
 SM120_RELEASE = "MakitaToki/trellis2-blackwell-wheels"
-SM120_TAG = "v1.0-sm120"
-SKINTOKENS_COMMIT = "273b691"        # VAST-AI-Research/SkinTokens, proven from zero on the Build PC 2026-12-21 (F-446)
-SKINTOKENS_PINS = ["diffusers==0.35.2", "transformers==4.57.1", "scipy", "numpy==1.26.4"]   # newer ones break it
 
 # name: what it is. `needs` = other makers that must be got first; `gb` = disk space it takes.
 TOOLS = {
@@ -243,13 +238,28 @@ def download(url, dst, log):
     if FAKE:
         say(f"would download {url} -> {dst}", log)
         return
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    part = dst + ".part"
-    req = urllib.request.Request(url, headers={"User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r, open(part, "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 22)
-    os.replace(part, dst)
+    safe_get.url_file(url, os.path.dirname(dst))
     say(f"downloaded {os.path.basename(dst)} ({os.path.getsize(dst) / 2**30:.1f} GB)", log)
+
+
+def source(repo, dest, log):
+    """a project's source at the commit we proved"""
+    if FAKE:
+        say(f"would fetch {repo} at {safe_get.need('git', repo)['commit'][:9]} -> {dest}", log)
+        return
+    safe_get.git_at(repo, dest)
+    say(f"source: {repo}", log)
+
+
+def packages(py, name, log, uv=None, env=None):
+    """a maker's Python parts, exactly the set that works here (tools/locks/<name>.txt)"""
+    if FAKE:
+        say(f"would install the {len(safe_get.L.lock_lines(safe_get.L.lock_file(safe_get.need('pip', name))))} parts "
+            f"of tools/locks/{name}.txt", log)
+        return
+    extra = ["--extra-index-url", TORCH_INDEX] + (["--index-strategy", "unsafe-best-match"] if uv else [])
+    safe_get.pip_venv(py, name, extra, uv, env)
+    say(f"Python parts: {name}", log)
 
 
 def python312(log):
@@ -277,7 +287,6 @@ def venv(folder, log):
     py = os.path.join(folder, "venv", "Scripts", "python.exe")
     if not os.path.exists(py):
         run([python312(log), "-m", "venv", os.path.join(folder, "venv")], log)
-        run([py, "-m", "pip", "install", "-q", "--upgrade", "pip"], log)
     return py
 
 
@@ -332,29 +341,21 @@ def get_models_only(name, log):
 def get_voices(log):
     folder = os.path.join(root(), "voices")
     py = venv(folder, log)
-    pip(py, TORCH[:1] + TORCH[2:] + ["--index-url", TORCH_INDEX], log)
-    pip(py, ["kokoro", "soundfile"], log)
-    # Chatterbox pins torch 2.6, which has no GeForce 50-series kernels: it goes in without its pins, then its parts
-    pip(py, ["--no-deps", "chatterbox-tts"], log)
-    pip(py, ["numpy<2", "librosa==0.11.0", "s3tokenizer", "transformers==5.2.0", "diffusers==0.29.0",
-             "resemble-perth>=1.0.0", "conformer==0.3.2", "safetensors==0.5.3", "pyloudnorm", "omegaconf"], log)
-    run([py, "-m", "pip", "uninstall", "-y", "-q", "kernels"], log, check_ok=False)   # breaks transformers 5.2 on import
+    # Chatterbox pins torch 2.6, which has no GeForce 50-series kernels, and its `kernels` part breaks transformers 5.2:
+    # the lock holds the set that works, without both (0.136.0)
+    packages(py, "voices", log)
     run([py, "-c", "import kokoro; from chatterbox.tts import ChatterboxTTS; print('ok')"], log)
     say("voices ready; their models download on first use (no sign-in)", log)
 
 
-def gh_release_assets(repo, tag):
-    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-        return {a["name"]: a["browser_download_url"] for a in json.load(r)["assets"]}
-
-
-def hf_get(py, repo, dest, log, files=None):
-    """Download a Hugging Face repo (or some of its files) with the environment's own huggingface_hub."""
-    pick = f", allow_patterns={files!r}" if files else ""
+def hf_get(py, repo, dest, log, files=None, leave=None):
+    """Download a Hugging Face repo (or some of its files) at the listed version, with the environment's own
+    huggingface_hub, then have it looked over."""
+    pick = (f", allow_patterns={files!r}" if files else "") + (f", ignore_patterns={leave!r}" if leave else "")
     run([py, "-c", f"from huggingface_hub import snapshot_download; snapshot_download(repo_id={repo!r}, "
-                   f"local_dir={dest!r}{pick})"], log)
+                   f"revision={safe_get.hf_commit(repo)!r}, local_dir={dest!r}{pick})"], log)
+    if not FAKE:
+        safe_get.hf_check(repo, dest)
 
 
 def get_trellis2(log):
@@ -364,38 +365,26 @@ def get_trellis2(log):
     sm120 = bool(g and g[2] >= 12)
     folder = os.path.join(root(), "trellis2")
     py = venv(folder, log)
-    pip(py, TORCH + ["--index-url", TORCH_INDEX], log)
-    pip(py, ["xformers==0.0.30", "--index-url", TORCH_INDEX], log)
+    packages(py, "trellis2", log)       # transformers 4.57.1 in it: 5.x renamed what TRELLIS.2 reads from DINOv3
     comfy = os.path.join(folder, "ComfyUI")
     nodes = os.path.join(comfy, "custom_nodes", "ComfyUI-Trellis2")
-    if not os.path.isdir(comfy):
-        run(["git", "clone", "-q", GH + "comfyanonymous/ComfyUI.git", comfy], log)
-    run(["git", "-C", comfy, "checkout", "-q", COMFY_COMMIT], log)
-    pip(py, ["-r", os.path.join(comfy, "requirements.txt")], log)
-    if not os.path.isdir(nodes):
-        run(["git", "clone", "-q", GH + "visualbruno/ComfyUI-Trellis2.git", nodes], log)
-    run(["git", "-C", nodes, "checkout", "-q", TRELLIS2_NODES_COMMIT], log)
-    pip(py, ["-r", os.path.join(nodes, "requirements.txt"), "easydict", "trimesh", "scikit-image", "matplotlib",
-             "plyfile", "zstandard", "triton-windows<3.4",
-             "transformers==4.57.1"], log)   # 5.x renamed what TRELLIS.2 reads from DINOv3 (rope_embeddings)
-    pip(py, ["--no-deps", "git+https://github.com/EasternJournalist/utils3d.git"], log)
-    # BiRefNet, the cut-out model (scripts/cutout_birefnet.py, 0.137.0) needs timm; --no-deps keeps the pinned torch
-    pip(py, ["--no-deps", "timm==1.0.15"], log)
+    source("comfyanonymous/ComfyUI", comfy, log)        # TRELLIS.2's code imports its folder_paths
+    source("visualbruno/ComfyUI-Trellis2", nodes, log)
+    u3d = os.path.join(folder, "utils3d")
+    source("EasternJournalist/utils3d", u3d, log)
+    run([py, "-m", "pip", "install", "-q", "--no-deps", u3d], log, env=dict(os.environ, **safe_get.build_pins()))
     whl = os.path.join(nodes, "wheels", "Windows", "Torch270")
     own = [os.path.join(whl, f) for f in ("nvdiffrast-0.4.0-cp312-cp312-win_amd64.whl",
                                           "nvdiffrec_render-0.0.0-cp312-cp312-win_amd64.whl")]
     if sm120:
         wdir = os.path.join(folder, "wheels-sm120")
+        parts = [n for n in safe_get.need("release", SM120_RELEASE)["files"] if n.endswith(".whl")]
         if FAKE:
-            say(f"would download the GeForce 50-series parts from {GH + SM120_RELEASE} ({SM120_TAG})", log)
+            say(f"would download the GeForce 50-series parts from {GH + SM120_RELEASE}: {', '.join(parts)}", log)
             rebuilt = []
         else:
-            rebuilt = []
-            for name, url in gh_release_assets(SM120_RELEASE, SM120_TAG).items():
-                if name.endswith(".whl"):
-                    dst = os.path.join(wdir, name)
-                    download(url, dst, log)
-                    rebuilt.append(dst)
+            rel = safe_get.release(SM120_RELEASE)
+            rebuilt = [safe_get.take(SM120_RELEASE, n, wdir, rel) for n in parts]
         pip(py, ["--no-deps"] + rebuilt + own, log)
     else:
         pip(py, ["--no-deps"] + [os.path.join(whl, f) for f in ("cumesh-1.0-cp312-cp312-win_amd64.whl",
@@ -450,29 +439,24 @@ def get_animate(log):
                UV_PYTHON_INSTALL_DIR=os.path.join(folder, ".uv-python"), HF_HOME=os.path.join(st, ".hf"),
                PYTHONIOENCODING="utf-8")
     uv = uv_exe(log)
-    if not os.path.isdir(os.path.join(st, ".git")):
-        run(["git", "clone", "-q", GH + "VAST-AI-Research/SkinTokens.git", st], log)
-    run(["git", "-C", st, "checkout", "-q", SKINTOKENS_COMMIT], log)
+    source("VAST-AI-Research/SkinTokens", st, log)
     py = os.path.join(st, ".venv", "Scripts", "python.exe")
     if not os.path.isfile(py):
         run([uv, "venv", "--python", "3.11", os.path.join(st, ".venv")], log, cwd=st, env=env)
-    run([uv, "pip", "install", "--python", py, "torch==2.7.0", "torchvision==0.22.0", "--index-url", TORCH_INDEX],
-        log, cwd=st, env=env)
-    run([uv, "pip", "install", "--python", py, "-r", "requirements.txt"] + SKINTOKENS_PINS, log, cwd=st, env=env)
+    packages(py, "animate", log, uv, env)
     fma = os.path.join(folder, "free-mod-animations")
-    if not os.path.isdir(fma):
-        run(["git", "clone", "-q", "--depth", "1", GH + "TefMeister/free-mod-animations.git", fma], log)
-    else:
-        run(["git", "-C", fma, "pull", "-q"], log, check_ok=False)
+    source("TefMeister/free-mod-animations", fma, log)
     # flash-attn has no Windows build for the GeForce 50-series: our patch swaps in PyTorch's own attention
     patch = os.path.join(fma, "scripts", "skintokens_windows_patch.py")
     if not FAKE:
         shutil.copy2(patch, os.path.join(st, "skintokens_windows_patch.py"))
     run([py, "skintokens_windows_patch.py"], log, cwd=st, env=env)
-    run([py, "download.py", "--model"], log, cwd=st, env=env)
+    # what its own download.py --model fetches, at the versions we tried
+    hf_get(py, "VAST-AI/SkinTokens", st, log, files=["experiments/skin_vae_2_10_32768/last.ckpt",
+                                                     "experiments/articulation_xl_quantization_256_token_4/grpo_1400.ckpt"])
+    hf_get(py, "Qwen/Qwen3-0.6B", os.path.join(st, "models", "Qwen3-0.6B"), log, leave=["*.bin", "*.safetensors"])
     cmu = os.path.join(folder, "cmu-bvh")
-    if not os.path.isdir(cmu):
-        run(["git", "clone", "-q", "--depth", "1", GH + "una-dinosauria/cmu-mocap.git", cmu], log)
+    source("una-dinosauria/cmu-mocap", cmu, log)
     run([py, "-c", "import torch; assert torch.cuda.is_available(), 'no CUDA'; print('ok')"], log, cwd=st, env=env)
     say(f"bones: {st} (demo.py --input <model.glb> --output <rigged.glb> --use_transfer, with HF_HOME={st}\\.hf)", log)
     say(f"moves: {cmu}\\data (2,548 .bvh; frame 1 of each is a T-pose); scripts: {fma}\\scripts", log)

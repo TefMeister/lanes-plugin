@@ -43,9 +43,11 @@ description: "(Update) Checks GitHub for a newer Lanes, says in plain words what
 
    and offer the two answers (AskUserQuestion: "Update now" / "Not now").
 
-4. **"Update now"**: run **every** command in `update_commands`, in the order given, and show what
-   each printed. There may be two or three: when the marketplace is a local directory whose clone is
-   behind, the first is a `git pull` of that clone.
+4. **"Update now"**: run `python "${CLAUDE_PLUGIN_ROOT}/tools/auto_update.py" start --wait --skill`, then the same tool with
+   `status`, and say what it printed. It runs the commands in `update_commands` itself, but only after it has checked that
+   the new version carries the maker's signature (0.140.0). **Never run `claude plugin update` for Lanes by hand**: that skips the
+   check. "LANES REFUSED AN UPDATE" means the version on GitHub is not what the maker signed: say so plainly, keep the old
+   version, and do not try another way.
 
    ⚠️ **Then check the version, do not take the installer's word for it.** Re-run the check with
    `--json --force` and confirm `installed` is the new number (`restart_needed: true` with `running` the old one

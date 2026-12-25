@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 STATE_DIR = os.environ.get("LANES_STATE_DIR") or os.path.join(HOME, ".claude", "lanes")
 CONF = os.environ.get("LANES_CONFIG") or os.path.join(HOME, ".claude", "lanes.conf")
+HOLDING = os.environ.get("LANES_HOLDING") or os.path.join(HOME, ".claude", "lanes-holding")
 DEFAULT_INSPECTOR = os.environ.get("LANES_INSPECTOR_HOME") or os.path.join(HOME, ".claude", "lanes-inspector")
 READER_LOG = os.path.join(os.path.dirname(CONF), "lanes-reader-refusals.log")
 STARTUP_LNK = os.path.join(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"),
@@ -252,6 +253,7 @@ def items():
         ("inspector", os.path.isdir(DEFAULT_INSPECTOR) and (not insp or os.path.normcase(os.path.abspath(insp))
                                                          == os.path.normcase(os.path.abspath(DEFAULT_INSPECTOR))),
          "the Inspector's session folder (%s)" % DEFAULT_INSPECTOR, "deleted"),
+        ("holding", os.path.isdir(HOLDING), "the holding folder for downloads (%s)" % HOLDING, "deleted"),
         ("conf", os.path.isfile(CONF), "the settings file (%s)" % CONF,
          "renamed to lanes.conf.uninstalled-<date>, so nothing reads it (kept with --keep-settings)"),
     ]
@@ -377,6 +379,15 @@ def do(keep_settings, keep_plugin):
             step("Inspector session folder deleted", True, DEFAULT_INSPECTOR)
         except OSError as e:
             step("Inspector session folder deleted", False, str(e))
+    if present["holding"]:
+        def again(fn, p, _):                    # git keeps read-only files, which Windows will not delete as they are
+            os.chmod(p, 0o600)
+            fn(p)
+        try:
+            shutil.rmtree(HOLDING, onerror=again)
+            step("holding folder deleted", True, HOLDING)
+        except OSError as e:
+            step("holding folder deleted", False, str(e))
     if present["conf"] and not keep_settings:
         dest = CONF + ".uninstalled-" + datetime.date.today().isoformat()
         try:

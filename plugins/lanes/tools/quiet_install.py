@@ -30,6 +30,10 @@ WHEN IT IS NOT SET UP (or the extra is off, or the runner changed with a Lanes u
   at the end for the person. A program whose maker offers only their own installer (not in the catalogue) is not
   handled here at all: say so and list it.
 
+WHICH VERSION (0.140.0): the one on our list of tried downloads (safe_get.py), not simply the newest; another version, or
+  a program that is not on the list, waits for the person's yes (safe_get.py look, then allow). winget itself checks
+  the file against the catalogue's fingerprint, and Windows' scanner looks at it as it lands.
+
 RUST (F-104, 0.137.3): an upgrade of Rustlang.Rustup on a PC that has rustup is done by rustup itself (self update,
   then update --no-self-update), hidden, as the user, never by its winget installer (it hung 16 minutes once).
 
@@ -205,6 +209,30 @@ def parse_item(text, action, force):
     if force and action == "install":
         item["force"] = True
     return item
+
+
+def listed(it):
+    """Puts the version our list names on the item; says why when it may not go in by itself ('' = it may)."""
+    import safe_get
+    name, want = it["package"], it.get("version")
+    try:
+        ours = safe_get.winget(name)
+    except safe_get.Refused as e:
+        return e.why
+    if want in (None, ours) and ours:
+        it["version"] = ours
+        return ""
+    if not safe_get.switched_on():
+        return ""
+    yes = safe_get.allowed_version("winget", name)
+    if yes and want in (None, yes):
+        it["version"] = yes
+        return ""
+    how = ("Look first: safe_get.py look winget:%s. Then ask the person; with their yes: safe_get.py allow "
+           "\"winget:%s@%s\" --quote \"<their words>\"" % (name, name, want or "<version>"))
+    if ours:
+        return "version %s is not the one on our list of tried downloads (%s). %s" % (want, ours, how)
+    return "it is not on our list of tried downloads. %s" % how
 
 
 IN_USE_EXES = {   # programs whose running processes hold their install folder (0.127.0); the id's last part is tried too
@@ -402,6 +430,15 @@ def run(argv):
             if exe:
                 own.append(run_rustup(it, exe, limit_min))
                 items.remove(it)
+    waits = []    # 0.140.0: only the version on our list of tried downloads, or one the person said yes to
+    for it in list(items):
+        why = listed(it)
+        if why:
+            waits.append(it["package"])
+            items.remove(it)
+            print("YELLOW: %s was not installed: %s." % (it["package"], why))
+    if waits and not items and not own:
+        return 1
     if (not items and not own) or len(items) > MAX_ITEMS:
         print("QUIET INSTALLS: nothing to install." if not items else "QUIET INSTALLS: at most %d at a time." % MAX_ITEMS)
         return 1 if bad or items else 0
@@ -430,7 +467,7 @@ def run(argv):
     if own:
         answers = own + answers
         how += "; Rust by rustup itself" if items else ""
-    worst, skipped = 0, []
+    worst, skipped = 1 if waits else 0, []
     for one in answers:
         good, words = verdict(one)
         print("%s %s %s: %s" % ("ok  " if good else "FAIL", one.get("action"), one.get("package"), words))

@@ -33,6 +33,11 @@ with zipfile.ZipFile(s, "w") as f:
 rel = {"tag_name": "v8.0", "assets": [{"name": "sim.zip", "browser_download_url": s}]}
 json.dump({"original": rel, "fork": rel}, open(os.path.join(t, "sim.json"), "w"))
 EOF
+# our list of tried downloads (0.140.0)
+"$PY" "$HERE/known_good_stand_in.py" "$W" release TefMeister/vr-bench v9.0 "vr-bench-v9.0.zip=$W/vr-bench-v9.0.zip"
+"$PY" "$HERE/known_good_stand_in.py" "$W" release elliotttate/OpenXR-Simulator v8.0 "sim.zip=$W/sim.zip"
+"$PY" "$HERE/known_good_stand_in.py" "$W" release webhead2oo9/OpenXR-Simulator v8.0 "sim.zip=$W/sim.zip"
+export LANES_KNOWN_GOOD="$W/list.json" LANES_SAFE_FAKE="$W/fake.json"
 mkdir -p "$T/board/status"
 printf 'machine_name = PCA\n' > "$T/pc.conf"
 export LANES_VRBENCH_LAYER_DIR="$W/app" LANES_VRBENCH_RELEASE="$W/bench.json" LANES_VRBENCH_DIR="$W/state" \

@@ -2269,3 +2269,48 @@ uploading it anywhere. from now please do this with every mod we make"*; and: *"
   that ID, and a check that names entries without one.
 
 On or off: `ship_tests`.
+
+## 59. Two checks on every download (0.140.0, 2026-12-25)
+
+Tefa, 2026-12-25, after asking whether Claude would install a poisoned library without noticing (it would have): *"any other
+ideas on how to make some sort of a double security check on everything we download? it would have to be something that works
+for every user, not just us whenever downloading, installing or updating something"*.
+
+- **Check 1, is it exactly the one we tried?** Every Lanes version carries a list (`tools/known-good.json`, one number per entry:
+  DL-001 ...): the version and what pins it down (a file's SHA-256, a source commit, a set of Python packages with the
+  fingerprint of each, a catalogue version). The fingerprint is ours, not the one on the page the file comes from: whoever can swap
+  the file there can swap that one too.
+- **Check 2, does this PC see anything wrong with it?** The virus scanner this PC has, the makers' signatures on every program in
+  it, and the public list of packages reported as malicious (osv.dev; only names and versions are sent). With the extra
+  `virustotal` also about 70 scanners' opinion: the person makes a free account on virustotal.com and saves the key it gives
+  them in `virustotal-key.txt` in Lanes' state folder (`~/.claude/lanes`) themselves; it never goes into a chat.
+- **Nothing is unpacked, built or run before both agree.** GREEN goes in. RED (another file, or something found) is removed and
+  refused, with no way round it. YELLOW (not on the list, or a check could not run) never goes in by itself: the session says in plain
+  words what it is and asks. In a setup that runs while nobody is there it is left out and waits under "What needs you".
+- **Everything is looked at before the first thing goes in** (0.140.0, Tefa: *"downloaded into a secure folder on the users pc,
+  then each file scanned and audited and only then comes the installation steps"*). `safe_hold.py fetch` brings all of it into
+  the holding folder, where Windows starts no program, with both checks on each thing; `places` names the lines worth reading (goes
+  on the internet, starts programs, puts itself in Windows' start-up, hides what it runs, reads passwords, turns protection off);
+  the session reads those and `refuse`s what does not do what it says. The installs then take the very files that were looked
+  at. AUDIT.md has the same for somebody who has not installed Lanes yet. Not held: the AI models' numbers (many GB; their
+  fingerprint or exact version is checked when they come in).
+- **What a session installs by itself** (typing `git clone`, `pip install`, `winget install` ...) meets the same list through
+  `hooks/download-guard.py`. `safe_get.py look <what>` examines something without installing it; the person's yes is noted with
+  their words (`allow`) and holds for that one version. Their own GitHub and what is on the PC already pass.
+- **Lanes itself is signed.** `release.sh` signs the fingerprint of every file with a key that is not on GitHub
+  (`tools/release_sign.py`). The Lanes already on the PC fetches a new version, checks that signature and every file, and only then
+  installs it; if it does not fit, nothing goes in and the next session says so.
+- **When a listed thing turns bad** it is marked on the list (`safe_record.py bad`), refused from the next Lanes version on, and named
+  at the start of every session on each PC that got it (`hooks/bad-download`).
+- **Keeping the list** (the maintainers, during `/gu`): `safe_record.py review` names what is newer than the list, with its age,
+  and entries nobody has looked at for 90 days. A new version waits until it is 7 days old (most poisoned ones are caught within a week),
+  its source changes are read (`diff`), both checks pass and somebody has tried it. A security fix may skip the wait on the
+  maintainer's word (`--early`). After a commit under `plugins/lanes` in the public copy that is not a release, sign again
+  (`release_sign.py sign <folder>`), or users' PCs refuse the next update.
+
+What this does NOT do, said plainly: it cannot see a new trick inside a version we tried and nobody has caught yet; the first install
+of Lanes cannot be checked by Lanes (`AUDIT.md` is for that); Rust and Python fetch some of their own parts, by their own
+fingerprints; two voice models fetch themselves at first use; and what the person types in a terminal of their own is not looked at.
+
+On or off: `safe_downloads` (on unless switched off; off, check 2 and the guard rest, while the list and the signature stay) and
+`virustotal` (off unless chosen).

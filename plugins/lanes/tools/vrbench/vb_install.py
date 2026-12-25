@@ -14,17 +14,15 @@ import os
 import shutil
 import sys
 import tempfile
-import urllib.request
 import zipfile
 
 import vb_layer
 import vb_settings as S
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
+import safe_get  # noqa: E402  the one door every download goes through (0.140.0)
 
 REPO = "TefMeister/vr-bench"
-API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
-NET_TIMEOUT_S = 30
 MARKER = "lanes-release.txt"
 INSTALLED_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "installed.py")
 
@@ -46,10 +44,10 @@ def latest_release():
     if fake:
         with open(fake, encoding="utf-8") as f:
             return json.load(f)
-    req = urllib.request.Request(API_LATEST, headers={"Accept": "application/vnd.github+json",
-                                                      "User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-        return json.load(r)
+    rel = safe_get.release(REPO)                     # the newest release on our list (0.140.0)
+    if not rel:
+        raise RuntimeError("its release could not be read")
+    return rel
 
 
 def status():
@@ -71,16 +69,7 @@ def status():
             dll = os.path.join(S.LAYER_DIR, S.LAYER_DLL32)
         have = release_date.judge(S.LAYER_DIR, dll, rel, MARKER)
     return {"installed": have is not None, "release": have or None, "latest_release": latest or None,
-            "newer": bool(latest) and have is not None and have != latest, "error": err}
-
-
-def _fetch(src, dest):
-    if src.startswith("file:") or os.path.isfile(src):   # tests hand a local zip
-        shutil.copyfile(src.replace("file:", ""), dest)
-        return
-    req = urllib.request.Request(src, headers={"User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r, open(dest, "wb") as o:
-        o.write(r.read())
+            "newer": bool(latest) and have is not None and safe_get.is_newer(latest, have), "error": err}
 
 
 def _unzip(zpath, out_dir):
@@ -116,8 +105,11 @@ def install():
         return 1
     work = tempfile.mkdtemp(prefix="vrbench-")
     try:
-        zpath = os.path.join(work, "release.zip")
-        _fetch(zips[0]["browser_download_url"], zpath)
+        try:
+            zpath = safe_get.take(REPO, zips[0]["name"], work, rel)
+        except (RuntimeError, OSError) as e:       # Refused is one: which check said no, in plain words
+            print(e)
+            return 1
         out_dir = os.path.join(work, "unzipped")
         _unzip(zpath, out_dir)
         scripts = [os.path.join(d, "install.ps1") for d, _, fs in os.walk(out_dir) if "install.ps1" in fs]
