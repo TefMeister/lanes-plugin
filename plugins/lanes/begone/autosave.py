@@ -17,12 +17,16 @@ Never raises: the rider must live on whatever git says.
     python autosave.py <BeG0nE folder> [<tool folder> ...]     one save, for testing; prints what it did
 """
 import os
+import re
 import subprocess
 import sys
+import time
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools"))
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 GIT_TIMEOUT_S = 60
+ASK_AGAIN_S = 24 * 3600          # whose project it is, is asked once a day
+_asked = {}                      # project -> when GitHub last said that it is ours to write in
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -42,6 +46,25 @@ def _busy(repo):
         if os.path.exists(os.path.join(gd, n)):
             return "git is busy there (%s)" % n
     return ""
+
+
+def _not_ours(repo):
+    """why nothing may be saved here, or "": the folder can be a copy of somebody else's GitHub project (0.141.1, F-628)"""
+    _, url = _git(repo, "remote", "get-url", "origin")
+    m = re.search(r"github\.com[:/]+([^/\s]+/[^/\s]+?)(?:\.git)?/?\s*$", url)
+    if not m:
+        return ""
+    slug, now = m.group(1), time.time()
+    if now - _asked.get(slug, 0) < ASK_AGAIN_S:
+        return ""
+    r = hidden.run(["gh", "repo", "view", slug, "--json", "viewerPermission", "-q", ".viewerPermission"], capture_output=True,
+                   text=True, timeout=GIT_TIMEOUT_S, creationflags=NO_WINDOW)
+    may = (r.stdout or "").strip().upper()
+    if may in ("ADMIN", "MAINTAIN", "WRITE"):
+        _asked[slug] = now
+        return ""
+    return ("the folder is a copy of somebody else's GitHub project (%s)" % slug if may
+            else "GitHub did not say whose project %s is" % slug)
 
 
 def _changed(repo, pathspecs):
@@ -71,6 +94,9 @@ def save(repo, folders, label="reports"):
         files = _changed(repo, specs) if specs else []
         if not files:
             return ""
+        why = _not_ours(repo)
+        if why:
+            return "autosave: nothing saved, %s" % why
         rc, out = _git(repo, "add", "--", *files)
         if rc != 0:
             return "autosave: could not add the reports: " + out.strip()[-200:]

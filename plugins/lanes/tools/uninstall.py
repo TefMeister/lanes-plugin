@@ -215,6 +215,15 @@ def look_left():
         return False
 
 
+def blink_left():
+    """is our line still in the terminal's settings? (Windows only)"""
+    try:
+        import taskbar_flash
+        return bool(taskbar_flash.ours())
+    except Exception:  # noqa: BLE001 - no Windows, or settings that cannot be read: nothing of ours to take out
+        return False
+
+
 def items():
     """What Lanes put on this PC: (key, present, what it is, what removing it does)."""
     shortcut = (read_json(os.path.join(STATE_DIR, "shortcut-state.json")) or {}).get("path", "")
@@ -245,6 +254,10 @@ def items():
          "deleted after the plugin itself is removed"),
         ("privacy", hooks_path_is_ours(), "the privacy guard's machine-wide git hooks",
          "git's hook setting goes back to how it was"),
+        ("gitaddress", os.path.isfile(os.path.join(STATE_DIR, "git-address-before.json")),
+         "GitHub's private e-mail address in git's settings", "the address that was there before Lanes comes back"),
+        ("blink", blink_left(), "one line in Windows Terminal's settings (the bell blinks the taskbar button)",
+         "that line is taken out; the rest of the settings stays as it is"),
         ("state", os.path.isdir(STATE_DIR), "Lanes' own state folder (%s)" % STATE_DIR,
          "deleted, except your private word lists (%s), which stay for a reinstall" % ", ".join(KEEP_IN_STATE)),
         ("vrbench", vrbench_present(), "VR Bench (the layer in Programs\\VRBench, its OpenXR entries, its log)",
@@ -335,6 +348,10 @@ def do(keep_settings, keep_plugin):
             step("sessions' saved state deleted", False, str(e))
     if present["privacy"]:
         step("privacy guard's git hooks switched off", *run_tool([os.path.join(HERE, "privacy-guard.py"), "uninstall"]))
+    if present["gitaddress"]:                               # before the state folder goes: the old one is kept in it
+        step("git's e-mail address put back", *run_tool([os.path.join(HERE, "git_address.py"), "restore"]))
+    if present["blink"]:
+        step("the terminal's bell put back", *run_tool([os.path.join(HERE, "taskbar_flash.py"), "undo"]))
     if present["state"]:
         # 0.99.0 (release audit): the person's own never-publish and private-word lists stay. Deleting them meant a
         # reinstall ran the privacy guard without them, and they are the person's words, not Lanes' state.

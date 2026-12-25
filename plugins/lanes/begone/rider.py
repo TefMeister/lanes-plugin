@@ -124,7 +124,7 @@ def vr_processes():
         wp = windowed_pids()
     except Exception:
         wp = set()
-    for p in psutil.process_iter(["pid", "name"]):
+    for p in bc.programs(psutil, ["pid", "name"]):
         name = (p.info["name"] or "").lower()
         if name in STEAMVR_EXES:
             steam = True
@@ -277,7 +277,7 @@ def start_recording(head, game, vr_exes=()):
         say("not recording: could not tell which program is logging")
         return False
     try:
-        ok, line = rec("start", exe, REC_LABEL, "--game", game)
+        ok, line = rec("start", exe, REC_LABEL, "--game", game, "--by", "rider")
     except Exception as e:
         ok, line = False, str(e)
     say(("started OBS: " + line) if ok else "could not record: " + line)
@@ -296,6 +296,9 @@ def stop_recording():
 _feature_cache = {}
 
 
+ONLY_ON_A_YES = ("begone_autosave", "begone_video_tidy")   # they upload and delete: off when nobody can say (0.141.1, F-628)
+
+
 def feature_on(name, every_s=60):
     """features.py is-on <name>, asked at most once a minute (the rider runs for days; lanes.conf can change)"""
     now = time.time()
@@ -307,7 +310,7 @@ def feature_on(name, every_s=60):
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         val = r.returncode == 0
     except Exception:
-        val = True   # never switch a feature off because the check itself failed
+        val = name not in ONLY_ON_A_YES   # never switch another feature off because the check itself failed
     _feature_cache[name] = (now, val)
     return val
 
@@ -532,7 +535,7 @@ def riders():
         pid, cmd = running()
         return [(pid, cmd)] if pid else []
     found = []
-    for p in psutil.process_iter(["pid", "name", "cmdline"]):
+    for p in bc.programs(psutil, ["pid", "name", "cmdline"]):
         try:
             argv = p.info["cmdline"] or []
             if p.info["pid"] != os.getpid() and "python" in (p.info["name"] or "").lower() and is_rider_cmd(argv):

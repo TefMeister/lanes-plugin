@@ -47,7 +47,8 @@ setup, done together:
    **Page Down** means "the next key I press is a step": a picture of the game window is taken at that moment and
    the very next key is recorded as the one that gets past the screen; **End** stops (a last picture shows where the
    route ended). Every other key is ignored, so stray presses never reach a route; if something goes wrong, the
-   whole goal is simply recorded again. The three keys never reach the game (grey keys only). Then
+   whole goal is simply recorded again. The three keys never reach the game (grey keys only), and while the game is open
+   they count only in its window: typed in another program they are left to it. Then
    `mark-image route.json N name --region x,y,w,h` turns each step's picture into a checkpoint, so a replay waits
    for that screen and then presses its key. (Until 2026-09-29 the recorder kept every key with its timing and
    used Page Up/Page Down to mark screens; a replay of that shape got stuck on a load screen, and the player asked
@@ -118,6 +119,11 @@ replay costs **no model tokens at all**. The tool stops and saves two small pict
 match in time, and that is the moment a person or an AI needs to look.
 
 No picture of the game is ever stored in a route, only the fingerprints, so routes can be shared publicly.
+
+**A route from somebody else starts nothing unasked** (0.141.2). A launch step may start one of your own Steam games by its
+number (`steam://rungameid/...`). Anything else in it, a program, a script, a web address, stops `run` with exit 5 and
+the exact thing it would start; after the person's yes, `menu_o_matic.py allow route.json` remembers that on this PC
+only. What you write into a route yourself with `add --launch` counts as asked.
 
 ## Recording a route cheaply
 
@@ -208,7 +214,8 @@ python menu_o_matic.py expect route.json N --test red|bright|dark|checkpoint [--
 
 Every command prints one JSON line per event, so another program or an AI can read the result. `run` exits with
 **0** when the route is done, **2** when it got lost, **3** when the game window closed or never opened, **4** when
-the game stopped responding, and **1** for anything else (see "When things go wrong").
+the game stopped responding, **5** when it wants to start something this PC has not been asked about, and **1** for
+anything else (see "When things go wrong").
 
 ## Safety
 

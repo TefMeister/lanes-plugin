@@ -78,7 +78,7 @@ def main():
         raise KeyboardInterrupt              # the second pass ends the test
     R.one_pass, R.POLL_S = bad_pass, 0
     R.PID_FILE = os.path.join(t, "ride.pid")
-    R.feature_on = lambda name: False
+    real_feature_on, R.feature_on = R.feature_on, lambda name: False
     R.write_state = lambda **k: None
     try:
         R.run()
@@ -86,6 +86,28 @@ def main():
         pass
     check(len(passes) == 2, "after a pass throws, the rider runs the next one")
     check(any("one pass failed, carrying on" in s for s in said), "the failed pass is written to the rider's log")
+
+    # F-628 (0.141.1): when nobody can say whether a feature is on, the two that upload and delete count as off
+    R.feature_on, asked = real_feature_on, []
+
+    def no_answer(*a, **k):
+        asked.append(a)
+        raise OSError("no such program")
+    real_run, R.hidden.run = R.hidden.run, no_answer
+    R._feature_cache.clear()
+    check(not R.feature_on("begone_autosave") and not R.feature_on("begone_video_tidy"), "no answer: nothing is uploaded, no video deleted")
+    check(R.feature_on("collector") and len(asked) == 3, "... the harmless ones go on as before")
+    import autosave as A
+    perm = ["READ"]
+    A._git = lambda repo, *a, **k: (0, "https://github.com/some/one.git\n")
+    A.hidden.run = lambda *a, **k: type("R", (), {"stdout": perm[0] + "\n"})()
+    check("somebody else's" in A._not_ours("x"), "reports are never saved into a copy of somebody else's project")
+    perm[0] = ""
+    check("did not say" in A._not_ours("x"), "... nor when GitHub does not answer")
+    perm[0] = "ADMIN"
+    check(A._not_ours("x") == "" and "some/one" in A._asked, "... in our own they are")
+    R.hidden.run = real_run
+    R._feature_cache.clear()
 
     # 4. game=? is named after the collector's open run, never "?"
     runs = [{"game": "visceral-re8-vr", "exe": "re8.exe"}]

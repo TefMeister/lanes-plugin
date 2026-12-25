@@ -30,6 +30,9 @@ def check(ok, what):
     print(("PASS " if ok else "FAIL ") + what)
 
 
+RUNNING, SENT = [], []
+
+
 class H(http.server.BaseHTTPRequestHandler):
     looks = 0
 
@@ -42,7 +45,7 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/queue":
-            return self.answer({"queue_running": [], "queue_pending": []})
+            return self.answer({"queue_running": [[1, i, {}, {}, []] for i in RUNNING], "queue_pending": []})
         if self.path.startswith("/history"):
             H.looks += 1
             if H.looks >= DONE_AFTER[0]:
@@ -50,7 +53,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.answer({})
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        SENT.append((self.path, self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()))
         ASKED.append(self.path)
         self.answer({"prompt_id": "p1"})
 
@@ -88,9 +91,17 @@ rc, out = picture()
 check(rc == 0 and "OUT" in out, "the next one, with the model already loaded, needs only a little")
 room(18, 30)
 threading.Timer(1.5, room, (2.5, 4.0)).start()
+RUNNING[:] = ["p1"]
 rc, out = picture(done_after=99)
 check(rc == _memory.STOPPED and "STOPPED for memory" in out, "memory runs out while it works: it stops")
-check(ASKED[-3:] == ["/queue", "/interrupt", "/free"], "and ComfyUI's queue is cleared and its models given back (%s)" % ASKED)
+check(ASKED[-3:] == ["/queue", "/interrupt", "/free"], "and our job leaves ComfyUI's queue and its models are given back (%s)" % ASKED)
+check('"clear"' not in str(SENT) and ("/queue", '{"delete": ["p1"]}') in SENT, "... never the whole queue: other jobs stay (F-619)")
+room(18, 30)
+threading.Timer(1.5, room, (2.5, 4.0)).start()
+RUNNING[:] = ["somebody-elses"]
+rc, out = picture(done_after=99)
+check(rc == _memory.STOPPED and "/interrupt" not in ASKED, "somebody else's job that is being made is not stopped (%s)" % ASKED)
+RUNNING.clear()
 
 # one maker at a time
 room(18, 30)

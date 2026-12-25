@@ -463,6 +463,8 @@ def print_window(hwnd, width, height):
 # messages, and SendInput never reaches them (Manhunt, 2026-09-11: W by SendInput did nothing straight after a
 # posted W had walked). A route says which with "key_input": "sendinput" (default), "post" or "both".
 KEY_MODE = "sendinput"
+FRONT_CHECK_S = 0.05               # how often a held key looks whether the game is still in front
+HOLD_TRIES = 2                     # how often a hold that lost its window goes on in it again
 _target = None                     # the game window, set by focus(); posted keys go here
 WM_KEYDOWN, WM_KEYUP, MAPVK_VSC_TO_VK_EX = 0x0100, 0x0101, 3
 
@@ -486,6 +488,15 @@ def _send(scan, extended, up):
         _sendinput(scan, extended, up)
     if KEY_MODE in ("post", "both"):
         _post(scan, extended, up)
+
+
+def control_key(game_open, game_in_front):
+    """(count it, keep it from the program) for one of the recorder's own keys (F-629). In the game's window it is the
+    recorder's; with no game open yet, or none any more, it counts too but still reaches the program it was typed in;
+    typed in another window while the game is open it is somebody writing, and none of the recorder's business."""
+    if game_in_front:
+        return True, True
+    return (not game_open), False
 
 
 def click_button(dialog_title, button_text):
@@ -565,14 +576,33 @@ def _hold_now(names, seconds, hwnd):
     codes = [KEYS[n.lower()] for n in names]
     if not _ready(hwnd, mouse=False):
         raise NotInFront("the window is not in front; no key was held")
-    try:
-        for scan, extended in codes:
-            _send(scan, extended, False)
-            time.sleep(0.02)
-        time.sleep(seconds)
-    finally:
-        for scan, extended in reversed(codes):
-            _send(scan, extended, True)
+    left, tries = seconds, 0
+    while True:
+        try:
+            for scan, extended in codes:
+                _send(scan, extended, False)
+                time.sleep(0.02)
+            left = wait_in_front(hwnd, left)
+        finally:
+            for scan, extended in reversed(codes):
+                _send(scan, extended, True)
+        if left <= 0:
+            return
+        tries += 1                                # another window came to the front: the keys are up, now back to the game
+        if tries > HOLD_TRIES or not is_open(hwnd) or not _ready(hwnd, mouse=False):
+            raise NotInFront("another window came to the front while keys were held; they were let go with %.1f s to go" % left)
+
+
+def wait_in_front(hwnd, seconds):
+    """Wait, and stop at once when real keys would go to another window (F-629). Returns the seconds still to go."""
+    end = time.time() + seconds
+    while True:
+        left = end - time.time()
+        if left <= 0:
+            return 0.0
+        time.sleep(min(FRONT_CHECK_S, left))
+        if KEY_MODE != "post" and not in_front(hwnd):
+            return max(0.001, end - time.time())
 
 
 def _turn_now(hwnd, dx, dy):

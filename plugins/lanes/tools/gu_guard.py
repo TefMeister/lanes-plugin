@@ -192,7 +192,9 @@ def current_version(item):
 def putback_command(item, version):
     kind, name, _, _ = parse_item(item)
     if kind == "pip":
-        return [sys.executable, "-m", "pip", "install", "--quiet", f"{name}=={version}"]
+        prints = (load_state().get("prints") or {}).get(item) or []        # noted by `before` (F-631)
+        return [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "safe_parts.py"), "back",
+                f"pip:{name}=={version}", ",".join(prints)]
     return ["winget", "install", "--id", name, "--exact", "--version", version, "--force",
             "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
 
@@ -384,9 +386,12 @@ def cmd_risk(items):
 
 
 def cmd_before(items):
-    state = {"when": now(), "versions": {}, "baseline": {}}
+    state = {"when": now(), "versions": {}, "prints": {}, "baseline": {}}
     for item in items:
         state["versions"][item] = current_version(item)
+        if item.startswith("pip:") and state["versions"][item] and fake_versions() is None:
+            import safe_parts
+            state["prints"][item] = safe_parts.wheel_prints(parse_item(item)[1], state["versions"][item])
         print(f"   {item}: now {state['versions'][item] or 'version not found (cannot be put back by itself)'}")
     if not checks():
         print("No build checks set: nothing to compare with. Add build_check lines to lanes.conf.")

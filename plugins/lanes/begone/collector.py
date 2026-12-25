@@ -62,6 +62,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
 import begone_common as bc  # noqa: E402
+import blank_secrets  # noqa: E402  (tools/)
 
 LOCAL = os.environ.get("LANES_COLLECTOR_DIR") or os.path.join(bc.LOCAL, "collector")
 LEDGER = os.path.join(LOCAL, "runs.tsv")
@@ -310,7 +311,7 @@ def tilde(v):
         home = os.path.expanduser("~")
         for h in (home, home.replace("\\", "/")):
             v = re.sub(re.escape(h), lambda _m: "~", v, flags=re.I)   # anywhere: a command line names files too
-        return v
+        return blank_secrets.blank(v)            # F-625: some launchers hand the game a sign-in on its start line
     if isinstance(v, list):
         return [tilde(x) for x in v]
     if isinstance(v, dict):
@@ -337,7 +338,7 @@ def _refresh_running(now):
         _vr_rt["t"] = now
         try:
             import psutil
-            names = {(p.info["name"] or "").lower() for p in psutil.process_iter(["name"])}
+            names = {(p.info["name"] or "").lower() for p in bc.programs(psutil, ["name"])}
         except Exception:  # noqa: BLE001
             names = set()
         _vr_rt["on"] = bool(names & VR_RUNTIMES)
@@ -946,7 +947,7 @@ def discover(now, vr_names):
         return
     gm = games(now)
     skip = skip_list()
-    for proc in psutil.process_iter(["pid", "name", "exe", "create_time"]):
+    for proc in bc.programs(psutil, ["pid", "name", "exe", "create_time"]):
         pid, name = proc.info["pid"], (proc.info["name"] or "")
         if pid in _runs or not name or name.lower() in NOT_GAMES or pid == os.getpid():
             continue

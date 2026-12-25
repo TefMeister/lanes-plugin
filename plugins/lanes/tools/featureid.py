@@ -300,6 +300,16 @@ def in_turn(b, args, work):
 
 
 # ----- closing -----
+def heard(quote):
+    """0.141.2 (F-619): words that were not typed in this window are taken (they may come from another window or a ticked
+    list) but say so, on the screen and on the closed row, so a yes nobody gave can be found and undone"""
+    import said
+    if said.said(quote) is not False:
+        return quote
+    print("featureid: NOTE: these words were not typed in this window. If %s did not say them, undo this." % person())
+    return "%s [%s]" % (quote, said.NOTE)
+
+
 def tick(row, fid):
     """put the ✅ on one ID of a row; True when every ID on the row is ticked"""
     row.lines[0] = re.sub(r"\[ID %s\]" % re.escape(fid), "[ID %s ✅]" % fid, row.lines[0], count=1)
@@ -366,6 +376,8 @@ def cmd_close(b, project, fid, args, row_no=None):
         print("featureid: refused: a row closes only on %s's words (--quote \"...\"); silence closes nothing"
               % person())
         return 2
+    if "--from-list" not in args:         # an x in the person's own list is their word already
+        quote = heard(quote)
     lines = read(status_path(b, project))
     if lines is None:
         print("featureid: no board file status/%s.md" % project)
@@ -769,7 +781,8 @@ def cmd_ticks(b, listfile, args):
             if not hit:
                 print("  %s: a ticked row is no longer on the board (closed already?) {%s}" % (project, key))
                 continue
-            status |= cmd_close(b, project, None, args + ["--quote", quote], row_no=hit[0])
+            status |= cmd_close(b, project, None, args + ["--quote", quote] + ([] if "--quote" in args else ["--from-list"]),
+                                row_no=hit[0])
     return status
 
 
@@ -827,6 +840,7 @@ def main(argv):
             print("featureid: refused: a feature leaves only on %s's words (--quote \"...\")" % person())
             return 2
         import shiptest
+        quote = heard(quote)
         return in_turn(b, args, lambda: shiptest.remove_feature(b, project, pos[2], quote, args))
     if cmd in ("hold", "unhold"):
         return in_turn(b, args, lambda: cmd_hold(b, project, args, cmd == "hold"))

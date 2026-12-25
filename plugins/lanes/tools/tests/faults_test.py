@@ -97,7 +97,7 @@ write(os.path.join(ROOT, "game-x", "inbox", "README.md"), "readme\n")
 write(os.path.join(ROOT, "mod-ideas", "inbox", "2026-09-01-idea.md"), "a record, never drained\n")
 conf = os.path.join(T, "lanes.conf")
 write(conf, "faults = on\nfeature_ids = on\nkeeper = on\nkeeper_mode = this_pc\ndisplay_name = Tefa\n"
-            "board = %s\nroot = %s\n" % (B.replace("\\", "/"), ROOT.replace("\\", "/")))
+            "release_public = %s\nboard = %s\nroot = %s\n" % (ROOT.replace("\\", "/"), B.replace("\\", "/"), ROOT.replace("\\", "/")))
 ENV = dict(os.environ, LANES_CONFIG=conf, LANES_CONF=conf, LANES_STATE_DIR=os.path.join(T, "state"),
            GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
            GIT_COMMITTER_EMAIL="t@example.invalid")
@@ -123,6 +123,19 @@ check("### 🔴 Lanes: waiting for a fix round" in text and "- FIXED 2026-11-01 
 # 2. the reminder
 rc, out = f(["remind"])
 check("1 fault(s) wait for a fix round" in out and "/lanes:fixround" in out, "the reminder counts the Lanes queue")
+# F-618: a PC that only uses Lanes is told what happens there: the makers get it; one that was sent is not said again
+_c = open(conf, encoding="utf-8").read()
+write(conf, "\n".join(l for l in _c.split("\n") if not l.startswith("release_public")))
+rc, out = f(["remind"])
+check("1 fault(s) in Lanes" in out and "GitHub issue on your yes" in out and "releases" not in out and "Tefa" not in out,
+      "without the release copy the reminder promises no fixing and no release (%s)" % out[:90])
+_book = read("FAULTS.md")
+_n = [l.split("`")[1] for l in _book.split("### 🟡")[0].split("\n") if l.startswith("- `F-")][0]
+f(["wait", _n, "sent to the makers: issue 12"])
+rc, out = f(["remind"])
+check(out == "", "... and one that was sent is not reminded of again (%s)" % out[:60])
+write(os.path.join(B, "FAULTS.md"), _book)
+write(conf, _c)
 
 # 3. add lanes / add a project
 rc, out = f(["add", "lanes", "the light line says something wrong"])
@@ -164,6 +177,14 @@ check("a new fault" in text.split("## FIXED")[0], "the young fix stays")
 
 rc, out = f(["fixed", "F-001", "seen working in a real run"])
 check(rc == 0 and "seen working in a real run" in read("FAULTS.md").split("## FIXED")[1], "fixed moves a row to FIXED")
+rc, out = f(["written", "F-007", "b013"])
+check("FAULT F-007" in read("status", "game-x.md"), "a fix that is only written leaves the game's row open")
+rc, out = f(["add", "game-x", "the holster is too high"])
+_f = out.splitlines()[0]
+rc, out = f(["fixed", _f, "seen in the headset, b014"])
+check(rc == 0 and "FAULT %s:" % _f not in read("status", "game-x.md") and "FAULT F-007" in read("status", "game-x.md")
+      and "seen in the headset, b014" in read("status", "closed", "game-x.md"),
+      "a game's fault that is fixed takes its own row off the game's board, and only that one (F-583)")
 rc, out = f(["gone", "F-005", "not ours: reported to its maker"])
 check(rc == 0 and "CLOSED" in read("FAULTS.md").split("## FIXED")[1], "gone closes a row without a fix")
 rc, out = f(["fixed", "F-999", "x"])

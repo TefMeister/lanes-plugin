@@ -158,7 +158,8 @@ def item_kind(item):
     """what kind of file a shelf item is: its name without the shelving stamp and dates, so copies group together.
     0.112.0: numbers that only count (a log's rotation and build number, `darknessrecomp_024.9.log`; a dump's process
     number, `game.exe.15088.dmp`; `x.log.3`) go too: 221 rotated Darkness logs were 221 kinds, never compared."""
-    return ROTATED.sub("#", INNER_STAMP.sub("#", STAMP.sub("", os.path.basename(item))))
+    name = re.sub(r"(?<=dmp)\.txt$", "", os.path.basename(item), flags=re.I)      # a dump's record is that dump (F-625)
+    return ROTATED.sub("#", INNER_STAMP.sub("#", STAMP.sub("", name)))
 
 
 def new_lines(path, seen):

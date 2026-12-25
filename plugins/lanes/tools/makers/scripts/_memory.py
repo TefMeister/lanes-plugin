@@ -4,7 +4,8 @@
 13.9 GB to 2 GB inside a minute and other windows' work was stopped. So each script that loads a model:
   1. begin(): one maker at a time on this PC; an idle ComfyUI is asked to give its memory back before another maker
      loads; and it does not start with too little left (START_GB), saying what holds the memory;
-  2. look(), every second while it works: under LOW_GB the queue is cleared, the models are given back and it stops.
+  2. look(), every second while it works: under LOW_GB OUR jobs leave ComfyUI's queue, the models are given back and it
+     stops. Jobs somebody else put there stay (0.141.2, F-619: the whole queue was cleared, the person's own jobs too).
 "Left" is counted with the page file, the way Windows counts it when a program asks for memory.
 LANES_MAKERS_START_GB / LANES_MAKERS_LOW_GB change the two limits (0 = off). Exit code STOPPED = stopped for memory.
 Tests: LANES_MAKERS_ROOM names a file with "<real> <left>" in it, read instead of the PC's memory; LANES_MAKERS_NOTE.
@@ -111,10 +112,21 @@ def post(url, path, body):
                                                   headers={"Content-Type": "application/json"}), timeout=10).read()
 
 
-def let_go(url, stop=False):
-    """ask ComfyUI to give its models' memory back; stop=True also clears its queue and what it is making"""
-    for path, body in ([("/queue", {"clear": True}), ("/interrupt", {})] if stop else []) + [
-            ("/free", {"unload_models": True, "free_memory": True})]:
+def running_ids(url):
+    """the numbers of the jobs ComfyUI works on right now"""
+    try:
+        with urllib.request.urlopen(url + "/queue", timeout=5) as r:
+            return [str(j[1]) for j in json.load(r).get("queue_running", [])]
+    except (OSError, ValueError, LookupError, TypeError):
+        return []
+
+
+def let_go(url, ours=()):
+    """ask ComfyUI to give its models' memory back; ours: our own jobs, taken out of its queue first, and stopped when one
+    of them is what it works on"""
+    ask = [("/queue", {"delete": list(ours)})] if ours else []
+    ask += [("/interrupt", {"prompt_id": i}) for i in running_ids(url) if i in ours] if ours else []
+    for path, body in ask + [("/free", {"unload_models": True, "free_memory": True})]:
         try:
             post(url, path, body)
         except (OSError, ValueError):
@@ -137,6 +149,7 @@ def comfy_idle():
 class Guard:
     def __init__(self, maker, url, what):
         self.maker, self.url, self.what, self.least = maker, url, what, 999.0
+        self.ours = []                        # the numbers ComfyUI gave our jobs
 
     def look(self):
         """call it about once a second while the maker works"""
@@ -145,7 +158,7 @@ class Guard:
         low = limit("LANES_MAKERS_LOW_GB", LOW_GB)
         if low and (left < low or real < min(low, LOW_REAL_GB)):
             if self.url:
-                let_go(self.url, stop=True)
+                let_go(self.url, self.ours)
             print("STOPPED for memory: %.1f GB left with the page file (%.1f GB real). %s was stopped and gives its memory "
                   "back; close something and start again." % (left, real, self.maker), flush=True)
             _write(self.maker, "", False)

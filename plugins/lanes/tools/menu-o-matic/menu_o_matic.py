@@ -282,8 +282,18 @@ def cmd_add(a):
         route["steps"].append({"key": a.key.lower()})   # 0.119.0: a key step written without pressing it
     else:
         route["steps"].append({"launch": a.launch})
+        import mom_run
+        mom_run.allow({"steps": [{"launch": a.launch}]})    # made here, so it is this PC's own (F-629)
     R.save(route, a.route)
     say(event="add", step=route["steps"][-1])
+
+
+def cmd_allow(a):
+    """After the person's yes: what this route starts may be started on this PC from now on (F-629)."""
+    import mom_run
+    route = R.load(a.route)
+    mom_run.allow(route)
+    say(event="allowed", route=a.route, starts=mom_run.starts(route))
 
 
 def cmd_record(a):
@@ -296,7 +306,7 @@ def cmd_record(a):
     hwnd = __import__("mom_window").find_window(a.window)
     if hwnd and not route.get("window_confirmed"):
         say(event="window", **window_verdict(hwnd))  # confirm with the person before recording
-    say(event="recording", start="Home = start (may be before the game starts)",
+    say(event="recording", start="Home = start (may be before the game starts); while the game is open these keys count only in its window",
         step="Page Down, then the key that gets past this screen", stop="End = stop", pictures=frames_dir)
     steps, final = C.record_steps(a.window, frames_dir)
     route["steps"].extend(C.to_route_steps(steps, final))
@@ -535,6 +545,7 @@ def register_common(sub):
     s = sub.add_parser("brief"); s.add_argument("route")
     s.add_argument("--why"); s.add_argument("--start"); s.add_argument("--move", action="append")
     s.add_argument("--screen"); s.add_argument("--avoid"); s.add_argument("--end"); s.set_defaults(f=cmd_brief)
+    s = sub.add_parser("allow"); s.add_argument("route"); s.set_defaults(f=cmd_allow)
     s = sub.add_parser("run"); s.add_argument("routes", nargs="+")
     s.add_argument("--from", dest="start", type=int, default=0)
     s.add_argument("--lost-dir", default=None, help="where a lost step's pictures go (default: the Lanes state folder's menu-o-matic-lost, F-473)")

@@ -57,6 +57,7 @@ import shutil
 import sys
 import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import blank_secrets  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 from gd_read import (  # noqa: E402,F401  moved out unchanged (0.127.0)
     CLOCK_FORMATS, INNER_STAMP, MAX_FOLD_LINE, NUMBERS, ROTATED, STAMP, TABLE_MIN_ABS, TABLE_OFF,
@@ -69,6 +70,8 @@ STATE_FILE = os.path.join(STATE_DIR, "gd.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
 NUDGE_DAYS = 7                     # the old habit; since 0.125.2 the interval is lanes.conf `fullscan_every =` (interval.py)
 SETTLE_S = 120                     # a file changed more recently than this may still be written by the game
+DUMP_EXT = (".dmp", ".mdmp", ".hdmp")
+DUMPS_KEPT = 5                      # whole crash dumps kept on this PC per game when the shelves are in a shared folder
 SCAN_BYTES = 8 * 1024 * 1024       # contents are looked at (for "also" shelves) only in text files up to this size
 ALSO_HITS = 5                      # a shelf's words must turn up this many times in a file to be named as "also"
 ALSO_SHARE = 0.01                  # ... and be at least this share of the file's words (a big log names everything)
@@ -348,6 +351,40 @@ def choose(path, hint=None):
 
 # ---- shelving -----------------------------------------------------------------------------------------------------
 
+def dumps_dir(game):
+    """where this PC keeps the whole crash dumps of a game when the shelves themselves are in the shared folder"""
+    return os.path.join(STATE_DIR, "dumps", safe_game(game))
+
+
+def shared_shelves():
+    """True = the shelves sit in the transfer folder, so what is put on them goes to that cloud"""
+    t = conf("transfer")
+    if not t:
+        return False
+    top, here = (os.path.normcase(os.path.abspath(x)) for x in (t, root()))
+    return here == top or here.startswith(top.rstrip("\\/") + os.sep)
+
+
+def keep_dump_here(game, path, dest):
+    """F-625: a crash dump is the game's memory, sign-ins included, and nothing can be blanked in it. In a shared folder
+    only its record goes on the shelf (what went wrong and where); the dump stays on this PC, the newest few a game."""
+    import gd_dump
+    folder = dumps_dir(game)
+    os.makedirs(folder, exist_ok=True)
+    kept = os.path.join(folder, os.path.basename(dest))
+    shutil.copy2(path, kept)
+    lines = gd_dump.summary(path)
+    with open(dest + ".txt", "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n%s (it is the game's memory): %s\n" % (gd_dump.KEPT_LINE, tidy_origin(kept)))
+    old = sorted((os.path.join(folder, n) for n in os.listdir(folder)), key=os.path.basename)
+    for p in old[:-DUMPS_KEPT]:                              # the names start with date and time
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    return dest + ".txt"
+
+
 def shelve_one(game, path, hint, known, pc, origin):
     """Copy one file or folder onto its shelf. Returns the new row, or None when it was there already."""
     digest = sha1_of(path)
@@ -359,15 +396,22 @@ def shelve_one(game, path, hint, known, pc, origin):
     rel = f"{shelf}/{when}_{pc}_{name}"
     dest = os.path.join(game_dir(game), rel)
     n = 1
-    while os.path.exists(dest):
+    while os.path.exists(dest) or os.path.exists(dest + ".txt"):
         n += 1
         rel = f"{shelf}/{when}_{pc}_{n}_{name}"
         dest = os.path.join(game_dir(game), rel)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     if os.path.isdir(path):
         shutil.copytree(path, dest)
+        for b, _, fs in os.walk(dest):
+            for n in fs:
+                blank_secrets.blank_file(os.path.join(b, n))
+    elif path.lower().endswith(DUMP_EXT) and shared_shelves():
+        dest = keep_dump_here(game, path, dest)
+        rel += ".txt"
     else:
         shutil.copy2(path, dest)
+        blank_secrets.blank_file(dest)                       # F-625: the shelf's copy only, never the game's own file
     row = [f"{pc}-{when}-{digest[:6]}", when, pc, shelf, ",".join(also), digest, str(size_of(dest)), rel, origin]
     append(os.path.join(game_dir(game), f"INDEX-{pc}.tsv"), row)
     known.add(digest)

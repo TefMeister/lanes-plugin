@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -27,6 +28,7 @@ HOME = os.path.expanduser("~")
 STATE_DIR = os.environ.get("LANES_STATE_DIR") or os.path.join(HOME, ".claude", "lanes")
 CLAUDE_JSON = os.environ.get("LANES_CLAUDE_JSON") or os.path.join(HOME, ".claude.json")
 LOW_GB = 4.0
+READ_BY_S = 120.0         # a window has read its list by then: the file, which can hold keys, goes away again
 WINDOW_GB = 1.0           # what one more window takes with every connector loaded (measured 2026-12-23)
 
 
@@ -90,6 +92,31 @@ def window_args(project):
     return args
 
 
+def forget(path=""):
+    """take a window's list away once it has been read (F-625: a connector's key stands in it as plain text); without a
+    path, every one old enough"""
+    folder = os.path.join(STATE_DIR, "connectors")
+    try:
+        found = [path] if path else [os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(".json")]
+    except OSError:
+        return
+    for p in found:
+        try:
+            if path or time.time() - os.path.getmtime(p) > READ_BY_S:
+                os.remove(p)
+        except OSError:
+            pass
+
+
+def forget_later(args, seconds=READ_BY_S):
+    """the window started with these args reads its list in its first seconds: take the file away after that, unseen"""
+    m = re.search(r'--mcp-config "([^"]+)"', args or "")
+    if m:
+        import hidden
+        hidden.Popen([sys.executable, os.path.abspath(__file__), "forget", m.group(1), str(seconds)],
+                     creationflags=0x00000008 if os.name == "nt" else 0)          # detached: it outlives this program
+
+
 def for_first_message(first, round_text=""):
     """window_args for the window that will get this first message (the Keeper's round, or a hand-on prompt)"""
     try:
@@ -132,6 +159,7 @@ def windows():
 
 
 def brief():
+    forget()                          # lists that earlier windows have read by now
     try:
         low = float(conf().get("low_memory_gb", LOW_GB))
     except ValueError:
@@ -163,6 +191,13 @@ def main(argv):
             if k.startswith("connectors_") and (len(argv) < 2 or k == "connectors_" + argv[1].lower()):
                 missing = [n for n in wanted(k[len("connectors_"):]) or [] if n not in have()]
                 print("%s: %s%s" % (k[len("connectors_"):], v, " (not on this PC: %s)" % ", ".join(missing) if missing else ""))
+        return 0
+    if argv[:1] == ["forget"] and len(argv) > 1:              # started by forget_later; only ever a list of our own
+        path = os.path.abspath(argv[1])
+        if os.path.dirname(path) != os.path.abspath(os.path.join(STATE_DIR, "connectors")):
+            return 2
+        time.sleep(min(600.0, float(argv[2])) if len(argv) > 2 else 0)
+        forget(path)
         return 0
     print(__doc__)
     return 2

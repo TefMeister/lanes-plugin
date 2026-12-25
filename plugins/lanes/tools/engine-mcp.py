@@ -65,6 +65,7 @@ SERVERS = {
 }
 RE_PLUGIN_SRC = os.path.join("reframework", "plugins", "source")
 RE_CSHARP_MARK = os.path.join("reframework", "plugins", "REFramework.NET.dll")
+RE_PARTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "locks", "re-engine-mcp.nuget.json")
 RE_DLL = os.path.join("mcp-server", "bin", "Release", "net10.0", "McpServer.dll")
 UEVR_EXE = os.path.join("bin", "UevrMcpServer.exe")
 UEVR_PLUGIN = os.path.join("bin", "uevr_mcp.dll")
@@ -189,6 +190,10 @@ def status(as_json):
     for game, g in rows["games"].items():
         say(f"In a game: {g['kind']} plugin in {game} ({len(g['files'])} files"
             + (", dumper mode ON" if g.get("dumper") else "") + ").")
+        web = [p for p in g["files"] if os.path.basename(p) == WEB_API]
+        if g["kind"] == "re" and web and os.path.isfile(web[0]) and not closed_to_pages(web[0]):
+            say("  This copy still answers web pages: " + RE_RISK + " With the game closed, engine-mcp.py game re "
+                "<its folder> puts the closed copy in.")
     return 0
 
 
@@ -208,7 +213,13 @@ def install_re():
             say(f"Could not fetch RE Engine MCP: {e}")
             return 1
     if not OFFLINE:
-        rc, out = run(["dotnet", "build", "-c", "Release", "mcp-server"], cwd=d, timeout=BUILD_TIMEOUT_S)
+        try:                                     # F-631: its own file asks for "the newest, previews included"
+            import safe_parts
+            say(safe_parts.nuget(os.path.join(d, "mcp-server"), RE_PARTS))
+        except (RuntimeError, OSError) as e:
+            say(f"RE Engine MCP was not built: {e}")
+            return 1
+        rc, out = run(["dotnet", "build", "-c", "Release", "--no-restore", "mcp-server"], cwd=d, timeout=BUILD_TIMEOUT_S)
         if rc != 0:
             say("The MCP server did not build:\n" + "\n".join(out.strip().splitlines()[-15:]))
             return 1
@@ -323,7 +334,59 @@ def game_re(game_dir, mode):
     save_games(games)
     say(f"RE Engine MCP plugin put into the game ({len(files)} files). REFramework compiles it at the next launch; "
         f"its log then says '[WebAPI] Listening on {API_PORT_URL}/'.")
+    if closed_to_pages(os.path.join(dest, WEB_API), close=True):
+        say("While the game runs, programs on this PC can read and change the game through it. Web pages cannot: "
+            "Lanes' copy refuses them.")
+    else:
+        say("CAREFUL: " + RE_RISK + " This version of the connector looks different from the one Lanes knows how to "
+            "close, so tell the person this before the game is started with it.")
     return 0
+
+
+# F-645: the plugin listens on this PC only, but it answered every web page too (Access-Control-Allow-Origin: *), so a
+# page open in the browser could steer the game while it runs. A browser always says that a request comes from a page of
+# somewhere else; the connector itself never sends such a line. The plugin's own pages keep working.
+WEB_API = "TestWebAPI.cs"
+RE_RISK = ("while a game runs with this connector in it, a web page open in your browser could read the game's memory and "
+           "call the game's own functions through it.")
+PAGE_MARK = "FromAnotherPage"
+PAGE_CHECK = """    // Added by Lanes: a page of somewhere else, open in a browser, must not read or steer the game.
+    static bool FromAnotherPage(HttpListenerRequest r) {
+        var origin = r.Headers["Origin"];
+        if (origin != null && origin != $"http://localhost:{s_port}") return true;
+        var site = r.Headers["Sec-Fetch-Site"];
+        return site != null && site != "same-origin" && site != "none";
+    }
+
+"""
+PAGE_REFUSE = """            if (FromAnotherPage(ctx.Request)) {
+                ctx.Response.StatusCode = 403;
+                ctx.Response.Close();
+                return;
+            }
+"""
+HANDLER = re.compile(r"(    static void HandleRequest\(HttpListenerContext ctx\) \{\r?\n.*?\n        try \{\r?\n)", re.S)
+TO_ALL = re.compile(r'^[ \t]*[\w.]+\.Headers\.Add\("Access-Control-Allow-Origin", "\*"\);\r?\n', re.M)
+
+
+def closed_to_pages(path, close=False):
+    """Does this copy of the plugin refuse web pages? close=True: make it so (True = it does now)."""
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except OSError:
+        return False
+    if PAGE_MARK in text or not close:
+        return PAGE_MARK in text
+    m = HANDLER.search(text)
+    if not m or "s_port" not in text or m.end() - m.start() > 600:
+        return False
+    nl = "\r\n" if "\r\n" in text else "\n"
+    text = (text[:m.start()] + PAGE_CHECK.replace("\n", nl) + m.group(1) + PAGE_REFUSE.replace("\n", nl) + text[m.end():])
+    text = TO_ALL.sub("", text)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    return True
 
 
 def copy_tree(src, dest):

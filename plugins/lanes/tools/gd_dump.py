@@ -126,6 +126,8 @@ def where(addr, mods):
 
 def summary(path):
     """plain lines saying what the dump records; the first line is the one a crash is known by"""
+    if path.lower().endswith(RECORD):
+        return read_record(path)
     try:
         d = Dump(path)
     except (OSError, ValueError, struct.error) as e:
@@ -162,8 +164,17 @@ def summary(path):
         d.close()
 
 
+RECORD = (".dmp.txt", ".mdmp.txt", ".hdmp.txt")      # a shared shelf holds this record instead of the dump (gd.py, F-625)
+KEPT_LINE = "the whole dump stays on this PC"
+
+
+def read_record(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return [ln.rstrip("\n") for ln in f if ln.strip() and not ln.startswith(KEPT_LINE)]
+
+
 def is_dump(path):
-    if path.lower().endswith((".dmp", ".mdmp")):
+    if path.lower().endswith((".dmp", ".mdmp") + RECORD):
         return True
     try:
         with open(path, "rb") as f:

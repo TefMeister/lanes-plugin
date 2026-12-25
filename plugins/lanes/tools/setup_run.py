@@ -307,7 +307,8 @@ def cmd_step(sid, *cmds):
 def ghidrust_step(_):
     folder = os.path.join(HOME, "Tools", "Ghidrust")
     steps = [[PY, tool("safe_get.py"), "get", "git:oofz/Ghidrust", "--to", folder],
-             ["cargo", "build", "--release", "--locked"],      # its own list of parts, each with a fingerprint
+             [PY, tool("safe_parts.py"), "cargo", folder],     # its parts, each the listed one, looked at first (F-631)
+             ["cargo", "build", "--release", "--locked", "--offline"],
               ["claude", "mcp", "add", "--scope", "user", "ghidrust", "--",
                os.path.join(folder, "target", "release", "ghidrust.exe"), "mcp"]]
     for c in steps:
@@ -378,16 +379,7 @@ def github_step(_):
     if conf_value("thanks") in ("yes", "on", "true", "1"):
         ok &= sh("github", [PY, tool("thanks.py"), "credits"])[0]
     # GitHub's private address on every saved step (setup's §0.12.1); the two boxes on GitHub's page go on the list
-    addr = "<id>+<login>@users.noreply.github.com"
-    if not FAKE:
-        try:
-            p = hidden.run(["gh", "api", "user", "--jq", '"\\(.id)+\\(.login)@users.noreply.github.com"'],
-                               capture_output=True, text=True, timeout=60)
-            addr = p.stdout.strip().strip('"')
-        except (OSError, subprocess.TimeoutExpired):
-            addr = ""
-    if addr.endswith("@users.noreply.github.com"):
-        sh("github", ["git", "config", "--global", "user.email", addr])
+    sh("github", [PY, tool("git_address.py"), "set"])          # the person's own is kept for the way back (F-624)
     return ok, "the private repos, the thank-you stars, and GitHub's private e-mail address for your saved work"
 
 

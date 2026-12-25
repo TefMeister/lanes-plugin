@@ -188,6 +188,14 @@ def find_copies():
     return out
 
 
+def lanes_may_change(copies):
+    """the copies `install` brings up to date by itself: the ones Lanes put there or was told of, and the ones games are
+    pointed at. A copy nothing points at that somebody unpacked themselves is theirs (0.141.2, F-619): it is named, and
+    changed only with `install --to <its folder>`."""
+    named = [conf_folder(), DEFAULT_DIR, active_folder()] + registered_folders()
+    return [c for c in copies if marker(c)[0] or any(same_folder(c, n) for n in named)]
+
+
 def find_copy():
     """the main folder holding the simulator on this PC, or None"""
     copies = find_copies()
@@ -281,7 +289,7 @@ def status(as_json):
         rel = f"{src} {have}" if have else "release unknown (installed by hand)"
         print(f"OpenXR Simulator: on this PC ({rel}; for {bits}).")
         if len(rows) > 1:
-            print(f"{len(rows)} copies on this PC; 'openxr-sim.py install' updates every one:")
+            print(f"{len(rows)} copies on this PC; 'openxr-sim.py install' updates those games use or Lanes put there:")
             for r in rows:
                 print("  %s: %s%s%s" % (r["folder"], r["release"] or "release unknown",
                                         ", newer out: %s" % r["latest_release"] if r["newer"] else "",
@@ -290,7 +298,7 @@ def status(as_json):
             if used and (used[0]["newer"] or not used[0]["release"]) and any(
                     r["release"] and not r["newer"] for r in rows if not r["in_use"]):
                 print("!! Games are pointed at an OLDER copy while a newer one sits unused: "
-                      "'openxr-sim.py install' brings every copy up to date.")
+                      "'openxr-sim.py install' brings the one in use up to date.")
         elif newer and unknown:
             print(f"Its release cannot be read, so it may be old. The newest is {latest}: "
                   "'openxr-sim.py install' puts it in and keeps this copy beside it.")
@@ -450,7 +458,12 @@ def main():
         rc = install("fork" if "--fork" in args else "original", to)
     else:
         # every copy on the PC, each from its own source unless --fork names one (0.105.2)
-        copies = find_copies() or [None]
+        found = find_copies()
+        copies = lanes_may_change(found) or ([] if found else [None])
+        for c in found:
+            if c not in copies:
+                print("Left alone: a copy in %s that no game is pointed at and that Lanes did not put there. "
+                      "`openxr-sim.py install --to \"%s\"` updates it." % (c, c))
         rc = 0
         for c in copies:
             src = "fork" if "--fork" in args else (source_of(c) if c else "original")

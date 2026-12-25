@@ -20,6 +20,7 @@ slow screen. Output: one JSON line per event.
 """
 import json
 import os
+import re
 import sys
 import ctypes
 import time
@@ -37,12 +38,45 @@ PAD_SETTLE_S = 0.25          # after a pad command's own time: the keeper reads 
 GAME_GONE_WAIT_S = 60        # a launch waits this long for the last copy of the route's "exe" to close (2026-11-10)
 HUNG_GIVE_UP_S = 60          # 'Not Responding' this long in a row = give up (games do hang briefly while loading)
 FROZEN_S = 30                # a timeout with the picture unchanged this long is reported as "frozen"
-EXIT_LOST, EXIT_GONE, EXIT_HUNG = 2, 3, 4
+EXIT_LOST, EXIT_GONE, EXIT_HUNG, EXIT_ASK = 2, 3, 4, 5
+# F-629: starting one of the person's own Steam games by its number is what a route is for; anything else a route wants
+# started (a program, a script, another Steam order, a web address) is shown and asked once on each PC
+STEAM_GAME = re.compile(r"steam://(?:rungameid|run|launch)/\d+/?", re.I)
+ALLOWED = os.path.join(os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes"),
+                       "menu-o-matic-starts.json")
 
 
 def say(**fields):
     """One JSON line per event, so another program (or an AI) can read the result reliably."""
     print(json.dumps(fields, ensure_ascii=False), flush=True)
+
+
+def starts(route):
+    """everything the route's launch steps would start, in order, each once"""
+    return list(dict.fromkeys(str(s["launch"]).strip() for s in route["steps"] if "launch" in s))
+
+
+def allowed():
+    try:
+        with open(ALLOWED, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def allow(route):
+    """the person said yes to what this route starts (or made the route here): remembered on this PC only"""
+    have = allowed()
+    for s in starts(route):
+        have.setdefault(s, time.strftime("%Y-%m-%d"))
+    os.makedirs(os.path.dirname(ALLOWED), exist_ok=True)
+    with open(ALLOWED, "w", encoding="utf-8") as f:
+        json.dump(have, f, indent=1)
+
+
+def not_allowed(route):
+    have = allowed()
+    return [s for s in starts(route) if not STEAM_GAME.fullmatch(s) and s not in have]
 
 
 def lost_dir_of(a):
@@ -331,6 +365,14 @@ def unpark(W, parked):
 
 def cmd_run(a):
     """Run one or more route files in a row (a menu route, then a movement route). --from applies to the first."""
+    for path in a.routes:                                 # all of them before the first one starts
+        new = not_allowed(R.load(path))
+        if new:
+            say(event="ask", route=path, would_start=new,
+                note="this route starts something this PC has not been asked about, and routes come from other people "
+                     "too. Nothing was started. Show the person exactly what it would start and ask; on their yes: "
+                     "menu_o_matic.py allow <route>, then run it again")
+            sys.exit(EXIT_ASK)
     mode = "force" if getattr(a, "check", False) else "off" if getattr(a, "no_check", False) else "auto"
     for n, path in enumerate(a.routes):
         run_route(R.load(path), a.start if n == 0 else 0, a.timeout, lost_dir_of(a), mode)

@@ -8,8 +8,10 @@ window. Falls back to blinking the Windows Terminal window directly. Never fails
 import ctypes
 import ctypes.wintypes as w
 import os
+import re
 import sys
 
+LINE = re.compile(r'\r?\n[ \t]*"bellStyle": "taskbar",?(?=\s)')      # exactly the line bell_to_blink puts in
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 u32 = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -115,11 +117,11 @@ def terminal_settings():
 def bell_to_blink():
     """Once per PC: the terminal's bell blinks the taskbar button instead of beeping. A bellStyle the person set
     themselves, anywhere in the file, is left alone. The file is backed up beside itself first."""
-    import re
     import shutil
     for p in terminal_settings():
         try:
-            text = open(p, encoding="utf-8").read()
+            with open(p, encoding="utf-8", newline="") as f:
+                text = f.read()
             if '"bellStyle"' in text:
                 continue
             m = re.search(r'"defaults"\s*:\s*\{', text)
@@ -130,13 +132,41 @@ def bell_to_blink():
                 new = text[:m.end()] + '\n            "bellStyle": "taskbar"\n        ' + rest.lstrip()
             else:
                 new = text[:m.end()] + '\n            "bellStyle": "taskbar",' + rest
-            shutil.copy2(p, p + ".before-lanes-blink")
-            open(p, "w", encoding="utf-8").write(new)
-        except OSError:
+            shutil.copy2(p, p + KEPT)
+            swap_in(p, new)
+        except (OSError, ValueError):
             pass
 
 
+KEPT = ".before-lanes-blink"           # the copy of the settings from before we touched them
+
+
+def swap_in(p, text):
+    """written whole beside it, then swapped in: a write cut off halfway never leaves the terminal without settings"""
+    with open(p + ".lanes-tmp", "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    os.replace(p + ".lanes-tmp", p)
+
+
+def ours():
+    """the terminal settings files that still carry the line we put in"""
+    return [p for p in terminal_settings() if os.path.isfile(p + KEPT) and LINE.search(open(p, encoding="utf-8").read())]
+
+
+def undo():
+    """take our one line out again (the uninstaller); everything else the person changed since stays"""
+    for p in ours():
+        with open(p, encoding="utf-8", newline="") as f:
+            text = f.read()
+        swap_in(p, LINE.sub("", text, count=1))
+        os.remove(p + KEPT)
+        print("the terminal's bell is back to how it was")
+    return 0
+
+
 def main():
+    if sys.argv[1:] == ["undo"]:
+        return undo()
     try:
         sys.stdin.read()                   # the hook's JSON; not needed
     except Exception:

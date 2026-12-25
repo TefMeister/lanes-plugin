@@ -145,7 +145,9 @@ FEATURES = {
                        "link": PROTO_LINK + "35-remote-control-in-every-session-0870-2026-10-26"},
     "taskbar_flash": {"label": "Blink when Claude is done", "set": "everyday",
                       "what": "the terminal's button on the taskbar blinks when Claude finishes or waits for an "
-                              "answer, so a window hidden behind a game is not missed",
+                              "answer, so a window hidden behind a game is not missed; it adds one line to Windows Terminal's "
+                              "settings (the bell blinks instead of beeping), keeps a copy of them beside it, and leaves a "
+                              "bell you set yourself alone",
                       "link": GH + "tools/taskbar_flash.py"},
     "keep_transcripts": {"label": "Keep full conversation logs", "set": "everyday", "recommended": False,
                          "what": "keeps a copy of every conversation on this PC after Claude Code's own 30-day "

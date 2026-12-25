@@ -157,17 +157,38 @@ classify_line() {
 # claims stayed LIVE for hours and stopped the next /lm and Lanes' own update). Said in one line with the command that
 # clears it; never released by itself, since a quiet window may still be working.
 orphan_note() {
-  local here pg py
-  here=$(machine_label_quiet)
-  [ -n "$here" ] && [ "$C_HOST" = "$here" ] || return 0
-  pg="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../hooks/project-guard.py"
-  [ -f "$pg" ] || return 0
+  nobody_holds "$1" && printf '%-28s        no open window on this PC holds it now: if that session is over, free it with: lane-claim.sh release %s %s --force\n' "" "$C_LANE" "$1"
+  return 0
+}
+
+# this plugin's python program (path from its own folder), with a python that really runs; 9 = there is none
+run_py() {
+  local f py
+  f="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../$1"; shift
+  [ -f "$f" ] || return 9
   for py in python3 python py; do
     command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1 || continue
-    "$py" "$pg" held "$1" >/dev/null 2>&1
-    [ $? -eq 1 ] && printf '%-28s        no open window on this PC holds it now: if that session is over, free it with: lane-claim.sh release %s %s --force\n' "" "$C_LANE" "$1"
-    return 0
+    "$py" "$f" "$@" >/dev/null 2>&1
+    return $?
   done
+  return 9
+}
+
+# the claim just read was made on this PC, and no window open here holds that project any more
+nobody_holds() {
+  local here
+  here=$(machine_label_quiet)
+  [ -n "$here" ] && [ "$C_HOST" = "$here" ] || return 1
+  run_py hooks/project-guard.py held "$1"
+  [ $? -eq 1 ]
+}
+
+# 0.141.2 (F-619): --force was taken at its word, though the rule at the top says only the person may type it. A living
+# claim is taken over or thrown out only when the person typed "force" in this window, or nobody holds it any more. A
+# window whose log cannot be read (exit 3) is believed, as before.
+force_is_real() {
+  run_py tools/said.py --word force
+  [ $? -ne 1 ] || nobody_holds "$1"
 }
 
 machine_label_quiet() {   # this PC's chosen name from lanes.conf only: never picks or pushes one
@@ -315,6 +336,10 @@ Lane: $lane $prefix"
       existing=$(grep -m1 -E "^$MARK:" "$1" || true)
       if [ -n "$existing" ]; then
         classify_line "$existing"
+        if [ "$FORCE" -eq 1 ] && [ "$C_STATE" = FRESH ] && ! force_is_real "$prefix"; then
+          echo "REFUSED: $prefix is claimed - \"$existing\" (FRESH), and nobody typed \"force\" in this window. Only the user takes over a living session: they type \"$lane force $prefix\"." >&2
+          exit 1
+        fi
         if [ "$CMD" = take ] && [ "$FORCE" -eq 0 ] && { [ "$C_STATE" = FRESH ] || [ "$C_STATE" = MALFORMED ]; }; then
           echo "REFUSED: $prefix is claimed - \"$existing\" ($C_STATE). The same lane is already on this job. Wait for it to finish, or the user types \"$lane force $prefix\" to take over." >&2
           exit 1

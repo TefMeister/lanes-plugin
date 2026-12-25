@@ -14,6 +14,7 @@ ok()   { N=$((N+1)); printf '  ok    %s\n' "$1"; }
 fail() { N=$((N+1)); printf '  FAIL  %s\n' "$1"; FAILED=1; }
 unset GATE_ROLE LANES_BOARD
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+export LANES_SAID_LOG=""                 # never this window's own talk
 export LANES_STATE_DIR="$T/own-state"   # never this PC's real locks and holds (own_state_test.py)
 
 git init -q -b main "$T/seed" 2>/dev/null || { git init -q "$T/seed"; git -C "$T/seed" checkout -q -b main; }
@@ -43,6 +44,24 @@ grep -q '^LIVE: /pd' "$T/pc/status/demo.md" && ok "the clone itself caught up (i
 echo "a second claim while the edit is still there"
 out=$(claim take /pd demo); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q "REFUSED" && ok "a live claim on the same game is still refused" || fail "rc=$rc $out"
+echo "taking over by force needs the person's own word (0.141.2, F-619)"
+export LANES_PG_ANY_OS=1
+mkdir -p "$LANES_STATE_DIR/projects-held"
+printf '{"session": "x", "since": %s, "last": %s}\n' "$(date +%s)" "$(date +%s)" > "$LANES_STATE_DIR/projects-held/demo.json"
+typed() { printf '{"type": "user", "origin": {"kind": "human"}, "message": {"content": "%s"}}\n' "$1" > "$T/talk.jsonl"; }
+typed "go on please"
+out=$(LANES_SAID_LOG="$T/talk.jsonl" claim take /lm demo --force); rc=$?
+[ $rc -ne 0 ] && echo "$out" | grep -q "nobody typed" && ok "--force nobody typed is refused while a window holds the game" || fail "rc=$rc $out"
+out=$(LANES_SAID_LOG="$T/talk.jsonl" claim release /lm demo --force); rc=$?
+[ $rc -ne 0 ] && on_github demo | grep -q '^LIVE: /pd' && ok "... and so is throwing the claim out" || fail "rc=$rc $out"
+typed "/lm force demo"
+out=$(LANES_SAID_LOG="$T/talk.jsonl" claim take /lm demo --force); rc=$?
+[ $rc -eq 0 ] && on_github demo | grep -q '^LIVE: /lm' && ok "the person typed force: taken over" || fail "rc=$rc $out"
+typed "go on please"; rm -f "$LANES_STATE_DIR/projects-held/demo.json"
+out=$(LANES_SAID_LOG="$T/talk.jsonl" claim take /pd demo --force); rc=$?
+[ $rc -eq 0 ] && on_github demo | grep -q '^LIVE: /pd' && ok "a claim no open window holds may still be freed without it" || fail "rc=$rc $out"
+unset LANES_PG_ANY_OS
+
 out=$(claim release /pd demo); rc=$?
 [ $rc -eq 0 ] && ! on_github demo | grep -q '^LIVE:' && ok "release works the same way" || fail "release: rc=$rc $out"
 

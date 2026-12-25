@@ -37,6 +37,7 @@ import re
 import subprocess
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
+import blank_secrets  # noqa: E402
 import gitsave  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
@@ -130,7 +131,7 @@ def write(project, slug, body, important=False):
     while os.path.exists(path):                          # two in one minute: never overwrite
         path = os.path.join(folder, f"{stem}-{n}.md")
         n += 1
-    body = home_to_tilde(body)
+    body = blank_secrets.blank(home_to_tilde(body))      # F-625: no password or key goes into a log
     machine = read_conf().get("machine_name", "")
     head = f"<!-- {now:%Y-%m-%d %H:%M}{' on ' + machine if machine else ''} -->\n"
     with open(path, "w", encoding="utf-8", newline="\n") as f:

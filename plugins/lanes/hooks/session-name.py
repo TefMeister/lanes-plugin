@@ -86,7 +86,7 @@ def main():
         me = procs[me][0]
     if me not in procs:
         return 0
-    flag = re.compile(r"--remote-control\s+(?:\"%s\"|%s)(?:\s|$)" % (re.escape(name), re.escape(name)), re.I)
+    flag = re.compile(r"\s(?:--remote-control|--name|-n)\s+(?:\"%s\"|%s)(?:\s|$)" % (re.escape(name), re.escape(name)), re.I)
     named = sorted((v[3], pid) for pid, v in procs.items() if v[1] in ("claude.exe", "claude") and flag.search(v[2]))
     pids = [pid for _, pid in named]
     if me not in pids:

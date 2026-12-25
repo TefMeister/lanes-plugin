@@ -212,11 +212,9 @@ def background_running(records):
 def games_running():
     if os.environ.get("HANDON_TEST_GAMES") is not None:
         return [g for g in os.environ["HANDON_TEST_GAMES"].split(",") if g]
-    try:
-        import handover
-        return handover.games_running()
-    except Exception:  # noqa: BLE001
-        return []
+    import programs
+    names, sure = programs.games()
+    return names if sure else names + [programs.UNKNOWN]      # not sure keeps the window open (F-619)
 
 
 def light_line():

@@ -1437,6 +1437,10 @@ dumps of its class layout).
   disproved.
 - **`/pd` never calls the live tools.** It may read what a live session saved (dumps, listings) and UEVR-MCP's commands
   that read the game's .exe with nothing running (`ps-resolve`, `ps-symbols`, `ps-xref`, `ps-disasm`).
+- **Who can reach it.** The plugin listens on this PC only, but praydog's version answered every web page as well, so a
+  page open in the browser could have read or steered the running game (F-645). `engine-mcp.py game re` puts in a copy
+  that refuses any request carrying a web page's address; `status` names a game that still holds an older copy. Programs
+  on the PC itself can always reach it: take the plugin out of a game that is only played.
 - **One at a time.** Both answer on the same port, so only one game with either plugin runs on a PC at once (section 3a
   already allows only one running app).
 - UEVR-MCP's dumper mode (`game uevr <exe> --dumper`) turns UEVR's VR drawing off for that game: for dumping only, and

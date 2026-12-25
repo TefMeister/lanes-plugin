@@ -45,6 +45,10 @@ was on the PC's clock (`start_ms`, milliseconds since 1970: the moment OBS confi
 says it had already run), when it stopped, which game and which window. BeG0nE lines a jitter log up with it by that
 clock and cuts the jittery seconds out as frames (begone/camera-jitter/frames.py).
 
+YOUR OWN OBS (0.141.1): when OBS is recording or streaming something you started, or shows its crash box and was not opened
+by the recorder, nothing is started, stopped or closed. In the recorder's own scene set every sound but the game's is muted
+before a recording starts (F-633, F-634).
+
 THE GUARD (0.77.0): every `start` leaves a quiet guard that looks at OBS every 5 s while it records. If OBS closes,
 crashes (its crash boxes are closed for you) or stops recording mid-session, the guard writes when and why into
 %LOCALAPPDATA%\obs-rec-breaks.log, which the jitter reports quote, and starts a fresh recording if the game is still
@@ -54,7 +58,7 @@ open. After an unclean close OBS asks "Crash Detected" on its next start and nev
 Needs: OBS 28+ with its WebSocket server on (Tools -> WebSocket Server Settings; the password is read from OBS's own
 config file, never copied anywhere), and `pip install obsws-python`.
 """
-import ctypes, ctypes.wintypes as W, json, os, sys, time
+import ctypes, ctypes.wintypes as W, json, os, re, sys, time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
@@ -120,11 +124,11 @@ def apply_options(a):
     """--size WxH|native, --fps N, --mbps N (Developer PC 2026-11-20: at 1280x720 with the presets the sky's fine
     grain was lost, 0.19 left of 0.83, so the video showed rings the game does not have; native size at a fixed
     60 Mbps kept it, 0.84). Sets the module's settings for this run and returns the arguments without them."""
-    global VIDEO_W, VIDEO_H, FPS, REC_MBPS
+    global VIDEO_W, VIDEO_H, FPS, REC_MBPS, STARTED_BY
     out, i = [], 0
     while i < len(a):
         k = a[i]
-        if k in ("--size", "--fps", "--mbps") and i + 1 < len(a):
+        if k in ("--size", "--fps", "--mbps", "--by") and i + 1 < len(a):
             v = a[i + 1]
             if k == "--size":
                 if v.lower() == "native":
@@ -134,6 +138,8 @@ def apply_options(a):
                     if not (w.isdigit() and h.isdigit()):
                         sys.exit("obs-rec: --size is WIDTHxHEIGHT (e.g. 3440x1440) or native")
                     VIDEO_W, VIDEO_H = int(w), int(h)
+            elif k == "--by":
+                STARTED_BY = v
             elif k == "--fps":
                 if not v.isdigit():
                     sys.exit("obs-rec: --fps is a whole number")
@@ -149,6 +155,7 @@ def apply_options(a):
         i += 1
     return out
 CONNECT_TRIES, CONNECT_GAP_S = 40, 0.5
+STARTED_BY = "hand"          # who asked for the recording: "rider" for the automatic ones, which video_tidy takes off again (F-635)
 START_CHECKS, START_CHECK_GAP_S = 10, 0.5   # up to 5 s for the recording to really begin
 CLOSE_CHECKS, CLOSE_CHECK_GAP_S = 10, 0.5   # up to 5 s for OBS to close politely (the recording is saved by then)
 SIM_TITLE = "OpenXR Simulator"     # the simulator's preview window title starts with this (read from its dll)
@@ -269,17 +276,38 @@ def clear_crash_marks():
             except OSError:
                 pass
 
+def obs_pids():
+    out = hidden.run(["tasklist", "/fi", "imagename eq obs64.exe", "/fo", "csv", "/nh"], capture_output=True,
+                     creationflags=NO_WINDOW, text=True).stdout
+    return [int(p) for p in re.findall(r'^"obs64\.exe","(\d+)"', out or "", re.M | re.I)]
+
+def close_ours(state, force=True):
+    """0.141.1 (F-633): close the OBS the recorder itself opened, never one the person opened. False when none is ours."""
+    pids = obs_pids()
+    ours = [p for p in pids if p == state.get("obs_pid")] if state.get("obs_pid") else pids if state.get("we_started_obs") else []
+    for p in ours:
+        hidden.run(["taskkill"] + (["/f"] if force else []) + ["/pid", str(p)], capture_output=True, creationflags=NO_WINDOW)
+    return bool(ours)
+
+def in_use(cl):
+    """what the person's own OBS is busy with ("recording", "streaming"), or "" """
+    for what, ask in (("recording", cl.get_record_status), ("streaming", cl.get_stream_status)):
+        if ask().output_active: return what
+    return ""
+
 def ensure_obs(state):
     # only waiting on the crash question, or crashed with its box up (0.113.2: "OBS has crashed!" after the 13:00 crash on
     # 2026-11-12 sat there an hour, and every start in between found an OBS that could not answer): start it again
     if obs_running() and (obs_stuck() or crash_boxes()):
-        hidden.run(["taskkill", "/f", "/im", "obs64.exe"], capture_output=True, creationflags=NO_WINDOW)
+        if not close_ours(state):
+            sys.exit("OBS is open and shows its crash box. The recorder did not open it, so it is left alone: answer the box "
+                     "(or close OBS), then start again")
         time.sleep(2)
     if not obs_running():
         clear_crash_marks()
-        hidden.Popen([OBS_EXE, "--minimize-to-tray", "--disable-shutdown-check", "--disable-updater"],
+        p = hidden.Popen([OBS_EXE, "--minimize-to-tray", "--disable-shutdown-check", "--disable-updater"],
                          cwd=os.path.dirname(OBS_EXE))
-        state["we_started_obs"] = True
+        state["we_started_obs"], state["obs_pid"] = True, getattr(p, "pid", None)
         time.sleep(3)
     return connect()
 
@@ -462,6 +490,26 @@ def split_target(t):
     exe, _, want = t.partition(":")
     return exe, (want or None)
 
+def only_game_sound(cl):
+    """0.141.1 (F-634): a new scene set gets OBS's own microphone and desktop sound by itself on some PCs. Everything in ours
+    that can sound is muted but the game's, and looked at again; what cannot be muted stops the start."""
+    names = [i["inputName"] for i in cl.get_input_list().inputs]
+    special = cl.get_special_inputs()          # OBS's own desktop sound 1-2 and microphones 1-4 (None = not there)
+    names += [v for v in (getattr(special, k) for k in special.attrs()) if v]
+    muted = []
+    for n in dict.fromkeys(names):
+        if n == SRC_AUDIO: continue
+        try:
+            was = cl.get_input_mute(n).input_muted
+        except Exception:            # noqa: BLE001 - a picture source: it has no sound to mute
+            continue
+        if was: continue
+        cl.set_input_mute(n, True)
+        if not cl.get_input_mute(n).input_muted:
+            sys.exit(f"not recording: OBS would also record the sound of {n!r}, and it cannot be muted")
+        muted.append(n)
+    return muted
+
 def cmd_start(exe, label, project, cls=None, also=None):
     if not take_start_lock():
         print(f"CLASH GUARD: another recorder start has been running for over {START_LOCK_WAIT_S // 60} min, so this "
@@ -484,6 +532,11 @@ def _start(exe, label, project, cls=None, also=None):
               f"{cur.get('since', '?')}), so a second recording does not start. Stop that one first: obs-rec.py stop")
         sys.exit(1)
     cl = ensure_obs(state)
+    wait_ready(cl)
+    busy = in_use(cl)          # 0.141.1 (F-633): it used to stop the person's own recording and switch their scenes
+    if busy:
+        print(f"OBS is {busy} something that was started by hand, so nothing is recorded here and it is left alone")
+        sys.exit(1)
     ensure_setup(cl, state)
     save_state(state)   # so `done` can put the user's own setup back even if the start fails below
     folder = os.path.join(REC_ROOT, project)
@@ -496,11 +549,13 @@ def _start(exe, label, project, cls=None, also=None):
     mirror = not also and not sim and mirror_ready(cl) and point_second(cl, None, folder, label, kind=MIRROR_KIND)
     if not mirror:
         point_second(cl, window_spec(*split_target(also), sim=None) if also else sim, folder, label)
+    muted = only_game_sound(cl)
+    if muted: print("  muted, so only the game is heard: " + ", ".join(muted))
     start_ms = start_recording(cl)
     if sim: also = SIM_LABEL
     if mirror: also = MIRROR_LABEL
     state["recording"] = {"exe": exe, "label": label, "folder": folder, "also": also, "since": time.strftime("%H:%M:%S"),
-                          "project": project, "start_ms": start_ms}
+                          "project": project, "start_ms": start_ms, "by": STARTED_BY}
     save_state(state)
     print(f"RECORDING {exe}{' + ' + also if also else ''} -> {folder} ({label})")
     start_guard()
@@ -644,13 +699,16 @@ def cmd_guard():
             log_break(rec, "OBS recording guard: " + mark, False)
             return
         if crash_boxes() or not obs_running() or why == "OBS stopped answering":
-            hidden.run(["taskkill", "/f", "/im", "obs64.exe"], capture_output=True, creationflags=NO_WINDOW)   # clears the boxes too
+            if not close_ours(load_state()) and obs_running():   # (closing it clears the boxes too)
+                drop_recording_state()
+                log_break(rec, why + "; OBS was opened by hand, so it was left alone", False)
+                return
             time.sleep(2)
         game_open = window_spec(rec.get("exe", ""), must=False) is not None
         if game_open:
             state = load_state(); state.pop("recording", None); save_state(state)
             r = hidden.run([sys.executable, os.path.abspath(__file__), "start", rec["exe"], rec["label"],
-                                "--game", rec.get("project", "")], capture_output=True, text=True, timeout=GUARD_RESTART_S)
+                                "--game", rec.get("project", ""), "--by", rec.get("by") or "hand"], capture_output=True, text=True, timeout=GUARD_RESTART_S)
             log_break(rec, why, r.returncode == 0)
         else:
             state = load_state(); state.pop("recording", None); save_state(state)
@@ -706,7 +764,7 @@ def write_sidecars(path, rec, stop_ms=None):
         try:
             json.dump({"start_ms": rec["start_ms"], "stop_ms": stop_ms, "exe": rec.get("exe"), "label": rec.get("label"),
                        "project": rec.get("project"), "window": window, "file": os.path.basename(f),
-                       "fps": FPS}, open(f + ".json", "w"), indent=1)
+                       "fps": FPS, "by": rec.get("by") or "hand"}, open(f + ".json", "w"), indent=1)
         except OSError:
             pass
     return second
@@ -717,6 +775,8 @@ def cmd_stop():
     if not cl.get_record_status().output_active:
         state.pop("recording", None); save_state(state)   # 0.126.0 (issue #17): asked to stop, so no guard restarts it
         print("not recording"); return
+    if not state.get("recording"):
+        print("OBS is recording something that was not started here, so it is left alone (stop it in OBS)"); return
     stop_ms = int(time.time() * 1000)
     path = cl.stop_record().output_path
     rec = state.pop("recording", {}); save_state(state)
@@ -731,6 +791,8 @@ def cmd_done():
     state = load_state()
     if obs_running():
         cl = connect()
+        if not state.get("recording") and in_use(cl):
+            print("OBS is busy with something that was started by hand: nothing touched. Run `done` again afterwards"); return
         if cl.get_record_status().output_active:
             stop_ms = int(time.time() * 1000)
             path = cl.stop_record().output_path
@@ -744,13 +806,12 @@ def cmd_done():
             cl.set_current_scene_collection(state["prev_collection"])
         if state.get("prev_profile"): cl.set_current_profile(state["prev_profile"])
         time.sleep(1)
-        if state.get("we_started_obs"):
-            hidden.run(["taskkill", "/im", "obs64.exe"], capture_output=True, creationflags=NO_WINDOW)
+        if state.get("we_started_obs") and close_ours(state, force=False):
             for _ in range(CLOSE_CHECKS):   # started minimised to the tray, OBS can ignore a polite close
                 time.sleep(CLOSE_CHECK_GAP_S)
                 if not obs_running(): break
             else:
-                hidden.run(["taskkill", "/f", "/im", "obs64.exe"], capture_output=True, creationflags=NO_WINDOW)
+                close_ours(state)
     print("OBS back to", state.get("prev_profile", "its own profile"))
     try: os.remove(STATE)
     except OSError: pass

@@ -123,15 +123,104 @@ R.connect = lambda: "client"
 R.time = SimpleNamespace(sleep=lambda s: None, time=time.time, strftime=time.strftime, localtime=time.localtime)
 R.subprocess = SimpleNamespace(run=lambda a, **k: ran.append(a), Popen=lambda a, **k: popened.append(a))
 R.hidden = R.subprocess                    # 0.125.1: obs-rec starts programs through hidden.py
-st = {}
+real_pids, R.obs_pids = R.obs_pids, lambda: [4242]
+st = {"we_started_obs": True, "obs_pid": 4242}
 cl = R.ensure_obs(st)
-check(any("taskkill" in a[0] for a in ran), "an OBS showing \"OBS has crashed!\" is closed before the start goes on")
+check(any("taskkill" in a[0] and "4242" in a and "/im" not in a for a in ran), "an OBS showing \"OBS has crashed!\" is closed before the start goes on")
 check(len(popened) == 1 and st.get("we_started_obs") and cl == "client", "and started fresh, then reached")
 ran.clear(); popened.clear()
 R.crash_boxes = lambda: []
 R.obs_running = lambda: True
 R.ensure_obs({})
 check(not ran and not popened, "a healthy OBS is left alone")
+
+# ----- 0.141.1 (F-633): the person's own OBS is never closed, stopped or switched -----
+
+
+def leaves(f, *a):
+    try:
+        f(*a)
+    except SystemExit as e:
+        return str(e.code or "exit")
+    return ""
+
+
+R.crash_boxes = lambda: ["OBS has crashed!"]
+for whose in ({}, {"we_started_obs": True, "obs_pid": 77}):
+    ran.clear(), popened.clear()
+    said = leaves(R.ensure_obs, dict(whose))
+    check("left alone" in said and not ran and not popened, "a crash box on an OBS the recorder did not open: left alone, and said")
+R.crash_boxes = lambda: []
+R.subprocess.run = lambda a, **k: SimpleNamespace(stdout='"obs64.exe","4242","Console","1","200 K"\n"obs64.exe","99","Console","1","2 K"\n')
+check(real_pids() == [4242, 99], "the running OBS programs are read by number")
+R.subprocess.run = lambda a, **k: ran.append(a)
+
+
+class Obs:
+    """an OBS that answers like the real one; what was changed in it is written down"""
+    def __init__(self, recording=False, streaming=False, sounds=(), stubborn=()):
+        self.recording, self.streaming, self.did = recording, streaming, []
+        self.sounds, self.stubborn = dict(sounds), stubborn
+
+    def get_record_status(self):
+        return SimpleNamespace(output_active=self.recording, output_duration=0)
+
+    def get_stream_status(self):
+        return SimpleNamespace(output_active=self.streaming)
+
+    def stop_record(self):
+        self.did.append("stop")
+        self.recording = False
+        return SimpleNamespace(output_path="")
+
+    def start_record(self):
+        self.did.append("start")
+        self.recording = True
+
+    def get_input_list(self):
+        return SimpleNamespace(inputs=[{"inputName": R.SRC_VIDEO}, {"inputName": R.SRC_AUDIO}])
+
+    def get_special_inputs(self):
+        return SimpleNamespace(attrs=lambda: ["desktop1", "mic1", "mic2"], desktop1="Desktop Audio", mic1="Mic/Aux", mic2=None)
+
+    def get_input_mute(self, name):
+        if name not in self.sounds:
+            raise RuntimeError("no sound in it")
+        return SimpleNamespace(input_muted=self.sounds[name])
+
+    def set_input_mute(self, name, on):
+        self.did.append("mute " + name)
+        if name not in self.stubborn:
+            self.sounds[name] = on
+
+    def __getattr__(self, name):          # anything else that would change the person's setup
+        return lambda *a, **k: self.did.append(name) or SimpleNamespace()
+
+
+R.STATE = os.path.join(T, "state.json")
+R.save_state({})
+R.wait_ready = lambda cl: None
+for kind in ("recording", "streaming"):
+    theirs = Obs(**{kind: True})
+    R.ensure_obs = lambda state: theirs
+    check(leaves(R._start, "game.exe", "begone", "g") and not theirs.did, "the person's own %s goes on, nothing is started or switched" % kind)
+    R.connect = lambda: theirs
+    R.cmd_done()
+    check(not theirs.did, "... `done` leaves it alone too")
+theirs = Obs(recording=True)
+R.cmd_stop()
+check(not theirs.did, "... and so does `stop`")
+R.save_state({"recording": {"label": "x"}})
+R.cmd_stop()
+check(theirs.did == ["stop"], "a recording of our own is stopped as before")
+
+# ----- 0.141.1 (F-634): only the game can be heard -----
+fresh = Obs(sounds={"Desktop Audio": False, "Mic/Aux": False, R.SRC_AUDIO: False})
+check(R.only_game_sound(fresh) == ["Desktop Audio", "Mic/Aux"] and not fresh.sounds[R.SRC_AUDIO], "a microphone and the desktop's sound are muted, the game's is not")
+check(R.only_game_sound(fresh) == [] and len(fresh.did) == 2, "... once")
+check("cannot be muted" in leaves(R.only_game_sound, Obs(sounds={"Mic/Aux": False}, stubborn=("Mic/Aux",))), "one that stays loud stops the recording")
+check(src.index("only_game_sound(cl)\n") < src.index("start_ms = start_recording(cl)\n    if sim"), "looked at before every recording starts")
+check(R.apply_options(["start", "g.exe", "begone", "--by", "rider"]) == ["start", "g.exe", "begone"] and R.STARTED_BY == "rider", "the rider says that it asked")
 
 # 0.119.0: size, frame rate and a fixed bitrate (Developer PC 2026-11-20, the sky's grain lost at 720p with the presets)
 check(R.rate_settings() == [], "no --mbps: the preset stays")

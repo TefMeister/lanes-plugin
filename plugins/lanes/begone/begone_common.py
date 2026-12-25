@@ -49,6 +49,22 @@ def home():
     return h if h else DEFAULT_HOME
 
 
+def programs(psutil, attrs):
+    """psutil.process_iter, without yesterday's names (F-615, 2026-12-25). psutil keeps each program it has seen, name and
+    path included, and looks a number up only once: when a program closed and a game got its number between two looks, the
+    game stood there under the old name and was never collected. Asking each one is_running() finds the reused numbers; it
+    costs about 3 ms for 350 programs."""
+    for p in psutil.process_iter(attrs):
+        try:
+            if not p.is_running():
+                info = p.info
+                p = psutil.Process(info["pid"]) if "pid" in info else psutil.Process(p.pid)
+                p.info = p.as_dict(attrs=attrs)
+        except psutil.Error:
+            continue
+        yield p
+
+
 def tools():
     """Every tool: its tool.json plus 'dir' (the code folder). Sorted by folder name."""
     out = []

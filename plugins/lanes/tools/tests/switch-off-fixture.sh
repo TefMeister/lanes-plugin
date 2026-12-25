@@ -23,7 +23,7 @@ fail() { N=$((N+1)); printf '  FAIL  %s\n' "$1"; FAILED=1; }
 has()  { case "$2" in *"$1"*) ok "$3" ;; *) fail "$3 (expected: $1)" ;; esac; }
 hasnt(){ case "$2" in *"$1"*) fail "$3 (did NOT expect: $1)" ;; *) ok "$3" ;; esac; }
 
-export LANES_STATE_DIR="$T/state" LANES_CONFIG="$T/lanes.conf" LANES_SWITCH_OFF_SKIP="board,games"
+export LANES_STATE_DIR="$T/state" LANES_CONFIG="$T/lanes.conf" LANES_SWITCH_OFF_SKIP="board,games,notice" LANES_SWITCH_OFF_COUNT_S=0.2 LANES_SWITCH_OFF_INLINE=1
 printf 'shutdown_guard = on\n' > "$T/lanes.conf"
 mkdir -p "$T/state/projects-held" "$T/state/clash" "$T/lanes-sessions"
 printf 'began me 2026-11-14 10:00 +0200\ndone me 2026-11-14 10:00 +0200\ndone other 2026-11-14 10:00 +0200\n' \
@@ -39,12 +39,37 @@ now_s() { "$PY" -c "import time; print(time.time())"; }
 
 echo "all clear"
 out=$(LANES_SWITCH_OFF_SAVE_CMD="$SAVED" so check --session me); has "nothing stops it" "$out" "check: clear when nothing runs"
-out=$(LANES_SWITCH_OFF_SAVE_CMD="$SAVED" so now --session me); has "switches off in" "$out" "now: switches off when clear"
+out=$(LANES_SWITCH_OFF_SAVE_CMD="$SAVED" so now --session me); has "the countdown ran, done" "$out" "now: switches off when clear"
 [ -f "$OFF" ] && ok "the switch-off command ran" || fail "the switch-off command ran"
 [ "$(tr -d '\r' < "$OFF" | tr '\n' ' ')" = "end off " ] && ok "the session's end steps ran first, then the switch-off" \
   || fail "the session's end steps ran first, then the switch-off (got: $(cat "$OFF"))"
 has "end steps for session me before the switch-off: done" "$(cat "$T/state/switch-off.log")" "the log names the end steps"
 rm -f "$OFF"
+
+echo "the countdown is ours (0.141.1, F-636): it can be taken back, and what starts meanwhile stops it"
+( sleep 2; so cancel >/dev/null ) &
+out=$(LANES_SWITCH_OFF_COUNT_S=30 LANES_SWITCH_OFF_SAVE_CMD="$SAVED" so now --session me); wait
+has "NOT done" "$out" "cancel during the countdown stops it"
+grep -q off "$OFF" 2>/dev/null && fail "nothing was switched off after the cancel" || ok "nothing was switched off after the cancel"
+( sleep 1; printf '{"session": "other", "last": %s}' "$(now_s)" > "$T/state/projects-held/late.json" ) &
+out=$(LANES_SWITCH_OFF_COUNT_S=4 LANES_SWITCH_OFF_SAVE_CMD="$SAVED" so now --session me); wait
+has "NOT done" "$out" "a session that began work during the countdown stops it"
+has "something started during the countdown" "$(cat "$T/state/switch-off.log")" "... and the log says so"
+grep -q off "$OFF" 2>/dev/null && fail "nothing was switched off then either" || ok "nothing was switched off then either"
+rm -f "$T/state/projects-held/late.json" "$OFF"
+"$PY" - "$TOOLS" <<'EOF'
+import os, sys
+sys.path.insert(0, sys.argv[1])
+os.environ.pop("LANES_SWITCH_OFF_CMD", None)
+import switch_off as S
+told = []
+S.run = lambda cmd, timeout=0: (told.append(cmd), (0, ""))[1]
+S.tell_the_system(False)
+waits = [told[0][i + 1] for i, w in enumerate(told[0]) if w == "/t"]
+sys.exit(0 if waits in (["0"], []) and "/f" not in told[0] else 1)
+EOF
+[ $? = 0 ] && ok "Windows gets no waiting time and no force: either would close programs with unsaved work" \
+  || fail "Windows gets no waiting time and no force"
 
 echo "the asking session has not run its close-out (0.113.7)"
 out=$(LANES_SWITCH_OFF_SAVE_CMD="$SAVED" so now --session fresh)

@@ -333,7 +333,7 @@ def cmd_pre():
     held = handover.claims_held(board, me)
     project = project_of(inp, conf, held)
     rows = handover.scan_roots(handover.roots_from(conf))
-    unsaved = ["%s: %s" % (r["name"], handover.problem_text(r, short=True)) for r in rows if r["problem"]]
+    unsaved = ["%s: %s" % (r["name"], handover.problem_text(r, short=True)) for r in rows if r["problem"] or r.get("unread")]
     step = next_step(board, project)
     copy = keep_transcript(inp, conf)
     asks, reply = conversation_tail(inp.get("transcript_path") or "")

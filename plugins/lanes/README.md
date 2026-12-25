@@ -90,9 +90,9 @@ README rather than exempting it.
 - Work loss under a lane collision: **`[measured 2026-09-02, n=1 sandbox replay]`** — structurally
   impossible short of `git gc --prune=now`. A collision costs minutes, not work.
 
-**Where it is up to:** the bar for going public is in `docs/RELEASE-CHECKLIST.md`, and the
-faults found so far — five, all fixed — are in `docs/FAULTS.md`. Neither is a summary; both
-are the working record.
+**Where it is up to:** Lanes is public and still before version 1.0. The bar it had to clear first is in
+`docs/RELEASE-CHECKLIST.md`, the first faults found are in `docs/FAULTS.md`, and what every version
+since then fixed or added is in `CHANGELOG.md`.
 
 **`n=1` is not "verified".** The honest headline today is *"it has run clean four-ways once, and
 two-ways repeatedly."* This README's numbers get updated as the count grows. (Lanes has been public
@@ -185,7 +185,7 @@ configured the hook stays completely silent — it never makes a session start w
 | `tools/owed.sh` | work only one named machine can do, queued for that machine (`add` / `list` / `show` / `done`) |
 | `tools/tests/` | `smoke-test.sh` and `hooks-test.sh` — run both after touching anything |
 | `docs/FAULTS.md` | every fault found, what it would have done, and what stops it coming back |
-| `docs/RELEASE-CHECKLIST.md` | the countable bar this has to clear before it goes public |
+| `docs/RELEASE-CHECKLIST.md` | the countable bar this had to clear before it went public |
 
 ### Work only your OTHER computer can do
 

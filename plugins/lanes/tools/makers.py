@@ -472,6 +472,9 @@ def get_animate(log):
     source("VAST-AI-Research/SkinTokens", st, log)
     py = os.path.join(st, ".venv", "Scripts", "python.exe")
     if not os.path.isfile(py):
+        if not FAKE:                                     # F-631: looked at before it runs the first time
+            import safe_parts
+            say(safe_parts.python(uv, "3.11", env["UV_PYTHON_INSTALL_DIR"], env), log)
         run([uv, "venv", "--python", "3.11", os.path.join(st, ".venv")], log, cwd=st, env=env)
     packages(py, "animate", log, uv, env)
     fma = os.path.join(folder, "free-mod-animations")

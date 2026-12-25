@@ -4,7 +4,8 @@ guard (0.112.0, 2026-11-12, extra `shutdown_guard`).
 Why: on 2026-11-12 a session on the Developer PC switched it off with `shutdown` four minutes after its own job ended,
 while another window had not run its end steps and a build was never pushed. tools/switch_off.py switches off only
 when every session has finished and saved, and can wait for them. `shutdown /a` (stop a countdown) is let through.
-Never fails closed: any error lets the command through.
+0.141.1 (F-641): words that are only searched for, printed, noted or written to a file are not a switch-off
+(tools/cmd_text.py), nor is a sentence or a remark in a script. Never fails closed: any error lets the command through.
 """
 import json
 import os
@@ -33,6 +34,17 @@ SCRIPT = re.compile(r"""(?:"([^"\n]+\.(?:ps1|bat|cmd|py|pyw|vbs|sh|js))"|'([^'\n
                     r"""|([^\s"';&|<>()]+\.(?:ps1|bat|cmd|py|pyw|vbs|sh|js)))(?=[\s"';&|)]|$)""", re.I)
 SCRIPT_MAX_BYTES = 1024 * 1024
 SCRIPTS_LOOKED_AT = 10
+
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import cmd_text  # noqa: E402
+REMARK = re.compile(r"\s*(?:#|::|//|rem\s)", re.I)
+PROGRAMS = "shutdown|(?:stop|restart)-computer|systemctl"
+
+
+def python_switches_off(lines):
+    """0.141.1 (F-641): what a Python program could hand to a shell, or call by name; a sentence that mentions it is fine"""
+    return any(is_bare(x) for x in cmd_text.commands_named(lines, PROGRAMS)) or any(OTHER.fullmatch(x) for x in lines)
 
 
 def is_bare(cmd):
@@ -67,7 +79,12 @@ def scripts_with_switch_off(cmd, cwd):
                 text = f.read()
         except OSError:
             continue
-        if any(is_bare(line) for line in text.splitlines()):
+        lines = cmd_text.python_commands(text) if path.lower().endswith((".py", ".pyw")) else None
+        if lines is not None:
+            found = python_switches_off(lines)
+        else:
+            found = any(is_bare(line) for line in text.splitlines() if not REMARK.match(line))
+        if found:
             out.append(os.path.basename(path))
     return out
 
@@ -80,7 +97,8 @@ def main():
     if data.get("tool_name") not in ("Bash", "PowerShell"):
         return
     cmd = (data.get("tool_input") or {}).get("command") or ""
-    bare = is_bare(cmd)
+    bare = (is_bare(cmd_text.runs(cmd, data.get("tool_name") == "PowerShell"))
+            or python_switches_off(cmd_text.fed_to_python(cmd)))
     scripts = [] if bare else scripts_with_switch_off(cmd, data.get("cwd") or "")
     if not bare and not scripts:
         return

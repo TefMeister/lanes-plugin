@@ -153,7 +153,8 @@ do it, tell the person in one line where it stood and what it wanted, and do not
 it, and "Not now" to an update quiets that version for good. Updates of things already installed (steps 6-8,
 `newer` true) are not offers of something new and are asked when a newer version appears.
 
-Never update without a yes in this session. A yes from an earlier session does not count.
+Never update without a yes in this session; a yes from an earlier session does not count. The one exception is the extra
+`auto_update`: switching it on was the person's yes to every update from then on, until they switch it off.
 
 ## Last step: give back the clash guard's lock
 

@@ -56,6 +56,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import zlib
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 try:
@@ -71,7 +72,11 @@ PRIVATE = os.path.join(STATE, "private-words.txt")
 AUDIT_SEEN = os.path.join(STATE, "privacy-audit-told.txt")   # commit ids the session-start audit already reported
 CONF = os.environ.get("LANES_CONFIG") or os.path.join(HOME, ".claude", "lanes.conf")
 HOOK_NAMES = ("pre-commit", "commit-msg", "prepare-commit-msg", "post-commit", "post-checkout", "post-merge",
-              "post-rewrite", "pre-rebase", "pre-push", "reference-transaction")
+              "post-rewrite", "pre-rebase", "pre-push", "reference-transaction",
+              # 0.141.1 (F-626): a repo's own hooks of these kinds had stopped working (git looks in one folder only)
+              "pre-merge-commit", "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-auto-gc", "sendemail-validate",
+              "pre-receive", "update", "post-receive", "post-update", "push-to-checkout")
+VISIBILITY_KEPT_S = 24 * 3600
 ALLOW_MARKS = ("privacy-guard:allow", "scrub-scan:allow")
 PLACEHOLDERS = {"user", "username", "you", "yourname", "your-name", "name", "someone", "example", "me", "x", "xx",
                 "test", "runner", "ci", "home", "root", "admin", "public", "default", "all users", "default user",
@@ -189,15 +194,21 @@ def check_line(line, ws, display):
     return sorted(set(why))
 
 
-def visibility(cwd=None):
-    """public / private / unknown, cached per repository in its own git settings."""
-    v = git("config", "--local", "lanes.visibility", cwd=cwd).strip()
-    if v in ("public", "private"):
+def visibility(cwd=None, fresh=False):
+    """public / private / unknown. GitHub's answer is kept for a day in the repository's own git settings; a push always asks
+    (0.141.1, F-626: it was kept for ever, so a repo made public later went on under the milder private rules)."""
+    kept = dict(re.findall(r"^lanes\.(visibility(?:at)?) (\S+)$", git(
+        "config", "--local", "--get-regexp", r"^lanes\.visibility", cwd=cwd), re.M))
+    v, at = kept.get("visibility", ""), kept.get("visibilityat", "")
+    v = v if v in ("public", "private") else ""
+    young = at.isdigit() and 0 <= time.time() - int(at) < VISIBILITY_KEPT_S
+    if v and young and not fresh:
         return v
+    before = v
     url = git("remote", "get-url", "origin", cwd=cwd).strip()
     m = re.search(r"github\.com[:/]+([^/]+/[^/]+?)(?:\.git)?/?$", url)
     if not m:
-        return "private" if not url else "unknown"   # no remote at all: nothing is published from here
+        return v or ("private" if not url else "unknown")   # no remote at all: nothing is published from here
     try:
         r = hidden.run(["gh", "repo", "view", m.group(1), "--json", "visibility", "-q", ".visibility"],
                            capture_output=True, text=True, timeout=20)
@@ -206,8 +217,10 @@ def visibility(cwd=None):
         v = ""
     if v in ("public", "private"):
         git("config", "--local", "lanes.visibility", v, cwd=cwd)
+        git("config", "--local", "lanes.visibilityAt", str(int(time.time())), cwd=cwd)
         return v
-    return "unknown"
+    # GitHub does not answer: a commit goes by the last answer (its push asks again), a push only by one from today
+    return before if before and (young or not fresh) else "unknown"
 
 
 def report(findings, what):
@@ -457,7 +470,7 @@ def cmd_push(remote_url):
     also what stops an old copy from pushing the old history back."""
     if "github.com" not in (remote_url or ""):
         return 0
-    public = visibility() != "private"
+    public = visibility(fresh=True) != "private"
     ws, display = words(public), conf_value("display_name").lower()
     findings, seen = [], set()
     for line in sys.stdin.read().splitlines():
@@ -772,7 +785,7 @@ case "$name" in
 esac
 prev=$(cat "$(dirname "$0")/.previous" 2>/dev/null)
 if [ -n "$prev" ] && [ -x "$prev/$name" ]; then exec "$prev/$name" "$@"; fi
-gd=$(git rev-parse --git-dir 2>/dev/null)
+gd=$(git rev-parse --git-common-dir 2>/dev/null)
 if [ -z "$prev" ] && [ -n "$gd" ] && [ -x "$gd/hooks/$name" ]; then exec "$gd/hooks/$name" "$@"; fi
 exit 0
 """

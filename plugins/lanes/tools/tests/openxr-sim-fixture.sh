@@ -79,6 +79,13 @@ out="$(LANES_CONFIG="$T/c.conf" run status --json)"
 check "two copies: the old default one makes it 'newer'" '[[ "$out" == *"\"newer\": true"* ]]'
 LANES_CONFIG="$T/c.conf" run install >/dev/null
 check "install updates both copies, each from its own source" 'grep -q "fork v9.1" "$T/elsewhere/lanes-release.txt" && grep -q "original v9.0" "$T/default/lanes-release.txt"'
+# 0.141.2 (F-619): a copy nothing points at that somebody unpacked themselves is theirs; one with Lanes' note is brought along
+mkdir -p "$T/drive/theirs" "$T/drive/ours"
+for d in theirs ours; do printf 'their own build' > "$T/drive/$d/openxr_simulator.dll"; done
+printf 'original v8.0\n' > "$T/drive/ours/lanes-release.txt"
+out="$(LANES_OPENXRSIM_SEARCH="$T/drive" run install)"
+check "a stray copy Lanes put there is updated" 'grep -q "original v9.0" "$T/drive/ours/lanes-release.txt"'
+check "somebody's own stray copy is left alone and named" '[ "$(cat "$T/drive/theirs/openxr_simulator.dll")" = "their own build" ] && [[ "$out" == *"Left alone"* && "$out" == *"--to"* ]]'
 run decline >/dev/null
 out="$(run status --json)"
 check "decline is remembered" '[[ "$out" == *"\"declined\": true"* ]]'

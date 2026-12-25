@@ -62,9 +62,34 @@ PASSED = [
     ("a search", "grep -n shutdown $FILE"),   # (a search for the whole phrase `shutdown /s` is refused, as before)
     ("a message", "echo shutdown done"), ("a commit message", "git commit -m shutdown-guard"),
     ("a log search", "git log --grep shutdown"), ("a file named so", "cat /tmp/shutdown.log"),
+    # F-641 (0.141.1): words that are searched for, noted, printed or written down
+    ("a search for the whole phrase", "grep -rn 'shutdown /s' docs | head"),
+    ("a search in PowerShell", "Select-String -Path x.py -Pattern \"shutdown.exe /s\""),
+    ("a fault row that quotes it", "python $T/faults.py add lanes 'the guard gives shutdown /s /t 180, which forces'"),
+    ("a commit message that quotes it", 'git commit -m "guard: shutdown /s with a time forces programs to close"'),
+    ("a note written to a file", "cat > note.md <<'EOF'\nshutdown /s /t 0\nEOF\ngit add note.md"),
+    ("a sentence in Python", "python - <<'EOF'\nrow = 'it runs shutdown /s /t 180, and that forces'  # shutdown /s\nEOF"),
 ]
 for what, cmd in PASSED:
-    check("passes: " + what, hook(cmd)[0] == 0)
+    check("passes: " + what, hook(cmd, "PowerShell" if "Select-String" in cmd else "Bash")[0] == 0)
+for what, cmd in (("after a search", "grep -n 'shutdown /s' x.txt; shutdown //s //t 0"),
+                  ("printed into a shell", "echo 'shutdown /s /t 0' | bash"),
+                  ("in a heredoc a shell reads", "bash <<'EOF'\nshutdown /s /t 0\nEOF"),
+                  ("in Python fed by a heredoc", "python - <<'EOF'\nimport os\nos.system('shutdown /s /t 0')\nEOF"),
+                  ("run inside a printed string", 'echo "$(shutdown /s /t 0)"'),
+                  ("behind an apostrophe in a remark", "grep x y # don't\nshutdown /s /t 0\n# it's")):
+    check("still refused: " + what, hook(cmd)[0] == 2)
+for name, body, code in (
+        ("row.py", "ROW = 'the guard gives Windows shutdown /s /t 180 (180 seconds)'  # shutdown /s\n", 0),
+        ("list.py", "import subprocess\nhow = '/s'\nsubprocess.run(['shutdown', how])\n", 2),
+        ("wrapped.py", "import os\nos.system('echo bye & cmd /c shutdown /s')\n", 2),
+        ("byname.py", "import ctypes\nctypes.windll.user32.ExitWindowsEx(1, 0)\n", 2),
+        ("writes.py", "open('off.bat', 'w').write('''echo bye\nshutdown /s /t 0\n''')\n", 2),
+        ("remark.sh", "# never: shutdown /s /t 0\necho hello\n", 0),
+        ("broken.py", "this is not python\nshutdown /s /t 0\n", 2)):
+    with open(os.path.join(T, name), "w", encoding="utf-8") as f:
+        f.write(body)
+    check("a script, %s: %s" % (name, "refused" if code else "passes"), hook("python %s" % name)[0] == code)
 
 with open(os.path.join(T, "off.ps1"), "w", encoding="utf-8") as f:
     f.write("Write-Host bye\nshutdown /s /t 0\n")

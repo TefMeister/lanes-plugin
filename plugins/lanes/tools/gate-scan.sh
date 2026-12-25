@@ -16,7 +16,8 @@
 #   show items the checker calls malformed, or pass a file the board renders
 #   wrongly. One parser, two output modes, no drift by construction.
 #
-# NEVER WRITES. Reports only.
+# NEVER WRITES to a board, a repo's files or GitHub. Reports only. The one thing it keeps is with --watch: what it saw last
+# time, in <board>/.gate-snapshot on this PC (never committed), so the next look can say what changed.
 #
 # Usage: gate-scan.sh [--check|--watch|--brief|--mine|--next] [--tag PD|USER|FLAT|VR-CLAUDE|VR-USER]
 #                     [path-to-board]

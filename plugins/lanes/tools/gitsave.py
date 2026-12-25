@@ -26,8 +26,10 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,10 +59,11 @@ def queue_file():
     return os.path.join(state_dir(), "git-queue.json")
 
 
-def git(repo, *args, timeout=GIT_TIMEOUT_S):
+def git(repo, *args, timeout=GIT_TIMEOUT_S, index=None):
+    """index: another staging list than the copy's own (a file's full path)"""
     try:
         return hidden.run(["git", "-C", repo] + list(args), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout)
+                          errors="replace", timeout=timeout, env=dict(os.environ, GIT_INDEX_FILE=index) if index else None)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(args, 124, "", "git %s took over %d s" % (args[0], timeout))
     except OSError as e:
@@ -394,6 +397,38 @@ def level(repo, timeout=GIT_TIMEOUT_S):
     return "the copy could not be brought level: %s" % (r.stderr.strip().splitlines() or ["?"])[-1][:160]
 
 
+def may_run_bit(repo, rel):
+    """does the staging list say of one of these files that it may be run (or no longer), unlike the newest step?"""
+    for line in git(repo, "diff", "--cached", "--raw", "--no-renames", "--", *rel).stdout.splitlines():
+        old, new = line.lstrip(":").split()[:2]
+        if new != "000000" and (old == "100755") != (new == "100755"):
+            return True
+    return False
+
+
+def commit_as_staged(repo, rel, message):
+    """0.141.1 (F-593): Windows keeps no may-run bit on the file itself, so `git commit -- <paths>`, which reads the files again,
+    lost the one set with `git update-index --chmod=+x` and left it behind as a staged change (release.sh then stopped).
+    Commits what the staging list says of these paths, and nothing else that stands in it: from a copy of the list."""
+    where = git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip()
+    fd, copy = tempfile.mkstemp(prefix="lanes-index-", dir=os.path.dirname(where))
+    os.close(fd)
+    try:
+        shutil.copyfile(where, copy)
+        staged = git(repo, "diff", "--cached", "--name-only", "--no-renames", "-z").stdout.split("\0")
+        ours = set(git(repo, "diff", "--cached", "--name-only", "--no-renames", "-z", "--", *rel).stdout.split("\0"))
+        others = [p for p in staged if p and p not in ours]
+        for n in range(0, len(others), 100):
+            r = git(repo, "--literal-pathspecs", "reset", "-q", "--", *others[n:n + 100], index=copy)
+            if r.returncode != 0:
+                return r
+        return git(repo, "commit", "-q", "-m", message, index=copy)
+    finally:
+        for left in (copy, copy + ".lock"):
+            if os.path.exists(left):
+                os.remove(left)
+
+
 def commit(repo, paths, message):
     """"done", "same" (nothing to save) or what git said"""
     rel = [os.path.relpath(p, repo).replace("\\", "/") if os.path.isabs(p) else p for p in paths]
@@ -402,7 +437,7 @@ def commit(repo, paths, message):
         return (a.stderr.strip().splitlines() or ["git add failed"])[-1][:200]
     if git(repo, "diff", "--cached", "--quiet", "--", *rel).returncode == 0:
         return "same"
-    c = git(repo, "commit", "-q", "-m", message, "--", *rel)
+    c = commit_as_staged(repo, rel, message) if may_run_bit(repo, rel) else git(repo, "commit", "-q", "-m", message, "--", *rel)
     return "done" if c.returncode == 0 else ((c.stderr + c.stdout).strip().splitlines() or ["git commit failed"])[-1][:200]
 
 

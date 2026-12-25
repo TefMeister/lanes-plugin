@@ -380,9 +380,14 @@ def hands_over():
 def git_commit(repo_path, msg):
     g = ["git", "-C", str(repo_path)]
     hidden.run(g + ["add", "--", IDEAS_DIR], check=True)
-    if hidden.run(g + ["diff", "--cached", "--quiet"]).returncode == 0:
+    # 0.141.1 (F-627): the ideas folder by name, or what another window had staged here was committed and uploaded with it
+    if hidden.run(g + ["diff", "--cached", "--quiet", "--", IDEAS_DIR]).returncode == 0:
         return
-    hidden.run(g + ["commit", "-q", "-m", f"{msg}\n\nLane: ideas"], check=True)
+    c = hidden.run(g + ["commit", "-q", "-m", f"{msg}\n\nLane: ideas", "--", IDEAS_DIR], capture_output=True, text=True,
+                   encoding="utf-8", errors="replace")
+    if c.returncode != 0:
+        print(f"  NOT SAVED {repo_path.name} ({((c.stderr + c.stdout).strip().splitlines() or ['git commit failed'])[-1][:160]})")
+        return
     if hands_over():
         parcel = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parcel.py")
         r = hidden.run([sys.executable, parcel, "send", repo_path.name], capture_output=True, text=True,

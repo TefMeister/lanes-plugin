@@ -210,5 +210,20 @@ for cmd, want in cases:
 r = subprocess.run([sys.executable, os.path.join(TOOLS, "gitsave.py"), "run", A, "--", sys.executable, "-c",
                     "import os,sys; sys.exit(7 if os.environ.get('LANES_GIT_HOLD') else 1)"])
 check(r.returncode == 7, "run: a script of ours runs inside the turn, its own exit code comes back")
+# ----- F-593 (0.141.1): the may-run bit of a new hook is saved with it, and nobody else's staged file goes along
+D = clone("d")
+git(D, "config", "core.fileMode", "false")
+put(D, "hook", "#!/bin/sh\n"), put(D, "theirs.txt", "half done\n"), put(D, "plain.txt", "x\n")
+git(D, "update-index", "--add", "--chmod=+x", "hook"), git(D, "add", "theirs.txt")
+r = G.save(D, ["hook", "plain.txt"], "a new hook")
+tree = git(D, "ls-tree", "origin/main", "hook", "plain.txt", "theirs.txt")
+check(r == ("pushed", "") and "100755 blob" in tree and "\thook" in tree and "\tplain.txt" in tree, "a new hook keeps its may-run bit (%s)" % (r,))
+check("theirs.txt" not in tree and git(D, "status", "--porcelain", "--", "hook", "plain.txt", "theirs.txt") == "A  theirs.txt", "another window's staged file stays staged, not saved")
+git(D, "update-index", "--chmod=+x", "plain.txt")
+r = G.save(D, ["plain.txt"], "the bit alone")
+check(r == ("pushed", "") and "100755" in git(D, "ls-tree", "origin/main", "plain.txt"), "the bit alone is a change worth saving")
+check(git(D, "status", "--porcelain", "--", "hook", "plain.txt", "theirs.txt") == "A  theirs.txt" and not [n for n in os.listdir(os.path.join(D, ".git")) if n.startswith("lanes-index")],
+      "and nothing is left behind")
+
 print("gitsave_test: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

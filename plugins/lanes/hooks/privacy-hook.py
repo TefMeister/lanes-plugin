@@ -14,12 +14,14 @@ Files count too (0.99.0, release audit 2026-11-02): every word of the command th
 checked the same way; a .zip is checked member by member (names and text). Until then a body kept in a file went up
 unread. THIS GUARD MUST NEVER FAIL CLOSED: bad input or any error -> exit 0, silent.
 """
+import glob
 import importlib.util
 import json
 import os
 import re
 import sys
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools"))
+import cmd_text  # noqa: E402
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,14 +71,16 @@ def fills_in_home(text):
     return False
 
 
-FILE_MAX_BYTES = 8 * 1024 * 1024  # a file bigger than this is not read (a build zip of a few MB still is)
+FILE_MAX_BYTES = 64 * 1024 * 1024  # a file bigger than this is not read, and that is said (8 MB and silent until 0.141.1)
 TOKEN = re.compile(r"""[^\s"'`|;&<>()=]+""")
 
 
-def named_files(cmd, cwd):
-    """Every word of the command that names an existing file (after @, --flag=, a Git Bash /c/ path)."""
-    seen = []
-    for tok in TOKEN.findall(cmd):
+QUOTED = re.compile(r"""(["'])([^"'\n]*\s[^"'\n]*)\1""")     # 0.141.1 (F-626): a name with spaces in it went unread
+
+
+def as_files(word, cwd):
+    """the existing files one word of the command names: after @ or name=@, a Git Bash /c/ path, a *, gh's file#label"""
+    for tok in dict.fromkeys((word, re.sub(r"^[\w.-]+=", "", word), word.split("#")[0])):
         tok = tok.lstrip("@")
         if len(tok) < 2 or tok.startswith("-"):
             continue
@@ -85,10 +89,19 @@ def named_files(cmd, cwd):
         if not os.path.isabs(cand) and cwd:
             cand = os.path.join(cwd, cand)
         try:
-            if os.path.isfile(cand) and cand not in seen:
-                seen.append(cand)
+            found = [cand] if os.path.isfile(cand) else [p for p in glob.glob(cand) if os.path.isfile(p)] if "*" in tok else []
         except (OSError, ValueError):
             continue
+        if found:
+            return found
+    return []
+
+
+def named_files(cmd, cwd):
+    """Every word of the command that names an existing file."""
+    seen = []
+    for word in [m.group(2) for m in QUOTED.finditer(cmd)] + TOKEN.findall(cmd):
+        seen += [p for p in as_files(word, cwd) if p not in seen]
     return seen
 
 
@@ -96,21 +109,11 @@ def without_file_paths(cmd, cwd):
     """0.135.2 (F-134, Workshop 2026-11-21 and 11-22): `gh issue create --body-file <a file under the home folder>` was
     refused for the PATH, though only the file's text goes to GitHub (and that text is read on its own below). A word
     that names an existing file is checked as its bare name: at most the name of an uploaded file goes up."""
-    def one(m):
-        tok = m.group(0)
-        at = "@" if tok.startswith("@") else ""
-        word = tok.lstrip("@")
-        d = re.match(r"^/([a-zA-Z])/(.*)$", word)
-        cand = os.path.expanduser((d.group(1) + ":/" + d.group(2)) if d else word)
-        if not os.path.isabs(cand) and cwd:
-            cand = os.path.join(cwd, cand)
-        try:
-            if len(word) >= 2 and not word.startswith("-") and os.path.isfile(cand):
-                return at + os.path.basename(cand)
-        except (OSError, ValueError):
-            pass
-        return tok
-    return TOKEN.sub(one, cmd)
+    def one(word):
+        found = as_files(word, cwd)
+        return ("@" if word.startswith("@") else "") + " ".join(map(os.path.basename, found)) if found else word
+    cmd = QUOTED.sub(lambda m: m.group(1) + one(m.group(2)) + m.group(1), cmd)
+    return TOKEN.sub(lambda m: one(m.group(0)), cmd)
 
 
 def file_findings(path, pg, ws, display):
@@ -131,7 +134,9 @@ def main():
         cmd = (data.get("tool_input") or {}).get("command") or ""
     except Exception:
         return 0
-    skipping = SKIP_HOOKS.search(cmd)
+    # 0.141.1 (F-610): what the command runs, not an example of it in a note, a search or a file being written
+    skipping = SKIP_HOOKS.search(cmd_text.runs(cmd, data.get("tool_name") == "PowerShell")) or next(
+        filter(None, map(SKIP_HOOKS.search, cmd_text.commands_named(cmd_text.fed_to_python(cmd), "git"))), None)
     if not PUBLISHING.search(cmd) and not skipping:
         return 0
     sends = [g.group(0) for g in GH_PART.finditer(cmd) if PUBLISHING.match(g.group(0))
@@ -158,10 +163,17 @@ def main():
         sent = "\n".join(sends)
         shown = without_file_paths(sent, data.get("cwd") or os.getcwd())
         found = {why for line in shown.splitlines() for why in pg.check_line(line, ws, display)}
+        # 0.141.1: a text typed into the command itself (gh ... -F - <<EOF, cat <<EOF | gh ...) goes up too
+        found |= {why for m in cmd_text.HEREDOC.finditer(cmd)
+                  if any(PUBLISHING.match(g.group(0)) for g in GH_PART.finditer(m.group(1) + " " + m.group(4)))
+                  for line in m.group(5).splitlines() for why in pg.check_line(line, ws, display)}
         if fills_in_home(sent):
             found.add("text filled in when the command runs (a home-folder path or the login can hide in it)")
+        unread = []
         for path in named_files(sent + "\n" + pipe_in, data.get("cwd") or os.getcwd()):
             try:
+                if os.path.getsize(path) > FILE_MAX_BYTES:
+                    unread.append(os.path.basename(path))
                 found |= file_findings(path, pg, ws, display)
             except Exception:
                 continue
@@ -169,6 +181,10 @@ def main():
     except Exception:
         return 0
     if not found:
+        if unread:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext":
+                  "Lanes privacy guard: too big to look into (over %d MB), so nobody checked it for personal details: %s. Say so, "
+                  "and check what is in it before it goes up." % (FILE_MAX_BYTES // 1048576, ", ".join(unread))}}))
         return 0
     sys.stderr.write("Lanes privacy guard: this gh command would put %s on GitHub. Write ~ for the home folder, name "
                      "people only by the display name, leave machine names and e-mail addresses out, then run it "

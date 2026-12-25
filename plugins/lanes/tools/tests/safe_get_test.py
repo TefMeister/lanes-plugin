@@ -230,7 +230,7 @@ check(L.lint() == [], "the list Lanes ships is whole")
 ids = [e["id"] for e in L.load()["entries"]]
 check(len(ids) == len(set(ids)), "every entry has a number of its own")
 for f in sorted(os.listdir(L.LOCKS)):
-    if f != "build.txt":
+    if f.endswith(".txt") and f != "build.txt":     # the .NET list is looked at in last_doors_test.py
         check(not L.lock_problems(os.path.join(L.LOCKS, f)), "every part in %s has a fingerprint" % f)
 import makers  # noqa: E402
 import ours  # noqa: E402

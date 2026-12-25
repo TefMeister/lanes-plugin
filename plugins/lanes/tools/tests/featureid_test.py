@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 T = tempfile.mkdtemp(prefix="featureid-")
+os.environ["LANES_SAID_LOG"] = ""      # never this window's own talk (said.py)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 FID = os.path.join(TOOLS, "featureid.py")

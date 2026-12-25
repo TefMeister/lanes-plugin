@@ -81,11 +81,14 @@ Nothing for you after all? `python plugins/lanes/tools/safe_hold.py clear` remov
 - The first request covers **Lanes' own files, in the one version you read**. Nothing else.
 - **Tools made by other people** that Lanes offers to install are not in these files; the second request is for them. Since 0.140.0 each must be the exact
   version named in `plugins/lanes/tools/known-good.json`, and pass your own PC's virus scanner first. Most are pinned by a fingerprint;
-  programs from Windows' catalogue by their version (Microsoft's catalogue holds the fingerprint), and one, the superpowers
-  skills, only by its name on Anthropic's list. Beside each stands what we did with it ("tried"): nearly all are in use here, a
+  programs from Windows' catalogue by their version (Microsoft's catalogue holds the fingerprint); the link to Blender
+  (`mcp-for-blender`) and its packages by its version and a date: nothing put up after that date is taken, but there is no
+  fingerprint of ours for it; and one, the superpowers skills, only by its name on Anthropic's list. Beside each stands what we did with it ("tried"): nearly all are in use here, a
   few were only fetched and checked. We did not read every line of every one of them.
-- **Some parts fetch parts of their own**, checked by their own makers' fingerprints and not by us: Rust's installer and the
-  Rust and .NET parts of the few tools that are built on your PC.
+- **Two tools are built on your PC from parts of other makers** (the RE Engine connector from .NET packages, Ghidrust from
+  Rust crates). Since 0.141.2 each part must be the listed one, by its fingerprint, and all of them are looked at by your
+  PC's own check before anything is built. Rust's own installer fetches the Rust programs themselves, checked by Rust's
+  fingerprints and not by us.
 - **Later versions of Lanes** are not covered. If you let Lanes update itself, the copy you have now checks that a new version
   is signed by us. That proves it came from us, not that it is good: to read each version first, say no to
   "Lanes updates itself" (or `features.py off auto_update`).

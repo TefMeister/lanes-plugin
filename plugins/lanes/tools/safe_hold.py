@@ -325,6 +325,12 @@ def fetch(words):
     return report()
 
 
+def held_by(kinds):
+    """the ids on our list of these kinds (F-647: the report called all of them "exactly the file on our list"). uvx: a
+    tool uv fetches at one version, its packages as they were on one date; plugin: Claude Code's own plugin list"""
+    return {e["id"] for e in L.load()["entries"] if e["kind"] in kinds}
+
+
 def report():
     rows = sorted(read_report().get("rows", {}).values(), key=lambda r: r["id"])
     if not rows:
@@ -337,7 +343,14 @@ def report():
              ", and Windows starts no program from it." if read_report().get("no_start_rule") else "."))
     if not read_report().get("no_start_rule"):
         print("  CAREFUL: Windows' no-start rule is NOT on everything here. Lanes starts nothing from it; do not double-click in it.")
-    print("  GREEN %d: exactly the file on our list, and nothing found by this PC's own check" % len(n[GREEN]))
+    store, named = ([r for r in n[GREEN] if r["id"] in held_by(k)] for k in (("winget",), ("uvx", "plugin")))
+    print("  GREEN %d: nothing found by this PC's own check, and exactly what our list names" % len(n[GREEN]))
+    print("      %d by a fingerprint of ours: not one byte may differ" % (len(n[GREEN]) - len(store) - len(named)))
+    if store:
+        print("      %d by their version in Windows' own catalogue, which holds the fingerprint" % len(store))
+    if named:
+        print("      %d with NO fingerprint, only a name, a version or a date: %s"
+              % (len(named), ", ".join(r["source"] for r in named)))
     for c, what in ((RED, "refused and thrown away"), (YELLOW, "could not be checked, so it is not here"),
                     (NOT_HELD, "not looked at here")):
         if n[c]:
@@ -510,7 +523,9 @@ def show_places(r, same, found, files, unread):
         print("  %d of its packages are the very files shown with %s" % (len(same), ", ".join(sorted(set(same.values())))))
     if unread:
         print("  not searched, too big or too many: %s" % ", ".join(unread[:SHOW_PLACES]))
-    if not found:
+    if not files:
+        print("  nothing here could be searched: it holds no file a person can read, so only the two checks speak for it")
+    elif not found:
         print("  none of the places we look for")
 
 

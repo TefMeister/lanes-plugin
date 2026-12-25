@@ -78,6 +78,8 @@ half-size one about 300; the patch around a menu often under 100. So:
    `mom run <route.json> --lost-dir <scratch folder>`. Exit **0**: you are there, no picture was needed.
 2. **Exit 3 (gone) or 4 (not responding):** the game crashed, never started, or hung. That is a problem with the
    build or the install, not with the route: read the project's own logs, not the screen.
+   **Exit 5 (ask):** the route wants to start something other than a Steam game, and this PC was never asked. Show the
+   person exactly what `would_start` says and ask; only on their yes `mom allow <route.json>`, then run it again.
 3. **Exit 2 (lost):** the JSON's `reason` says whether the picture was **frozen** or just **different**, and it names
    the checkpoint, its note and two pictures. A frozen picture points at the game or the mod, like exit 3 and 4.
    Otherwise read the **small patch first** (`lost-patch.png`). Only if the patch does not explain it, read the half-size `lost-full.png`. Usual causes: a

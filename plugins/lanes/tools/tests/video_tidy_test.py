@@ -52,6 +52,11 @@ def main():
         last_day = video(rec, "game-a", "begone_new.mp4", at(1), at(1) + 60000)
         video(rec, "game-b", "begone_stale.mp4", at(20), at(20) + 60000)
         fresh = video(rec, "game-c", "begone_fresh.mp4", at(5), at(5) + 60000)
+        by_hand = video(rec, "game-b", "boss-fight_2026.mp4", at(40), at(40) + 60000)      # F-635: started by somebody
+        named_so = video(rec, "game-b", "begone_mine.mp4", at(40), at(40) + 60000)
+        json.dump(dict(json.load(open(named_so + ".json")), by="hand", label="begone"), open(named_so + ".json", "w"))
+        auto = video(rec, "game-b", "begone_auto.mp4", at(40), at(40) + 60000)
+        json.dump(dict(json.load(open(auto + ".json")), by="rider", label="begone"), open(auto + ".json", "w"))
         running = video(rec, "game-c", "begone_running.mp4", at(0))
         waits = video(rec, "game-d", "begone_waits.mp4", at(30), at(30) + 600000)
 
@@ -71,7 +76,9 @@ def main():
         check(os.path.exists(fresh), "a video younger than two weeks, of the last test, stays")
         check(os.path.exists(running), "a recording that is still running stays")
         check(os.path.exists(waits), "a video whose jitter frames are not cut yet stays, however old")
-        check(os.path.isfile(vt.REMOVED_LOG) and len(open(vt.REMOVED_LOG).read().splitlines()) == 2,
+        check(os.path.exists(by_hand) and os.path.exists(named_so), "a clip somebody started by hand stays, however old and whatever its name")
+        check("begone_auto.mp4" in gone, "the rider's own goes")
+        check(os.path.isfile(vt.REMOVED_LOG) and len(open(vt.REMOVED_LOG).read().splitlines()) == 3,
               "every removal is written down")
 
         os.makedirs(os.path.join(bc.data_dir(t_jit), "game-d", "r1"), exist_ok=True)

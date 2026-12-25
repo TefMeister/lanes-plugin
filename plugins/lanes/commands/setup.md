@@ -290,8 +290,8 @@ and set this PC to sign your work with GitHub's private address?"* Options: **"Y
 - **Yes:** give the link https://github.com/settings/emails and the two boxes to tick, in plain words:
   **"Keep my email addresses private"** and **"Block command line pushes that expose my email"**. They are ticked by
   hand (GitHub offers no way to tick them for you). Then set git's address to the private one:
-  `git config --global user.email "$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')"` and show
-  the result. If `gh` is missing or not signed in, give the link and skip the git step. Run `offers.py made
+  `python "<tools>/git_address.py" set` (it keeps the address that was there, and uninstalling Lanes puts it back) and
+  say what it printed. If `gh` is missing or not signed in, give the link and skip the git step. Run `offers.py made
   github-email yes`.
 - **Not now:** `offers.py made github-email no`. It is not asked again; the privacy guard still checks every commit.
 Why it matters: on 2026-10-28 a test of Lanes found one edit made on the website carrying a real address, the only
@@ -442,7 +442,9 @@ GitHub has a release the scan stops marking it and it is offered like any other 
 other than SteamVR and the simulator only for someone with a headset or making VR mods; Hand Poser and
 RE Mesh Editor only for RE Engine games; RE Engine MCP only for someone modding an RE Engine game, UEVR-MCP only for
 someone modding an Unreal Engine game (each lets Claude look inside the running game; the game half goes in later, from
-that game's own session, never from setup; RE Engine MCP needs the .NET 10 SDK first, which needs admin); Steamless only for someone who reads game programs; GIMP,
+that game's own session, never from setup; say the risk with the offer: while such a game runs, any program on this PC can
+read and change the game through it; web pages cannot reach the RE Engine one, because Lanes' copy refuses them, but
+UEVR-MCP is its maker's own file; RE Engine MCP needs the .NET 10 SDK first, which needs admin); Steamless only for someone who reads game programs; GIMP,
 gimp-mcp and Real-ESRGAN only for someone who works on pictures or textures; the recording rows only for
 someone who records or uses BeG0nE. When unsure, ask the group's question once with a line saying what
 the group is for, and let "Skip this group" do the rest.

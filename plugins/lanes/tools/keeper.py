@@ -317,9 +317,8 @@ def cmd_brief():
         try:
             r = tool("faults.py", "remind", timeout=30)
             if (r.stdout or "").strip():
-                lines.append(r.stdout.strip() + ". Say this in your first reply, every session until it is done "
-                             "(Tefa 2026-12-10: \"keep reminding me that it need doing, instead of doing it "
-                             "automatically\").")
+                lines.append(r.stdout.strip() + ". Say this in your first reply, every session until it is done; "
+                             "never start it by yourself.")
         except Exception:  # noqa: BLE001
             pass
         f = P.folders()

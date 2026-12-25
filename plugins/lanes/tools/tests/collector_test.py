@@ -58,6 +58,15 @@ def main():
                 shutil.copy2(os.path.join(os.path.dirname(sys.executable), n), game_dir)
             except OSError:
                 pass
+    def until(want, limit=20.0, step=0.1):
+        """look (one tick each time) until it is so; F-644: fixed waits of 0.3 to 0.6 s failed on a busy PC"""
+        end = time.time() + limit
+        while True:
+            live = C.tick(time.time())
+            if want() or time.time() > end:
+                return live
+            time.sleep(step)
+
     # it also drops a crash dump beside itself before it ends (the way REFramework writes reframework_crash.dmp)
     script = ("import time,sys,os\nopen(sys.argv[1],'a').write('the game started\\n')\n"
               "time.sleep(float(sys.argv[2]))\nopen(sys.argv[1],'a').write('the game ended\\n')\n"
@@ -67,13 +76,14 @@ def main():
     p = subprocess.Popen([exe, "-c", script, log, "8"], cwd=game_dir, creationflags=0x08000000, env=env,
                          stderr=subprocess.PIPE)
     try:
-        time.sleep(0.4)
+        end = time.time() + 20
+        while not os.path.isfile(log) and p.poll() is None and time.time() < end:
+            time.sleep(0.05)
         check(p.poll() is None, "the pretend game starts" + ("" if p.poll() is None else f": {p.stderr.read()[:200]}"))
         games = C.games(force=True)
         check("pretend-game-vr" in games and games["pretend-game-vr"]["where"] == game_dir,
               "the pretend game is on this PC's list, from game_dir in lanes.conf")
-        time.sleep(0.5)
-        live = C.tick(time.time())
+        live = until(lambda: C._runs)
         check(any("pretend-game-vr" in x for x in live), f"collecting starts when the game runs: {live}")
         run = next(iter(C._runs.values()), None)
         check(run is not None and run["exe"].lower() == GAME_EXE and run["project"] == "pretend-game-vr",
@@ -84,17 +94,19 @@ def main():
         held = [r for r in CL.local_locks() if r["job"] == "live" and r["project"] == "pretend-game-vr"]
         check(held and held[0].get("by") == "collector" and held[0].get("session") == "tool-%d" % p.pid,
               "a game started by hand holds 'a game session' while it runs (F-339): %s" % held)
-        time.sleep(0.6)
-        C.tick(time.time())
-        time.sleep(0.6)
-        C.tick(time.time())
         samples = os.path.join(run["folder"], "samples.tsv")
-        rows = [l for l in open(samples, encoding="utf-8") if not l.startswith("#")] if os.path.isfile(samples) else []
+
+        def sampled():
+            if not os.path.isfile(samples):
+                return []
+            with open(samples, encoding="utf-8") as fh:
+                return [l for l in fh if not l.startswith("#")]
+        until(lambda: len(sampled()) >= 2 or p.poll() is not None, step=0.5)
+        rows = sampled()
         check(len(rows) >= 2, f"samples are written while it runs ({len(rows)} rows)")
         check(rows and rows[0].count("\t") == len(C.SAMPLE_COLS) - 1, "a sample row has every column")
         p.wait(timeout=20)
-        time.sleep(0.3)
-        live = C.tick(time.time())
+        live = until(lambda: not C._runs)
         check(not live and not C._runs, "the run ends when the game closes")
         check(not [r for r in CL.local_locks() if r["job"] == "live"], "and gives it back when the game closes (F-339)")
         # shelved for Gold Digger
@@ -118,31 +130,31 @@ def main():
         check(ledger and ledger[-1]["shelved"] == "yes" and ledger[-1]["ended"] == "crashed", "the ledger has the run")
         # a run shorter than MIN_RUN_S is a bounce: noted, not shelved
         C.MIN_RUN_S = 3600
-        p2 = subprocess.Popen([exe, "-c", "import time; time.sleep(0.8)"], cwd=game_dir, creationflags=0x08000000,
-                              env=env)
-        time.sleep(0.3)
-        C.tick(time.time())
-        p2.wait(timeout=20)
-        time.sleep(0.2)
-        C.tick(time.time())
+        p2 = subprocess.Popen([exe, "-c", "input()"], cwd=game_dir, creationflags=0x08000000,
+                              env=env, stdin=subprocess.PIPE)        # it runs until it was seen, then a line ends it
+        until(lambda: C._runs)
+        p2.communicate(b"\n", timeout=20)
+        until(lambda: not C._runs)
         before = len(rows)
         check(len(gd.index("pretend-game-vr")) == before and C.read_ledger()[-1]["ended"] == "brief",
               "a launcher bounce is noted in the ledger and not shelved")
         # 2026-11-05: two copies of the game starting in the same second get a folder each (GZDoom VR on the home PC
         # put a launcher and the game into one folder), and a program running before the helper watched it says so
         C.MIN_RUN_S = 0
-        twins = [subprocess.Popen([exe, "-c", "import time; time.sleep(3)"], cwd=game_dir, creationflags=0x08000000,
-                                  env=env) for _ in range(2)]
-        time.sleep(0.4)
-        C.tick(time.time())
+        twins = [subprocess.Popen([exe, "-c", "input()"], cwd=game_dir, creationflags=0x08000000,
+                                  env=env, stdin=subprocess.PIPE) for _ in range(2)]
+        for _ in range(100):                     # both must be up before the first look: it is about one second's look
+            if all(q.poll() is None and any(q.pid == x.pid for x in psutil.process_iter()) for q in twins):
+                break
+            time.sleep(0.05)
+        until(lambda: len(C._runs) == 2)
         folders = [r["folder"] for r in C._runs.values()]
         check(len(folders) == 2 and len(set(folders)) == 2, f"two copies found in one second get two folders: {folders}")
         for r in C._runs.values():
             r["_start_ts"] -= 200            # as if the program had run 200 s before the helper began watching it
         for q in twins:
-            q.wait(timeout=20)
-        time.sleep(0.3)
-        C.tick(time.time())
+            q.communicate(b"\n", timeout=20)
+        until(lambda: not C._runs)
         cards = [json.load(open(os.path.join(gd.game_dir("pretend-game-vr"), r["item"]), encoding="utf-8"))
                  for r in gd.index("pretend-game-vr") if r["shelf"] == "runs"]
         late = [c for c in cards if c.get("seconds", 0) >= 200]
@@ -172,6 +184,24 @@ def main():
         led = C.read_ledger("pretend-game-vr", n=10)
         check(sum(r.get("ended") == "starter" for r in led) == 1, "the starter's card is folded into the game's, "
                                                                   "one 'starter' line in the ledger")
+        # F-615: a program closed and the game got its number between two looks: it is found under its own name
+        class Old:                               # what psutil still remembers under that number
+            def __init__(self, q):
+                self.pid, self.info = q.pid, {"pid": q.pid, "name": "notepad.exe", "exe": "C:\\x\\notepad.exe", "create_time": 1.0}
+
+            def is_running(self):
+                return False
+        p3 = subprocess.Popen([exe, "-c", "input()"], cwd=game_dir, creationflags=0x08000000, env=env, stdin=subprocess.PIPE)
+        real_iter = psutil.process_iter
+        psutil.process_iter = lambda attrs=None, ad_value=None: iter([Old(p3)])
+        try:
+            until(lambda: C._runs, limit=10)
+            check([r["exe"].lower() for r in C._runs.values()] == [GAME_EXE],
+                  "a game that got a closed program's number is collected (F-615)")
+        finally:
+            psutil.process_iter = real_iter
+            p3.communicate(b"\n", timeout=20)
+        until(lambda: not C._runs)
         # the skip list and the not-a-game list
         check("skipped-game" in C.skip_list(), "collect_skip is read from lanes.conf")
         check("vrserver.exe" in C.NOT_GAMES and "python.exe" in C.NOT_GAMES, "the VR runtime and python are never games")

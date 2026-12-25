@@ -16,7 +16,21 @@ EM="$HERE/../engine-mcp.py"
 
 # stand-in installs of both servers
 mkdir -p "$T/apps/re-engine-mcp/reframework/plugins/source/WebAPI" "$T/apps/re-engine-mcp/mcp-server/bin/Release/net10.0"
-echo "// plugin" > "$T/apps/re-engine-mcp/reframework/plugins/source/TestWebAPI.cs"
+cat > "$T/apps/re-engine-mcp/reframework/plugins/source/TestWebAPI.cs" <<'CS'
+class TestWebAPI {
+    static int s_port = 8899;
+
+    static void HandleRequest(HttpListenerContext ctx) {
+        if (s_cts.IsCancellationRequested) return;
+        bool calledGameApi = false;
+        try {
+            var path = ctx.Request.Url.AbsolutePath;
+            response.Headers.Add("Access-Control-Allow-Origin", "*");
+            WriteJson(ctx.Response, path);
+        } catch (Exception) { }
+    }
+}
+CS
 echo "<html>" > "$T/apps/re-engine-mcp/reframework/plugins/source/WebAPI/index.html"
 touch "$T/apps/re-engine-mcp/mcp-server/bin/Release/net10.0/McpServer.dll"
 mkdir -p "$T/apps/uevr-mcp/bin"; touch "$T/apps/uevr-mcp/bin/UevrMcpServer.exe" "$T/apps/uevr-mcp/bin/uevr_mcp.dll"
@@ -28,6 +42,16 @@ G="$T/game"; mkdir -p "$G/reframework/plugins/source"; echo "ours" > "$G/reframe
 touch "$G/reframework/plugins/REFramework.NET.dll"
 "$PY" "$EM" game re "$G" >/dev/null; check $? 0 "the plugin goes in"
 [ -f "$G/reframework/plugins/source/WebAPI/index.html" ]; check $? 0 "the WebAPI folder is copied"
+# F-645: the copy in the game refuses web pages; the maker's own file on this PC stays as it was
+W="$G/reframework/plugins/source/TestWebAPI.cs"; O="$T/apps/re-engine-mcp/reframework/plugins/source/TestWebAPI.cs"
+check "$(grep -c FromAnotherPage "$W")" 2 "the copy in the game looks where a request comes from"
+check "$(grep -c 'Allow-Origin' "$W")" 0 "and no longer tells every page it may read the answer"
+check "$(grep -A1 '        try {' "$W" | grep -c FromAnotherPage)" 1 "it looks before anything else happens"
+check "$(grep -c FromAnotherPage "$O")" 0 "the maker's own file is not changed"
+"$PY" "$EM" status | grep -q "still answers web pages"; check $? 1 "status has nothing to say about it"
+cp "$O" "$W"; "$PY" "$EM" status | grep -q "still answers web pages"; check $? 0 "an older copy in a game is named by status"
+echo "// something else" > "$O"; out=$("$PY" "$EM" game re "$G")
+case "$out" in *CAREFUL*"web page"*) check 0 0 "";; *) check 1 0 "a version Lanes cannot close: the risk is said";; esac
 "$PY" "$EM" game re "$G" --remove >/dev/null; check $? 0 "remove runs"
 [ -e "$G/reframework/plugins/source/TestWebAPI.cs" ]; check $? 1 "the plugin file is gone"
 [ -d "$G/reframework/plugins/source/WebAPI" ]; check $? 1 "the folder it made is gone"

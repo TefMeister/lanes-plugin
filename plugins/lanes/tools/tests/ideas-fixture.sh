@@ -126,9 +126,14 @@ mkdir -p "$T/transfer"; TW=$(cygpath -m "$T/transfer" 2>/dev/null || echo "$T/tr
 printf 'display_name = Tester\nideas_skip = proj-frozen\nkeeper = on\nkeeper_mode = other_pc\nkeeper_role = developer\ntransfer = %s\n' \
   "$TW" > "$T/lanes-dev.conf"
 before=$(git -C "$T/proj-k-remote.git" rev-parse main)
+printf 'half done\n' > "$R/proj-k/other-window.txt"; g -C "$R/proj-k" add other-window.txt    # F-627: staged by another window
 out=$(LANES_CONFIG="$T/lanes-dev.conf" LANES_IDEAS_NO_PULL=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid \
       GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid "$PY" "$TOOL" sync proj-k --commit 2>&1)
 has "handed over proj-k" "$out" "the new step is handed over"
+out=$(git -C "$R/proj-k" log --name-only --format= -3)
+hasnt "other-window.txt" "$out" "a file another window had staged is not saved with the ideas (0.141.1, F-627)"
+has "A  other-window.txt" "$(git -C "$R/proj-k" status --porcelain)" "... it is still there, staged"
+g -C "$R/proj-k" rm -q --cached other-window.txt; rm -f "$R/proj-k/other-window.txt"
 [ "$(git -C "$T/proj-k-remote.git" rev-parse main)" = "$before" ] && ok "and nothing was pushed from this PC" \
   || fail "and nothing was pushed from this PC"
 ls "$T/transfer/parcels/outbox/"proj-k__*.json >/dev/null 2>&1 && ok "a parcel for the Keeper waits in the transfer folder" \

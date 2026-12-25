@@ -77,6 +77,8 @@ import lanes_version  # noqa: E402
 STATUS_WORKERS = 8                                  # clones read at once; git status is disk-bound
 SECONDS_PER_MINUTE, SECONDS_PER_HOUR, SECONDS_PER_DAY = 60, 3600, 86400
 AGE_IN_HOURS_UP_TO_H = 48                           # "21 h ago" up to two days, then "3 days ago"
+UNREAD = "could not read"
+UNREAD_WAITS_S = (1, 3)                             # looked at again after these pauses before it is called unread
 STATE_MAX_CHARS = 300                               # the NOT SAVED detail kept in the board file
 
 # the lane roots beside the live one (PROTOCOL section 3); -gu and -gd (the tool check and Gold Digger) were missing
@@ -318,7 +320,7 @@ def repo_state(repo):
     ok, status = git(["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], repo)
     head, branch = head_of(repo)
     if not ok:
-        return 0, 0, 0, "could not read", head
+        return 0, 0, 0, UNREAD, head
     untracked = changed = 0
     for line in status.splitlines():
         if len(line) < 4:
@@ -573,15 +575,22 @@ def scan_roots(roots):
                 jobs.append((root, repo))
     with ThreadPoolExecutor(max_workers=STATUS_WORKERS) as pool:
         states = list(pool.map(lambda j: repo_state(j[1]), jobs))
+        for wait in UNREAD_WAITS_S:     # 0.141.1 (F-637): one that was busy for a moment is looked at again
+            again = [i for i, s in enumerate(states) if s[3] == UNREAD]
+            if not again:
+                break
+            time.sleep(wait)
+            for i, state in zip(again, pool.map(lambda i: repo_state(jobs[i][1]), again)):
+                states[i] = state
     rows = []
     for (root, repo), (u, c, p, note, head) in zip(jobs, states):
         rows.append({"root": root, "repo": repo, "name": os.path.basename(repo), "untracked": u,
                      "changed": c, "unpushed": p, "note": note, "head": head,
                      # 0.130.0: a clone git could not read right now (another program held its lock) is not
                      # unsaved work: on 2026-12-02 one clean clone made the morning light say NOT SAVED
-                     "problem": bool(u or c or p or (note and note != "could not read"
+                     "problem": bool(u or c or p or (note and note != UNREAD
                                                      and note != OLD_HISTORY_NOTE % old_count(note))),
-                     "unread": note == "could not read",
+                     "unread": note == UNREAD,
                      "old_history": bool(note and OLD_HISTORY_MARK in note)})
     return rows
 
@@ -618,6 +627,11 @@ def saved_report(roots, rows=None):
     unread = [r["name"] for r in rows if r.get("unread")]
     tail = (["HANDOVER: %d clone(s) could not be read just now (busy, not counted as unsaved): %s; "
              "`handover.py check` looks again" % (len(unread), ", ".join(sorted(set(unread))[:6]))] if unread else [])
+    if unread and not problems:
+        # 0.141.1 (F-637): what nobody could look into is not "on GitHub": neither green nor red, and the switch-off waits
+        return False, ["HANDOVER: UNKNOWN - %d clone(s) could not be read, looked %d times: %s. The other %d are on GitHub; "
+                       "`handover.py check` looks again" % (len(unread), len(UNREAD_WAITS_S) + 1,
+                                                            ", ".join(sorted(set(unread))[:6]), count - len(unread))], count
     if not problems:
         return True, ["HANDOVER: SAVED - everything on this PC is on GitHub (%d repos in %d folder%s)."
                       % (count - len(unread), len(roots), "" if len(roots) == 1 else "s")] + tail, count
@@ -1028,25 +1042,30 @@ def own_tool(name):
 
 
 def games_running():
-    """project games running on this PC now, from the collector's open run cards (each checked to be still running)"""
-    try:
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "begone"))
-        import collector
-        import psutil
-    except Exception:  # noqa: BLE001 - no collector, or no psutil: say nothing rather than guess
-        return []
-    out = []
-    for _folder, r in collector.pending():
-        if r.get("end") or not r.get("pid"):
-            continue
-        try:
-            if psutil.Process(int(r["pid"])).name().lower() == str(r.get("exe", "")).lower():
-                name = r.get("title") or r.get("game") or r.get("exe")
-                if name not in out:
-                    out.append(name)
-        except Exception:  # noqa: BLE001 - gone, or a different program has the number now
-            continue
-    return out
+    """project games running on this PC now. For the close-out box: whoever must be SURE asks programs.games()"""
+    import programs
+    return programs.games()[0]
+
+
+def headline(roots, rows, green):
+    """the first line of the close-out box: SAVED, NOT SAVED (what is wrong) or UNKNOWN (what could not be looked into)"""
+    problems = [r for r in rows if r["problem"]]
+    unread = sorted({r["name"] for r in rows if r.get("unread")})
+    if not roots:
+        return "| 🔦 **UNKNOWN** | **NO CLONE ROOT FOUND (IS `board = ...` SET IN lanes.conf?)** |"
+    if green:
+        return "| 🔦 **SAVED** | **EVERYTHING ON THIS PC IS ON GITHUB** |"
+    if not problems and unread:
+        return "| 🔦 **UNKNOWN** | **COULD NOT LOOK INTO %s: RUN THE BOX AGAIN** |" % (
+            unread[0].upper() if len(unread) == 1 else "%d REPOS" % len(unread))
+    if len(problems) == 1:
+        return "| 🔦 **NOT SAVED** | **%s: %s** |" % (problems[0]["name"].upper(), problem_text(problems[0], short=True).upper())
+    return "| 🔦 **NOT SAVED** | **%d REPOS HOLD WORK THAT IS NOT ON GITHUB** |" % len(problems)
+
+
+def exit_code(green, roots, saved_lines):
+    """0 green, 1 something is not on GitHub, 2 could not look (no roots, or a clone that would not be read)"""
+    return 0 if green else 2 if not roots or saved_lines[0].startswith("HANDOVER: UNKNOWN") else 1
 
 
 def close_box(conf, session):
@@ -1061,15 +1080,7 @@ def close_box(conf, session):
     global CLOSE_SAVED_LINES
     CLOSE_SAVED_LINES = saved_lines     # the end report main() writes after the box (2026-11-05)
     problems = [r for r in rows if r["problem"]]
-    if not roots:
-        head = "| 🔦 **UNKNOWN** | **NO CLONE ROOT FOUND (IS `board = ...` SET IN lanes.conf?)** |"
-    elif green:
-        head = "| 🔦 **SAVED** | **EVERYTHING ON THIS PC IS ON GITHUB** |"
-    elif len(problems) == 1:
-        head = "| 🔦 **NOT SAVED** | **%s: %s** |" % (problems[0]["name"].upper(), problem_text(problems[0], short=True).upper())
-    else:
-        head = "| 🔦 **NOT SAVED** | **%d REPOS HOLD WORK THAT IS NOT ON GITHUB** |" % len(problems)
-    lines = [head, "| --- | --- |"]
+    lines = [headline(roots, rows, green), "| --- | --- |"]
     unanswered = 0       # filled in below from the Inspector's cell; a green box with notes waiting turns red
 
     def shown(r):
@@ -1095,7 +1106,10 @@ def close_box(conf, session):
     old_hist = [r for r in rows if r.get("old_history") and not r["problem"] and r not in pushed]
     for r in old_hist:
         lines.append("| 📦 %s | ⚠️ %s |" % (shown(r), r["note"]))
-    rest = count - len(pushed) - len(problems) - len(old_hist)
+    unread = [r for r in rows if r.get("unread") and not r["problem"] and r not in pushed and r not in old_hist]
+    for r in unread:
+        lines.append("| 📦 %s | ⚠️ could not be read just now: is its work saved? |" % shown(r))
+    rest = count - len(pushed) - len(problems) - len(old_hist) - len(unread)
     if roots and rest > 0:
         word = "the other" if (pushed or problems) else "all"
         lines.append("| 📦 %s %s | nothing to push |" % (word, plural(rest, "repo", "repos")))
@@ -1463,7 +1477,9 @@ def write_heartbeat(board, me, role, event, green, problem_lines):
             and report_age_s(board, path) < START_WRITE_MIN_AGE_S:
         return ""
     os.makedirs(hb_dir, exist_ok=True)
-    state = "SAVED" if green else "NOT SAVED: " + "; ".join(l.strip() for l in problem_lines[1:])[:STATE_MAX_CHARS]
+    light = "SAVED" if green else "UNKNOWN" if problem_lines and "HANDOVER: UNKNOWN" in problem_lines[0] else "NOT SAVED"
+    state = light if green else "UNKNOWN: " + problem_lines[0].split(" - ", 1)[-1][:STATE_MAX_CHARS] if light == "UNKNOWN" \
+        else "NOT SAVED: " + "; ".join(l.strip() for l in problem_lines[1:])[:STATE_MAX_CHARS]
     now = datetime.now().astimezone().strftime(TIME_FMT)
     body = ("# Written by the lanes plugin (tools/handover.py), one file per PC. Never edited by hand.\n"
             "machine = %s\nrole = %s\nlast_saved = %s\nevent = %s\nstate = %s\nlanes = %s\n"
@@ -1475,7 +1491,7 @@ def write_heartbeat(board, me, role, event, green, problem_lines):
     import fullscan_lock as FL
     rel = HEARTBEAT_DIR + "/" + me + ".txt"
     # no role on a one-PC setup: no empty "()" in the message (lanes-plugin issue #7, 0.121.1)
-    msg = "handover: %s%s %s, %s" % (me, " (%s)" % role if role else "", event, "SAVED" if green else "NOT SAVED")
+    msg = "handover: %s%s %s, %s" % (me, " (%s)" % role if role else "", event, light)
     ok = False
     for _attempt in range(PUSH_ATTEMPTS):
         git(["fetch", "-q", "--no-write-fetch-head", "origin"], board, timeout=FETCH_TIMEOUT_S)
@@ -1484,7 +1500,7 @@ def write_heartbeat(board, me, role, event, green, problem_lines):
             break
     if ok:
         catch_up_board(board)
-    return "HANDOVER: this PC (%s) reported %s on the board." % (me, "SAVED" if green else "NOT SAVED") if ok \
+    return "HANDOVER: this PC (%s) reported %s on the board." % (me, light) if ok \
         else "HANDOVER: this PC's report could NOT be pushed to the board (GitHub unreachable?)."
 
 
@@ -1569,7 +1585,7 @@ def main(argv):
             if r:
                 print(r)
             end_log("done", session)
-        return 0 if green else (1 if roots_from(conf) else 2)
+        return exit_code(green, roots_from(conf), CLOSE_SAVED_LINES)
     if mode == "fresh":
         root = args[0] if args else (os.path.dirname(os.path.abspath(board)) if board else "")
         if not root or not os.path.isdir(root):
@@ -1605,7 +1621,7 @@ def main(argv):
     if mode == "end":
         end_log("done", session)
     print("\n".join(lines))
-    return 0 if green else (1 if roots else 2)
+    return exit_code(green, roots, saved_lines)
 
 
 if __name__ == "__main__":

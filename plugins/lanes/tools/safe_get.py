@@ -747,6 +747,10 @@ def main(a):
         if not q:
             print("allow needs the person's own words: --quote \"...\". Never allow something by yourself.")
             return 2
+        import said
+        if said.said(q) is False:            # 0.141.2 (F-619): a yes was believed whoever had written it
+            print("allow: not noted. Those words were not typed in this window. Ask the person, and quote what they type.")
+            return 2
         allow(a[1], q)
         print("noted: %s may go in on the person's word" % a[1])
         return 0

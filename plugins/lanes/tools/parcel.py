@@ -51,6 +51,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,8 @@ RECEIVE_LOCK_STALE_S = 1800               # a receive lock older than this was l
 ON_GITHUB = "on GitHub"
 REFUSED = "refused"
 NOT_YET = "not yet"
+PLAIN_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*$")             # a project's folder: never a path, never `..`
+PLAIN_BRANCH = re.compile(r"(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9._/-]*$")
 
 
 def conf():
@@ -547,6 +550,11 @@ def receive_one(label_path, d, f):
     if not os.path.isfile(bundle) or os.path.getsize(bundle) != d.get("bytes") or sha256(bundle) != d.get("sha256"):
         print("parcel: %s is still arriving (the file is not complete yet); left for the next run" % d["id"])
         return 0
+    # 0.141.1 (F-639): the label comes out of a shared folder, so a name in it is only a name: `..` or a full path reached
+    # other folders on this PC
+    if not PLAIN_NAME.match(str(d.get("repo"))) or not PLAIN_BRANCH.match(str(d.get("branch"))):
+        receipt(f, d, REFUSED, "the label names no plain project or branch")
+        return 1
     repo = os.path.join(root(), d["repo"])
     branch = d["branch"]
     if not os.path.isdir(os.path.join(repo, ".git")):
@@ -613,6 +621,10 @@ def receive_new(label_path, d, f, repo, bundle):
     and uploads. The repo must exist on GitHub already (made private by the session that made it); the Keeper
     never creates one. GitHub holding steps of its own is refused like any parcel that does not fit."""
     branch = d["branch"]
+    if os.path.lexists(repo):                                      # 0.141.1 (F-639): it was removed with all in it
+        receipt(f, d, REFUSED, "the Keeper's PC has a folder of that name already, and it is no copy of a project; nothing was "
+                               "touched. Look at that folder, move it away, then hand over again")
+        return 1
     ok, out = git(["clone", "-q", "--branch", branch, bundle, repo], root())
     if not ok:
         rm_tree(repo)
@@ -691,6 +703,9 @@ def receive():
     worst = 0
     try:
         for label_path, d in todo:
+            if not PLAIN_NAME.match(str(d.get("id"))):             # (the answer's file name is made from it)
+                print("parcel: a label with no plain number is left alone: %s" % os.path.basename(label_path))
+                continue
             prior = read_json(os.path.join(f["receipts"], d["id"] + ".json"))
             if prior and prior.get("status") == REFUSED:
                 continue                                           # answered already; the sender sends a new one

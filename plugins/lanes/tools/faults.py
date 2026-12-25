@@ -250,9 +250,35 @@ def move(b, fid, args, how, to):
         book.add_fixed("- %s %s (%s) %s" % (word, stamp, how, row[2:]))
         label = "fixed" if to == "fixed" else "closed"
     store(b, book)
-    save(b, [path_of(b)], "Fault %s %s: %s" % (fid, label, how[:70]), args)
-    print("faults: %s %s" % (fid, label))
+    touched = [path_of(b)]
+    if to != "written" and k == "games":
+        touched += board_row_off(b, owner(row), fid, "%s: %s" % (label, how))
+    save(b, touched, "Fault %s %s: %s" % (fid, label, how[:70]), args)
+    print("faults: %s %s%s" % (fid, label, ", its row is off the board too" if len(touched) > 1 else ""))
     return 0
+
+
+def board_row_off(b, project, fid, how):
+    """F-583 (2026-12-25): a game's fault closed here left its own [PD] row open on that game's board, so the next session
+    set out to fix it again. The files written, [] when there is no such row."""
+    path = FID.status_path(b, project)
+    lines = FID.read(path) or []
+    at, rows = FID.open_block(lines)
+    mine = [r for r in rows if r.gate == "PD" and re.search(r"FAULT %s\b" % re.escape(fid), r.full)]
+    if not mine:
+        return []
+    for r in sorted(mine, key=lambda r: -r.start):
+        del lines[r.start:r.end]
+    if not FID.open_block(lines)[1]:
+        lines[at] = re.sub(r"\):.*$", "): none", lines[at])
+    FID.write(path, lines)
+    cpath = os.path.join(b, "status", "closed", project + ".md")
+    closed = FID.read(cpath) or ["# Closed board rows: %s" % project, "", "Rows taken off the OPEN block, newest first, "
+                                 "each with what closed it.", ""]
+    at = min(4, len(closed))
+    closed[at:at] = ["- ✅ %s %s (by faults.py): \"%s\". The row: %s" % (date.today().isoformat(), fid, how, r.full) for r in mine]
+    FID.write(cpath, closed)
+    return [path, cpath]
 
 
 def cmd_wait(b, fid, what, args):
@@ -299,6 +325,11 @@ def remind_line(b):
     except (OSError, ValueError):
         return ""
     n = c["queue"]
+    if not D.conf().get("release_public", "").strip():
+        # F-618 (2026-12-25): a PC that only uses Lanes was promised fixes and a release; there a fault goes to the makers
+        n = sum(1 for r in load(b).rows["queue"] if not WAIT_RE.search(r))
+        return ("🛠️ %d fault(s) in Lanes written down on this PC and not sent to its makers yet: type  /lanes:fixround  and "
+                "Claude shows you the text, then sends it as a GitHub issue on your yes" % n) if n else ""
     if not n:
         return ""
     return ("🛠️ Lanes: %d fault(s) wait for a fix round: type  /lanes:fixround  when it suits (Claude fixes, tests and "

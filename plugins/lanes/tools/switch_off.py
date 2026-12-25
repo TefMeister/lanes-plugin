@@ -30,7 +30,8 @@ WHAT STOPS IT (each named in plain words, never a folder path):
     without its end steps" (2026-11-13 02:14, through this guard). With --wait it waits for the close-out too.
 BEFORE WINDOWS IS TOLD (0.118.2, 2026-11-20): the asking session's end steps (endwork.py run: locks given back, the
 end report on the board, logs shelved) are run here and waited for, because a switched-off PC never closes the window
-whose end hook would run them (2026-11-19 22:27: no end steps at all). Then a three-minute countdown, not one.
+whose end hook would run them (2026-11-19 22:27: no end steps at all). Then a three-minute countdown, not one: our own
+since 0.141.1 (F-636), in a small window with a button that keeps the PC on, because Windows' countdown closes programs by force.
 The asking session's own lock and holds never stop it (pass --session, or it is read from CLAUDE_CODE_SESSION_ID).
 The guard never switches off by force: when the wait runs out it gives up and leaves a line in its log.
 The hook hooks/switch-off-guard.py refuses a bare shutdown typed by a session and points here.
@@ -41,6 +42,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
@@ -56,7 +58,8 @@ LOG = os.path.join(STATE_DIR, "switch-off.log")
 # ---- settings (named numbers, one place) --------------------------------------------------------
 POLL_S = 180                    # the waiting program looks again this often
 DEFAULT_WAIT_MIN = 120          # `now --wait` with no number
-COUNTDOWN_S = 180               # Windows' own warning before it switches off (shutdown /a stops it); 60 until 0.118.2
+COUNTDOWN_S = 180               # our own countdown before the system is told (`cancel` or its window's button stops it); 60 until 0.118.2
+NOTICE_TICK_MS = 1000           # the countdown window looks at the clock this often
 ENDWORK_TIMEOUT_S = 1800        # the asking session's end steps (endwork.py: five steps of at most 300 s each)
 AUDIT_FIRST_DAYS = 3            # the first audit on a PC looks this far back
 AUDIT_EVENTS = 30               # Windows' last switch-off records read per audit
@@ -125,11 +128,9 @@ def save_reasons():
 def game_reasons():
     if skip("games"):
         return []
-    try:
-        import handover
-        return ["a game is still running: " + g for g in handover.games_running()]
-    except Exception:  # noqa: BLE001 - no collector here: nothing to say
-        return []
+    import programs                           # F-619: "could not look" was taken for "nothing runs"
+    names, sure = programs.games()
+    return ["a game is still running: " + g for g in names] + ([] if sure else [programs.UNKNOWN])
 
 
 def claim_reasons():
@@ -221,18 +222,102 @@ def end_steps(session):
     log("end steps for session %s before the switch-off: %s" % (session, "done" if code == 0 else "exit %d" % code))
 
 
-def switch_off(restart=False, session=""):
-    end_steps(session)
+def tell_the_system(restart):
+    """The switch-off itself, at once and without force: a program with unsaved work may still hold it, and Windows then
+    shows which one. Windows' own countdown is not used (0.141.1, F-636): by Microsoft's description of the command any
+    waiting time above 0 also forces open programs to close, so unsaved work in them was lost."""
     fake = os.environ.get("LANES_SWITCH_OFF_CMD")                 # tests: never the real thing
     if fake:
         return run(fake)[0] == 0
     if os.name != "nt":
-        cmd = ["shutdown", "-r" if restart else "-h", "+%d" % max(1, COUNTDOWN_S // MIN_S)]
+        cmd = ["shutdown", "-r" if restart else "-h", "now"]
     else:
-        cmd = ["shutdown", "/r" if restart else "/s", "/t", str(COUNTDOWN_S), "/c",
-               LANES_MARK + " every session has finished and saved. Switching off in %d minutes (shutdown /a stops it)."
-               % (COUNTDOWN_S // MIN_S)]
+        cmd = ["shutdown", "/r" if restart else "/s", "/t", "0", "/c", LANES_MARK + " every session has finished and saved."]
     return run(cmd, timeout=SMALL_TIMEOUT_S)[0] == 0
+
+
+def countdown_s():
+    return float(os.environ.get("LANES_SWITCH_OFF_COUNT_S") or COUNTDOWN_S)
+
+
+def notice(restart, keep_on, stop):
+    """a small window for the countdown with one button; without a screen (or tkinter) the countdown runs unseen"""
+    if skip("notice"):
+        return
+    try:
+        import tkinter as tk
+        win = tk.Tk()
+        win.title("Lanes")
+        win.attributes("-topmost", True)
+        text = tk.Label(win, font=("Segoe UI", 14), padx=24, pady=14)
+        text.pack()
+        tk.Button(win, text="Keep the PC on", font=("Segoe UI", 12), command=keep_on.set).pack(pady=(0, 16))
+        win.protocol("WM_DELETE_WINDOW", win.iconify)             # closing the window is not an answer: the button is
+        ends = time.time() + countdown_s()
+
+        def tick():
+            if stop.is_set() or keep_on.is_set():
+                win.destroy()
+                return
+            left = max(0, int(ends - time.time()))
+            text.config(text="Every session has finished and saved.\nThis PC %s in %d:%02d."
+                             % ("restarts" if restart else "switches off", left // MIN_S, left % MIN_S))
+            win.after(NOTICE_TICK_MS, tick)
+        tick()
+        win.mainloop()
+    except Exception:  # noqa: BLE001 - no window is no reason to stay on
+        pass
+
+
+def count_down(rid):
+    """Our own countdown (0.141.1), in the program left behind: `cancel` or the window's button takes it back, and so does
+    anything that started meanwhile. True when the system took the switch-off."""
+    d = read_request() or {}
+    keep_on, stop, answer = threading.Event(), threading.Event(), []
+
+    def counting():
+        try:
+            answer.append(wait_and_tell(rid, d, keep_on))
+        finally:
+            stop.set()
+    count = threading.Thread(target=counting)
+    count.start()
+    notice(d.get("restart"), keep_on, stop)      # the window stays in the main thread: Tk ends the program otherwise
+    count.join()
+    return bool(answer and answer[0])
+
+
+def wait_and_tell(rid, d, keep_on):
+    ends = time.time() + countdown_s()
+    while time.time() < ends:
+        if keep_on.is_set():
+            log("switch-off %s taken back with the button" % rid)
+            drop_request(rid)
+            return False
+        if (read_request() or {}).get("id") != rid:
+            log("switch-off %s taken back" % rid)
+            return False
+        time.sleep(min(1.0, max(0.05, ends - time.time())))
+    started = game_reasons() + lock_reasons(d.get("session", "")) + hold_reasons(d.get("session", ""))
+    drop_request(rid)
+    if started:
+        log("switch-off %s NOT done, something started during the countdown: %s" % (rid, " | ".join(started)))
+        return False
+    return tell_the_system(d.get("restart"))
+
+
+def left_behind(*args):
+    """this tool again, as a small program that goes on when the session ends"""
+    kw = {"creationflags": DETACHED} if os.name == "nt" else {"start_new_session": True}
+    hidden.Popen([sys.executable, os.path.abspath(__file__), *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, close_fds=True, **kw)
+
+
+def switch_off(rid):
+    """the end steps, then the countdown; the request stays in place until it is over, so `cancel` always finds it"""
+    d = read_request() or {}
+    end_steps(d.get("session", ""))
+    return count_down(rid)
 
 
 def read_request():
@@ -278,14 +363,20 @@ def cmd_check(a):
 def cmd_now(a):
     found = reasons(a.session)
     word = "restart" if a.restart else "switch-off"
+    rid = "%d-%d" % (int(time.time()), os.getpid())
     if not found:
         log("%s now, asked by session %s: nothing stops it" % (word, a.session or "?"))
-        if switch_off(a.restart, a.session):
-            print("SWITCH-OFF: nothing stops it; the PC %s in %d s (`shutdown /a` stops it)"
-                  % ("restarts" if a.restart else "switches off", COUNTDOWN_S))
+        end_steps(a.session)
+        write_request({"id": rid, "session": a.session, "since": time.strftime("%Y-%m-%d %H:%M"), "restart": bool(a.restart),
+                       "until": time.time() + countdown_s(), "until_text": "the end of its countdown"})
+        if os.environ.get("LANES_SWITCH_OFF_INLINE"):             # tests: count in this process
+            print("SWITCH-OFF: the countdown ran, " + ("done" if count_down(rid) else "NOT done"))
             return 0
-        print("SWITCH-OFF: nothing stops it, but Windows refused the switch-off")
-        return 2
+        left_behind("_count", rid)
+        print("SWITCH-OFF: nothing stops it; the PC %s in %d s. The button in the small window stops it, or `switch_off.py "
+              "cancel` (Windows' own stop command does not know this countdown). A program with unsaved work can still hold it."
+              % ("restarts" if a.restart else "switches off", countdown_s()))
+        return 0
     if a.wait is None:
         print("SWITCH-OFF: NOT done - %d thing(s) stop it:" % len(found))
         say(found)
@@ -293,17 +384,13 @@ def cmd_now(a):
               % DEFAULT_WAIT_MIN)
         return 1
     minutes = a.wait or DEFAULT_WAIT_MIN
-    rid = "%d-%d" % (int(time.time()), os.getpid())
     write_request({"id": rid, "session": a.session, "since": time.strftime("%Y-%m-%d %H:%M"),
                    "until": time.time() + minutes * MIN_S, "until_text": time.strftime(
                        "%H:%M", time.localtime(time.time() + minutes * MIN_S)), "restart": bool(a.restart)})
     log("%s asked by session %s, waiting up to %d min for: %s" % (word, a.session or "?", minutes, " | ".join(found)))
     if os.environ.get("LANES_SWITCH_OFF_INLINE"):                 # tests: watch in this process
         return watch(rid)
-    args = [sys.executable, os.path.abspath(__file__), "_watch", rid]
-    kw = {"creationflags": DETACHED} if os.name == "nt" else {"start_new_session": True}
-    hidden.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     close_fds=True, **kw)
+    left_behind("_watch", rid)
     print("SWITCH-OFF: waiting (up to %d min, until %s) for:" % (minutes, time.strftime(
         "%H:%M", time.localtime(time.time() + minutes * MIN_S))))
     say(found)
@@ -320,9 +407,8 @@ def watch(rid):
             return 0
         found = reasons(d.get("session", ""))
         if not found:
-            drop_request(rid)
             log("switch-off %s: nothing stops it any more, switching off" % rid)
-            return 0 if switch_off(d.get("restart"), d.get("session", "")) else 2
+            return 0 if switch_off(rid) else 2
         if time.time() >= float(d.get("until", 0)):
             drop_request(rid)
             log("switch-off %s GAVE UP, the PC stays on; still: %s" % (rid, " | ".join(found)))
@@ -344,7 +430,7 @@ def cmd_cancel(_a):
     had = read_request()
     drop_request()
     if os.name == "nt" and not os.environ.get("LANES_SWITCH_OFF_CMD"):
-        run(["shutdown", "/a"], timeout=SMALL_TIMEOUT_S)                         # a countdown already started: stop it too
+        run(["shutdown", "/a"], timeout=SMALL_TIMEOUT_S)                         # a countdown of Windows' own: stop it too
     log("cancelled by hand")
     print("SWITCH-OFF: taken back" if had else "SWITCH-OFF: none was waiting (any countdown stopped)")
     return 0
@@ -442,6 +528,9 @@ def main(argv):
             p.add_argument("--restart", action="store_true")
     for name, fn in (("status", cmd_status), ("cancel", cmd_cancel), ("audit", cmd_audit)):
         sub.add_parser(name).set_defaults(fn=fn)
+    p = sub.add_parser("_count")
+    p.add_argument("id")
+    p.set_defaults(fn=lambda a: 0 if count_down(a.id) else 2)
     p = sub.add_parser("_watch")
     p.add_argument("rid")
     p.set_defaults(fn=lambda a: watch(a.rid))

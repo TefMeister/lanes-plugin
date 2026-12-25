@@ -87,6 +87,24 @@ check "gh: a clean file named by a home-folder path passes" '! gh_refused "gh is
 check "gh: ... and a leaking one named that way is still refused" 'gh_refused "gh issue create -t x --body-file $T/leak.md"'
 check "gh: a label is checked too" 'gh_refused "gh label create C:/Users/hiddenx/x"'   # privacy-guard:allow scrub-scan:allow (made-up name)
 
+# 0.141.1: a text typed into the command itself (a heredoc) goes up as well, and was not read until then
+HD_LEAK="$(printf 'gh issue create -t x -F - <<EOF\nsee C:/Users/hiddenx/secret\nEOF')"   # privacy-guard:allow scrub-scan:allow (made-up name)
+HD_CAT="$(printf 'cat <<EOF | gh issue create -t x -F -\nsee C:/Users/hiddenx/secret\nEOF')"   # privacy-guard:allow scrub-scan:allow (made-up name)
+HD_FINE="$(printf 'gh issue create -t x -F - <<EOF\nnothing personal here\nEOF')"
+check "gh: a body typed as a heredoc is read" 'gh_refused "$HD_LEAK" && gh_refused "$HD_CAT"'
+check "gh: ... and a clean one passes" '! gh_refused "$HD_FINE"'
+
+# F-610 (0.141.1): an example of skipping the checks (in a file being written, a search, a message) is not the thing itself
+EX_FILE="$(printf 'cat > n.md <<EOF\ngit commit --no-verify -m x\nEOF')"
+EX_PY="$(printf 'python - <<EOF\nimport os\nos.system("git commit --no-verify -m x")\nEOF')"
+EX_SAY="$(printf 'python - <<EOF\nrow = "never use git commit --no-verify here"\nEOF')"
+check "git: an example written to a file passes" '! gh_refused "$EX_FILE"'
+check "git: a sentence about it in Python passes" '! gh_refused "$EX_SAY"'
+check "git: a search and a message about it pass" "! gh_refused \"grep -rn 'git commit --no-verify' .\" && ! gh_refused \"git commit -m 'never git push --no-verify'\""
+check "git: the real thing beside such an example is refused" "gh_refused \"grep -rn 'git commit --no-verify' .; git push --no-verify\""
+check "git: the real thing from Python is refused" 'gh_refused "$EX_PY"'
+check "git: the real thing inside bash -c is refused" "gh_refused \"bash -c 'git push --no-verify'\""
+
 check "git: push --no-verify is refused" 'gh_refused "git push --no-verify"'
 check "git: commit -nm is refused" 'gh_refused "git commit -nm x"'
 check "git: a one-off core.hooksPath is refused" 'gh_refused "git -c core.hooksPath=nowhere push"'

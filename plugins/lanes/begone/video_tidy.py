@@ -7,6 +7,9 @@ used ones we don't need are actually also automatically removed from the pc?", t
     python video_tidy.py list      what would go and what stays, one line each (deletes nothing)
     python video_tidy.py tidy      take off the videos nothing needs, and say what went
 
+WHOSE VIDEOS: only the ones the rider started by itself. A clip somebody started by hand (obs-rec.py start) stays until
+somebody moves or deletes it (0.141.1, F-635: until then an unmoved clip went after two weeks like the rest).
+
 WHEN A VIDEO IS NO LONGER NEEDED (all three):
   1. it is finished: its <file>.json says when it stopped (a running recording has no stop yet);
   2. its jittery seconds are already cut out as frames: no jitter report of that game from that time is still
@@ -37,6 +40,7 @@ MAX_DAYS = 14                    # a video nobody came back to for this long is 
 WAIT_BEFORE_S = 600              # a jitter report that began this long before a recording can still be on it
 REMOVED_LOG = os.path.join(bc.LOCAL, "videos-removed.tsv")
 DAY = 86400
+RIDER_LABEL = "begone"           # rider.py's REC_LABEL
 
 
 def videos(root=None):
@@ -47,6 +51,13 @@ def videos(root=None):
         j = frames.load_json(side) or {}
         out.append((os.path.basename(os.path.dirname(side)), side[:-len(".json")], j))
     return out
+
+
+def riders_own(video, side):
+    """did the rider start this recording? Before 0.141.1 only its label said so"""
+    if side.get("by"):
+        return side["by"] == "rider"
+    return side.get("label", RIDER_LABEL) == RIDER_LABEL and os.path.basename(video).startswith(RIDER_LABEL + "_")
 
 
 def day_of(ms):
@@ -89,6 +100,9 @@ def verdicts(now=None, root=None):
     for game, v, j in vids:
         size = os.path.getsize(v) if os.path.isfile(v) else 0
         start, stop = j.get("start_ms"), j.get("stop_ms")
+        if not riders_own(v, j):
+            out.append((game, v, size, False, "started by hand: yours to move or delete"))
+            continue
         if not start or not stop:
             out.append((game, v, size, False, "still recording"))
             continue

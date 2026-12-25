@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 
+os.environ["LANES_SAID_LOG"] = ""      # never this window's own talk (said.py)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 QI = os.path.join(TOOLS, "quiet_install.py")

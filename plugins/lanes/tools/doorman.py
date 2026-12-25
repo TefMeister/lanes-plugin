@@ -37,7 +37,8 @@ SETTINGS (~/.claude/lanes.conf; nothing secret, nothing goes to GitHub):
 
 SAFETY
   - It answers only the addresses in doorman_allow, and listens only on the private link (the link itself proves who
-    the caller is, so there is no password to leak). The firewall rule narrows it once more.
+    the caller is, so there is no password to leak). The firewall rule narrows it once more. A request that comes
+    from a web page is refused, also from an address on the list (0.141.2).
   - Five fixed verbs. It cannot run a command it is handed: `open` starts the one configured shortcut, `close`
     types the fixed text /exit into a process that must be claude.exe, `receive` runs the one program parcel.py
     (beside this file) with the one word receive.
@@ -286,24 +287,23 @@ KEEPER_DIR = os.path.join(HOME, "Lanes-Keeper")
 def keeper_folder():
     """0.126.0 (issue #24): the folder a Keeper window opens in when there is no terminal icon to copy. It is marked
     trusted in Claude Code's own settings (~/.claude.json, hasTrustDialogAccepted), so no question waits in a
-    minimised window. Only that one folder's entry is touched; the file is written whole, then swapped in."""
+    minimised window. Only that one folder's entry is touched, and never over somebody else's change (trust_folder.py)."""
     folder = expand(conf().get("keeper_dir", KEEPER_DIR))
     os.makedirs(folder, exist_ok=True)
-    settings = os.path.join(HOME, ".claude.json")
-    key = os.path.abspath(folder).replace("\\", "/")
-    try:
-        with open(settings, encoding="utf-8") as f:
-            data = json.load(f)
-        projects = data.setdefault("projects", {})
-        if not projects.get(key, {}).get("hasTrustDialogAccepted"):
-            projects.setdefault(key, {})["hasTrustDialogAccepted"] = True
-            tmp = settings + ".lanes-tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
-            os.replace(tmp, settings)
-    except (OSError, ValueError):   # no settings file yet, or one being written: the question may show once
-        pass
+    import trust_folder
+    trust_folder.trust(os.path.join(HOME, ".claude.json"), folder)   # False: the question may show once
     return folder
+
+
+def name_args(name):
+    """the new window's name; reachable from the phone app and claude.ai only when that extra is on (F-630: it always
+    was, also for somebody who had said no to it)"""
+    try:
+        import features
+        reach = features.is_on("remote_control")
+    except Exception:  # noqa: BLE001 - when in doubt, not reachable
+        reach = False
+    return '%s "%s"' % ("--remote-control" if reach else "--name", name)
 
 
 def open_session(name="", first="", background=False):
@@ -348,13 +348,14 @@ def open_session(name="", first="", background=False):
         # the same terminal profile and folder as the icon; only Claude's own part gets the name: any name the icon
         # carries (--remote-control "<name>") is replaced by this window's own
         head = args[:m.start()].strip()
-        tail = re.sub(r'\s--remote-control(\s+("[^"]*"|[^-\s]\S*))?', "", m.group(2) or "")
+        tail = re.sub(r'\s(?:--remote-control|--name|-n)(?=\s|$)(\s+("[^"]*"|[^-\s]\S*))?', "", m.group(2) or "")
         import connectors                                  # F-519: only what this project's list names, when it has one
         loads = connectors.for_first_message(first, ROUND_TEXT)
-        cmd = '"%s" %s claude%s%s --remote-control "%s"' % (target, head, tail, " " + loads if loads else "", name)
+        cmd = '"%s" %s claude%s%s %s' % (target, head, tail, " " + loads if loads else "", name_args(name))
         if first:
             cmd += ' "%s"' % first
         hidden.Popen(cmd, cwd=sc.get("dir") or None, creationflags=DETACHED_PROCESS)
+        connectors.forget_later(loads)                     # F-625: the list can hold a key; gone once it is read
         named = True
         if background:
             minimize_new(windows_before, True, front)
@@ -647,6 +648,9 @@ def own_private_address():
     return ""
 
 
+BODY_MAX = 65536                        # its own requests are a few dozen characters
+
+
 class Door(BaseHTTPRequestHandler):
     server_version = "doorman"
 
@@ -661,11 +665,24 @@ class Door(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def from_a_program(self, who):
+        """F-630: the right PC is not enough. A web page open in a browser there can send requests too, and the address
+        is then on the list. A browser always says where a request comes from (Origin, Referer, Sec-Fetch-Site) and
+        cannot send application/json to another place without asking first; the other PC's doorman.py does neither."""
+        page = [h for h in ("Origin", "Referer", "Sec-Fetch-Site") if self.headers.get(h)]
+        kind = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if not page and (self.command != "POST" or kind == "application/json"):
+            return True
+        log("REFUSED a request that comes from a web page or is not the doorman's own (%s), caller %s"
+            % (", ".join(page) or "wrong kind", who))
+        self.answer(403, {"ok": False, "error": "only the other PC's doorman is answered, never a web page"})
+        return False
+
     def allowed(self):
         allow = [a.strip() for a in conf().get("doorman_allow", "").split(",") if a.strip()]
         who = self.client_address[0]
         if who in allow:
-            return True
+            return self.from_a_program(who)
         log("REFUSED a caller that is not on the list: " + who)
         self.answer(403, {"ok": False, "error": "not on the doorman's list"})
         return False
@@ -685,9 +702,11 @@ class Door(BaseHTTPRequestHandler):
         if not self.allowed():
             return
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            size = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(size) or b"{}") if 0 <= size <= BODY_MAX else {}
         except ValueError:
             body = {}
+        body = body if isinstance(body, dict) else {}
         if self.path == "/open":
             self.answer(200, open_session(str(body.get("name", ""))))
         elif self.path == "/receive":

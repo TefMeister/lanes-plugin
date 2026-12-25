@@ -8,9 +8,10 @@ working on things, when it is not". The same morning a window that had said "saf
 one-game-at-a-time lock (taken when /lm was typed, kept until the window closes) and its hold on the game's files,
 and the next window's /lm was refused. A window that stays open after its work is the normal case, not a rare one.
 
-    python letgo.py [project ...] [--quiet]     give back what THIS window holds: its clash-guard locks (the game
-                                                lock of /lm and /ms, a sweep's lock ...) and its holds on projects'
-                                                files; with project names, those projects' holds whoever wrote them
+    python letgo.py [--quiet]                   give back what THIS window holds: its clash-guard locks (the game
+                                                lock of /lm and /ms, a sweep's lock ...) and its holds on projects' files
+    python letgo.py <project ...> [--quiet]     only those projects' holds, whoever wrote them; what this window holds on
+                                                other projects stays, and the game lock too while there is such a hold
     python letgo.py --what                      only say what this window holds
 
 What stays: the game lock while a game of ours is still running (the run is not over), and anything another window
@@ -94,10 +95,16 @@ def letgo(projects=(), only_say=False):
     done, kept = [], []
     running = None
     c = clash.FL.conf()
+    wanted = {p.strip().lower() for p in projects}
+    # F-572 (2026-12-25): releasing one project's claim gave back every hold of the window, also the one on the game it was
+    # still working on, and another window could take that game. With names, only what belongs to those names goes.
+    others = [h for h in holds() if mine(h, sid, pid, "pid") and h["project"].lower() not in wanted] if wanted else []
     for rec in clash.local_locks():
         if not mine(rec, sid, pid, "window"):
             continue
         name, project = rec.get("job", ""), rec.get("project", clash.ALL)
+        if wanted and project.lower() not in wanted and (name != GAME_JOB or project != clash.ALL or others):
+            continue
         if name == GAME_JOB:
             running = game_running() if running is None else running
             if running:
@@ -109,9 +116,8 @@ def letgo(projects=(), only_say=False):
         ok, _said = clash.release(c, name, project)
         if ok:
             done.append("the lock '%s'%s" % (name, "" if project == clash.ALL else " on " + project))
-    wanted = {p.strip().lower() for p in projects}
     for h in holds():
-        if not (mine(h, sid, pid, "pid") or h["project"] in wanted):
+        if not (h["project"].lower() in wanted if wanted else mine(h, sid, pid, "pid")):
             continue
         if only_say:
             done.append("holds the files of %s" % h["project"])

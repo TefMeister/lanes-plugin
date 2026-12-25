@@ -14,7 +14,8 @@ allowed by them before:
   /i <address>): always, listed or not
   another package shop than the usual one (--index-url, --registry, PIP_INDEX_URL ...), git told to swap addresses (insteadOf),
   and a package named only by a variable, since nobody can see here what it will be
-  It looks inside bash -c "...", cmd /c, powershell -Command "..." and a heredoc that is fed to a shell.
+  It looks inside bash -c "...", cmd /c, powershell -Command "..." and a heredoc that is fed to a shell, and leaves out words
+  that are only searched for, printed or noted (tools/cmd_text.py, 0.141.1: a search for `curl|iex` was taken for one).
 WHAT PASSES, silent
   the person's own GitHub (the account `gh` is signed in with), a folder on this PC, a repo that is here already
   what our list names (tools/known-good.json), what the person said yes to (safe_get.py allow)
@@ -38,6 +39,7 @@ import sys
 
 TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
 sys.path.insert(0, TOOLS)
+import cmd_text  # noqa: E402
 
 END = r"[^;&|\n]*"
 PY = r"(?:python[\d.]*|pythonw|py)(?:\.exe)?[\"']?(?:\s+-[\w.]+)*"
@@ -45,12 +47,6 @@ ASSIGN = r"(?:\w+=(?:\"[^\"]*\"|'[^']*'|[^\s;&|]*)\s+)*"
 START = (r"(?:^\s*|(?<!\\)[;&|({\n!]\s*|\b(?:sudo|time|env|call|then|do|else|if|while|until|exec|command|nohup|winpty)\s+"
          r"|\btimeout\s+\S+\s+|\bcmd(?:\.exe)?\s+/[ck]\s+[\"']?|&\s*[\"']?)" + ASSIGN)
 FLAGS = r"(?:-\S+\s+){0,6}"                              # flags between a program and what it is told to do
-HEREDOC = re.compile(r"([^\n]*)<<-?\s*(['\"]?)(\w+)\2([^\n]*)\n(.*?)\n\s*\3\b", re.S)
-TO_SHELL = re.compile(r"(?:^|[;&|(]\s*)(?:bash|sh|zsh|dash)(?:\.exe)?\b[^;&|]*$")
-HERE_STRING = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.S)
-WRAPPED = re.compile(START + r"(?:\S*[/\\])?(?:(?:bash|sh|zsh|dash)(?:\.exe)?\s+(?:-\S+\s+)*?-\w*c|"
-                     r"(?:powershell|pwsh)(?:\.exe)?\s+[^;&|\n]*?-c(?:ommand)?|cmd(?:\.exe)?\s+/[ck])\s+"
-                     r"(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)')", re.I | re.S)
 PIP_GETS = r"(?:install|download|wheel)\b"
 ADDRESS = r"(https?://[^\s\"']+)"
 RULES = [                      # (kind, pattern; its last group holds the arguments)
@@ -304,19 +300,6 @@ def looks_only(kind, whole, args):
     return bool(DRY.search(args)) and (kind == "npm" or (kind == "pip" and bool(NO_SETUP_CODE.search(args))))
 
 
-def commands_in(cmd):
-    """the text that is really run: without what is only written to a file, and with what stands inside a wrapper"""
-    text = HERE_STRING.sub(" ", HEREDOC.sub(
-        lambda m: m.group(1) + " " + m.group(4) + "\n" + (m.group(5) if TO_SHELL.search(m.group(1)) else ""), cmd))
-    inside = text
-    for _ in range(3):                      # a wrapper in a wrapper; deeper than this nobody writes by accident
-        inside = "\n".join((a or b).replace('\\"', '"') for a, b in WRAPPED.findall(inside))
-        if not inside:
-            break
-        text += "\n" + inside
-    return text
-
-
 def saved_and_run(text):
     """is a file that this command downloads also started by it?"""
     for m in SAVED.finditer(text):
@@ -326,9 +309,9 @@ def saved_and_run(text):
     return False
 
 
-def judge(cmd):
+def judge(cmd, powershell=False):
     """(refusal, advice) for one command"""
-    text = commands_in(cmd)
+    text = cmd_text.runs(cmd, powershell)
     if OVERRIDE.search(text) and "tests" not in text:
         return "Lanes: this command would swap the list or the answers of the download checks. That is for the tests only.", ""
     if PIPED.search(text) or any(rx.search(text) for rx in AT_ONCE) or saved_and_run(text):
@@ -386,10 +369,11 @@ def judge(cmd):
 
 def main():
     raw = sys.stdin.read()
-    cmd = (json.loads(raw or "{}").get("tool_input") or {}).get("command") or ""
+    data = json.loads(raw or "{}")
+    cmd = (data.get("tool_input") or {}).get("command") or ""
     if not cmd:
         return 0
-    refusal, _ = judge(cmd)
+    refusal, _ = judge(cmd, data.get("tool_name") == "PowerShell")
     if not refusal:
         return 0
     import features

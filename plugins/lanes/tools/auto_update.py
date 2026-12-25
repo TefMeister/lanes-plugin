@@ -105,11 +105,9 @@ def blockers(own_lock=False):
     if fake is not None:
         out += ["%s is running" % g.strip() for g in fake.split(",") if g.strip()]
     else:
-        try:
-            import handover
-            out += ["%s is running" % g for g in handover.games_running()]
-        except Exception:  # noqa: BLE001 - no collector here: nothing to say
-            pass
+        import programs                       # F-619: "could not look" was taken for "nothing runs"
+        names, sure = programs.games()
+        out += ["%s is running" % g for g in names] + ([] if sure else [programs.UNKNOWN])
     try:
         import clash
         for rec in clash.local_locks():

@@ -132,6 +132,12 @@ def builds_root():
     return root
 
 
+def inside(rel):
+    """a name that stays inside the folder it is put behind: not that folder itself, not one above it, no drive"""
+    parts = [p for p in rel.replace("\\", "/").split("/") if p not in ("", ".")]
+    return bool(parts) and ".." not in parts and ":" not in rel and rel[0] not in "/\\~"
+
+
 def read_project(root, project):
     path = os.path.join(root, project, "PROJECT.conf")
     if not os.path.isfile(path):
@@ -144,7 +150,11 @@ def read_project(root, project):
                 continue
             key, _, val = (s.strip() for s in line.partition("="))
             if isinstance(conf.get(key), list):
-                conf[key].append(val)
+                if key == "ours" and val and not inside(val):
+                    sys.exit(f"builds.py: `ours = {val}` in {project}'s PROJECT.conf is not a place inside the app folder "
+                             "(no `..`, no drive, no full path). Nothing was done; name the file or folder itself.")
+                if val:                     # 0.141.1 (F-638): an empty `ours =` meant the whole app folder
+                    conf[key].append(val)
             elif key in conf:
                 conf[key] = val
     conf["app"] = newest_folder(os.path.expanduser(conf_get(f"builds_app.{project}") or conf["app"]))   # 0.86.0: ~
@@ -964,6 +974,18 @@ def locked_files(app, conf):
     return held
 
 
+def take_out(app, conf):
+    """our files out of the app folder, as a build knows them. What `skip` names (logs, saved settings and state) is in no
+    build, so it stays where it is (0.141.1, F-638: whole folders were removed, and those files with them, for good)"""
+    for full in files_of_ours(app, conf).values():
+        os.remove(full)
+    for item in conf["ours"]:
+        top = os.path.join(app, item)
+        for folder, _, _ in sorted(os.walk(top), reverse=True) if os.path.isdir(top) else []:
+            if not os.listdir(folder):
+                os.rmdir(folder)
+
+
 def cmd_restore(a):
     root = builds_root()
     conf = read_project(root, a.project)
@@ -974,6 +996,9 @@ def cmd_restore(a):
     name = match[0]
     bdir = os.path.join(root, a.project, name)
     man = read_manifest(bdir)
+    outside = [rel for rel in man if not inside(rel)]
+    if outside:
+        sys.exit(f"  stopped: this build's file list names a place outside the app folder ({outside[0]}). Nothing was changed.")
     slug = remote_slug(root)
     missing = []
     for rel, digest in man.items():
@@ -986,6 +1011,10 @@ def cmd_restore(a):
             hidden.run(["gh", "release", "download", tag, "--repo", slug, "--dir", os.path.dirname(full),
                             "--pattern", os.path.basename(rel)], capture_output=True)
             if os.path.isfile(full):
+                if sha(full) == digest:
+                    continue
+                os.remove(full)             # 0.141.1 (F-638): what came from GitHub is compared with the build's own fingerprint
+                missing.append(rel + "  (the copy on GitHub is not the file that was saved: its fingerprint differs)")
                 continue
         missing.append(rel + ("  (release asset)" if os.path.isfile(stub) else "  (kept on the other PC only)"))
     state = app_state(conf)
@@ -1018,12 +1047,7 @@ def cmd_restore(a):
         note = "Automatic: the app folder matched no saved build, so it was kept before a restore."
         saved, when = snapshot(root, a.project, conf, f"before restoring b{a.number:03d}", note, "", None)
         print(f"  github: {save_build(root, a.project, conf, saved, when, note, '')[1]}")
-    for item in conf["ours"]:
-        p = os.path.join(conf["app"], item)
-        if os.path.isdir(p):
-            shutil.rmtree(p)
-        elif os.path.isfile(p):
-            os.remove(p)
+    take_out(app, conf)
     for rel in man:
         full = os.path.join(bdir, rel)
         if os.path.isfile(full):

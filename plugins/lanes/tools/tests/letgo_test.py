@@ -82,6 +82,11 @@ t, state = world()
 code, out = run(t, state, ["the-darkness-vr"])
 check("a named project's hold goes whoever wrote it (the claim on it was released)",
       "the-darkness-vr.json" not in left(state)[1] and "visceral-re8-vr.json" in left(state)[1])
+check("... and what this window holds on ANOTHER project stays, its game lock too (F-572)",
+      "silent-hill-2-remake-vr.json" in left(state)[1] and {"live.lock", "ideas.lock"} <= set(left(state)[0]))
+code, out = run(t, state, ["silent-hill-2-remake-vr"])
+check("the last project of this window takes the game lock with it",
+      "silent-hill-2-remake-vr.json" not in left(state)[1] and "live.lock" not in left(state)[0])
 
 print("\n%s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

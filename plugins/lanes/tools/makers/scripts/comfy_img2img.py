@@ -44,6 +44,7 @@ resp = json.load(urllib.request.urlopen(urllib.request.Request(
 if "prompt_id" not in resp:
     print("REFUSED", json.dumps(resp)[:2000]); sys.exit(1)
 pid = resp["prompt_id"]; t0 = time.time()
+guard.ours.append(pid)
 while True:
     hist = json.load(urllib.request.urlopen(f"{HOST}/history/{pid}"))
     if pid in hist:

@@ -23,7 +23,8 @@ do it, tell the person in one line where it stood and what it wanted, and do not
 
 1. **Pull and look.** The Lanes copy you develop in (the test copy where `release.sh` runs first; `release_public` in
    lanes.conf names the public one) pulled and clean; on a PC that only uses Lanes, a fault goes to the maintainers as
-   a GitHub issue instead, and the round stops here; `python "<tools>/faults.py" list queue` gives the queue, newest first. Work oldest-first unless the person named
+   a GitHub issue instead (show the person the text first, privacy rules apply), each sent one is marked
+   `faults.py wait F-NNN "sent to the makers: <the issue>"` so the reminder stops, and the round stops here; `python "<tools>/faults.py" list queue` gives the queue, newest first. Work oldest-first unless the person named
    faults; a fault that blocks the person's daily work goes first.
 2. **Each fault, one at a time:**
    - **Already fixed?** Read the row, then the code and `CHANGELOG.md` since its date. A fix that is already in a
