@@ -20,7 +20,7 @@ The file lands in a waiting folder. Nothing is unpacked, built or run until both
     python safe_get.py got                       what this PC got through this door
     python safe_get.py look <what>               check something that is NOT on our list, install nothing. <what>:
                                                  github:<owner>/<repo>[@<tag or commit>]  pip:<name>[==<version>]
-                                                 winget:<id>  file:<a file or folder already here>
+                                                 winget:<id>[@<version>]  file:<a file or folder already here>
     python safe_get.py allow <key> --quote "<the person's own words>"     their yes, for exactly that one thing
     python safe_get.py allow scanner --quote "..."    this PC has no scanner we can ask: go on without one
     python safe_get.py bad-here                  one line per thing got here that has turned bad since (session start)
@@ -193,8 +193,11 @@ def gh_json(path):
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
-        r = hidden.run(["gh", "api", "repos/" + path], capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", timeout=NET_TIMEOUT_S)
+        try:
+            r = hidden.run(["gh", "api", "repos/" + path], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=NET_TIMEOUT_S)
+        except OSError:                          # no gh on this PC: say what GitHub said, not that gh is missing
+            raise e from None
         if r.returncode:
             raise
         return json.loads(r.stdout)
@@ -351,7 +354,13 @@ def git_get(url, commit, dest):
     os.makedirs(dest, exist_ok=True)
     if not os.path.isdir(os.path.join(dest, ".git")):
         run(["git", "init", "-q", dest])
-    run(["git", "-C", dest, "-c", "protocol.version=2", "fetch", "-q", "--depth", "1", url, commit])
+    try:
+        run(["git", "-C", dest, "-c", "protocol.version=2", "fetch", "-q", "--depth", "1", url, commit])
+    except RuntimeError as e:
+        if re.search(r"not our ref|couldn't find remote ref|unadvertised object", str(e), re.I):      # F-654
+            raise Refused(YELLOW, url, "its maker no longer keeps the version we tried (%s) on GitHub, so it cannot be got. "
+                                       "Nothing newer is taken instead; tell the makers of Lanes" % commit[:12]) from None
+        raise
     run(["git", "-C", dest, "-c", "advice.detachedHead=false", "checkout", "-q", "--detach", "FETCH_HEAD"])
     have = run(["git", "-C", dest, "rev-parse", "HEAD"])
     if have != commit:
@@ -622,6 +631,37 @@ def _age(stamp):
         return None
 
 
+WINGET_NO_SUCH = {-1978335212, 2316632084}      # winget's own number for "no such program", in every language
+WINGET_TRIES, WINGET_PAUSE_S = 4, 2
+
+
+def winget_show(package, version=""):
+    """("found" | "none" | "unknown", what the Windows catalogue says). F-655: it answers one question at a time and comes
+    back empty for the others; empty was read as "no such program" and gave a real one a RED."""
+    fk = os.environ.get("LANES_SAFE_WINGET")                                   # tests: a JSON list of [exit code, text]
+    cmd = ["winget", "show", "--id", package, "-e", "--source", "winget", "--disable-interactivity",
+           "--accept-source-agreements"] + (["--version", version] if version else [])
+    for n in range(WINGET_TRIES):
+        if fk:
+            with open(fk, encoding="utf-8") as f:
+                answers = json.load(f)
+            code, text = answers[min(n, len(answers) - 1)]
+        else:
+            if n:
+                time.sleep(WINGET_PAUSE_S * n)
+            try:
+                r = hidden.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=NET_TIMEOUT_S)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            code, text = r.returncode, r.stdout or ""
+        if re.search(r"^Version:\s*(\S+)", text, re.M):
+            return "found", text
+        if code in WINGET_NO_SUCH:
+            return "none", text
+    return "unknown", ""
+
+
 def look(what):
     """(color, lines, key): GREEN never comes out of here, because it is not on our list"""
     kind, _, rest = what.partition(":")
@@ -662,15 +702,18 @@ def look(what):
                 lines += check_two(p, name)
         elif kind == "winget":
             age = None
-            r = hidden.run(["winget", "show", "--id", rest, "-e", "--source", "winget", "--disable-interactivity",
-                            "--accept-source-agreements"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=NET_TIMEOUT_S)
-            m = re.search(r"^Version:\s*(\S+)", r.stdout, re.M)
-            if not m:
-                raise Refused(RED, rest, "the Windows catalogue has no such program")
-            d = re.search(r"Release Date:\s*(\S+)", r.stdout)
+            rest, _, ver = rest.partition("@")          # the form `allow` asks for is a form `look` takes (F-655)
+            state, said = winget_show(rest, ver)
+            if state == "none":
+                raise Refused(RED, rest, "the Windows catalogue has no such program%s" % (
+                    ", or not in version %s" % ver if ver else ""))
+            if state == "unknown":
+                raise Refused(YELLOW, rest, "the Windows catalogue gave no answer: could not look. Ask again in a minute; "
+                                            "until it answers, do not install it")
+            m = re.search(r"^Version:\s*(\S+)", said, re.M)
+            d = re.search(r"Release Date:\s*(\S+)", said)
             age = _age(d.group(1) + "T00:00:00") if d else None
-            pub = re.search(r"^Publisher:\s*(.+)$", r.stdout, re.M)
+            pub = re.search(r"^Publisher:\s*(.+)$", said, re.M)
             lines.append("%s %s by %s, out %s days; the catalogue checks its fingerprint itself" % (
                 rest, m.group(1), pub.group(1).strip() if pub else "an unnamed maker", age if age is not None else "?"))
             key = "winget:%s@%s" % (rest.lower(), m.group(1))

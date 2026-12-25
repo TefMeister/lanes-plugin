@@ -94,5 +94,39 @@ printf 'gu_ask = yes\n' > "$T/nochecks.conf"
 out=$(LANES_CONFIG="$T/nochecks.conf" LANES_STATE_DIR="$T/state-nc" "$PY" "$TOOL" before winget:7zip.7zip 2>&1; LANES_CONFIG="$T/nochecks.conf" LANES_STATE_DIR="$T/state-nc" "$PY" "$TOOL" after 2>&1)
 check "no build checks: after says nothing was compared and keeps the update" 'echo "$out" | grep -q "nothing to compare before and after" && ! echo "$out" | grep -q "No baseline"'
 
+# F-653: a helper behind a stand-in is looked through: the real one is started and asked for its tools
+cat > "$T/helper.py" <<'PYEOF'
+import json, os, sys
+import colorsys   # stands for the package an update takes away
+n = int(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "count.txt")).read())
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("id"):
+        r = {"tools": [{"name": "t%d" % i} for i in range(n)]} if m["method"] == "tools/list" else {"serverInfo": {}}
+        print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+PYEOF
+printf 'import json, sys\n' > "$T/standin.py"
+printf '3' > "$T/count.txt"
+REAL="$("$PY" -c 'import sys; print(sys.executable.replace(chr(92), "/"))')"
+cat > "$T/claude.json" <<EOF
+{"mcpServers": {"helper": {"command": "$REAL", "args": ["$T/standin.py", "run", "helper", "--idle", "0", "--", "$REAL", "$T/helper.py"]},
+                "fetched": {"command": "uvx", "args": ["something@1"]}, "online": {"type": "http", "url": "https://example.invalid"}}}
+EOF
+printf 'gu_ask = yes\n' > "$T/mcp.conf"
+mcp() { LANES_CLAUDE_JSON="$T/claude.json" LANES_CONFIG="$T/mcp.conf" LANES_STATE_DIR="$T/state-mcp" "$PY" "$TOOL" "$@" 2>&1; }
+out=$(mcp checks)
+check "the real helper is looked at, not its stand-in" 'echo "$out" | grep -q "answers: helper" && echo "$out" | grep -q "imports: helper"'
+check "a helper that fetches itself is not started" '! echo "$out" | grep -q "fetched"'
+out=$(mcp before pip:mcp)
+check "it is really started and names its tools" 'echo "$out" | grep -q "answers: helper: builds"'
+out=$(mcp after)
+check "nothing changed: safe" 'echo "$out" | grep -q "^SAFE"'
+sed -i 's/^import colorsys/import a_part_that_went_away/' "$T/helper.py"
+out=$(mcp after)
+check "an update that takes its part away is caught, by the import and by the start" 'echo "$out" | grep -q "BROKEN BY THE UPDATE: imports: helper, answers: helper" && echo "$out" | grep -q "a_part_that_went_away"'
+sed -i 's/^import a_part_that_went_away/import colorsys/' "$T/helper.py"; printf '1' > "$T/count.txt"
+out=$(mcp after)
+check "a helper that starts but names fewer tools is caught too" 'echo "$out" | grep -q "BROKEN BY THE UPDATE: answers: helper"'
+
 echo "gu-guard-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

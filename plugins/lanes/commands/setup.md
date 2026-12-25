@@ -410,7 +410,7 @@ python "${CLAUDE_PLUGIN_ROOT}/tools/setup-scan.py"
 ```
 
 **Every install in this setup passes two checks** (0.140.0, `docs/PROTOCOL.md` section 59): programs through
-`tools/quiet_install.py run winget:<Id>`, Python packages through `tools/safe_get.py get pip:<set>`, the rest through the tools
+`tools/quiet_install.py run winget:<Id>` (started in the background: it may wait 15 minutes for a Yes click), Python packages through `tools/safe_get.py get pip:<set>`, the rest through the tools
 named here. YELLOW means "ask the person": say in plain words what it is and why it could not be checked. RED means no.
 
 (Use `py` or `python3` if `python` is not the working one; the scan itself explains nothing, so

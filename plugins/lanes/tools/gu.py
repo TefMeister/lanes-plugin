@@ -38,7 +38,6 @@ import os
 import re
 import subprocess
 import sys
-import urllib.request
 
 import gu_texts
 import lanes_common
@@ -245,10 +244,8 @@ def latest_release(repo):
             return json.load(f).get(repo) or {}
     if os.environ.get("LANES_GU_NO_NET"):
         return {}
-    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "lanes-plugin"})
-    with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-        return json.load(r)
+    import safe_get      # F-652: 60 questions an hour without a sign-in, shared by every tool here; then gh asks for us
+    return safe_get.gh_json(f"{repo}/releases/latest") or {}
 
 
 def release_gist(body, limit=GIST_CHARS):
@@ -523,7 +520,9 @@ def scan(as_json):
             side = {"a": "the master copy", "b": "the second copy"}.get(t["newer"], "neither side clearly")
             print(f"   {os.path.basename(t['a'].rstrip('/'))}: {len(t['differ'])} differ, {len(t['only_a'])} only in "
                   f"the master, {len(t['only_b'])} only in the copy; changed last: {side}")
-    print("3. Outside tools")
+    blind = [o["name"] for o in report["outside"] if o["error"]]
+    print("3. Outside tools" + (": COULD NOT LOOK at %d of %d, so say that, never 'nothing new'" % (
+        len(blind), len(report["outside"])) if blind else ""))
     for o in report["outside"]:
         if o["error"]:
             print(f"   {o['name']}: could not check ({o['error']})")

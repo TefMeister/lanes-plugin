@@ -312,6 +312,72 @@ check("ordinary way" in out and "ok   install Good.App" in out, "not set up: ins
 check(rc == 1 and "SKIPPED" in out and "FOR THE PERSON" in out and "Slow.App" in out,
       "an install that would sit at a Yes click is stopped, skipped and listed for the person")
 
+# ----- F-656 (2026-12-25): the asking program ended in the middle of an install -----
+import quiet_carry as QC  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+QC_BASE = os.path.join(T, "state", "quiet-direct")
+check(not os.path.isdir(QC_BASE) or not os.listdir(QC_BASE), "F-656: an ordinary install leaves nothing behind")
+
+
+def cut_off(*names, ours=False):
+    """start an install, wait until it is under way, end the asker and everything below it, as a time limit does
+    (ours = the way hidden.run does it: by a Windows job, which also holds what has no parent any more)"""
+    open(ASKED, "w").close()
+    p = subprocess.Popen([sys.executable, QI, "run"] + ["winget:" + n for n in names], env=env(), stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    job = QC.hidden._job(p) if ours else None
+    until = time.monotonic() + 30
+    while names[0] not in asked() and time.monotonic() < until:
+        time.sleep(0.05)
+    if ours:
+        QC.hidden.end_tree(p, job)
+    else:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+    p.wait(30)
+
+
+def answered():
+    return [d for d in os.listdir(QC_BASE) if os.path.isfile(os.path.join(QC_BASE, d, "done.json"))]
+
+
+cut_off("Pause.App", "Good.App")
+rc, out = qi(["run", "winget:Same.App"], env())
+check(rc == 1 and "still going" in out and "Same.App" not in asked(), "F-656: nothing new is started beside it")
+until = time.monotonic() + 30
+while not answered() and time.monotonic() < until:
+    time.sleep(0.2)
+check("Good.App" in asked(), "F-656: the install goes on to its end, and the next one in the order too")
+rc, out = qi(["status"], env())
+check("cut off: install Pause.App: done" in out and "cut off: install Good.App: done" in out and not os.listdir(QC_BASE),
+      "F-656: the next look says what became of them, once")
+cut_off("Pause.App", "Good.App", ours=True)
+until = time.monotonic() + 30
+while not answered() and time.monotonic() < until:
+    time.sleep(0.2)
+rc, out = qi(["status"], env())
+check("cut off: install Good.App: done" in out, "F-656: nor does a time limit of our own tools reach it")
+busy_file = os.path.join(T, "windows-is-at-work")
+open(busy_file, "w").close()
+threading.Timer(3, os.remove, [busy_file]).start()
+began = time.monotonic()
+rc, out = qi(["run", "winget:Slow.App", "--limit", "0.03"], env(LANES_QUIET_FAKE_AT_WORK=busy_file))
+check("SKIPPED" in out and time.monotonic() - began > 2.9, "F-656: never stopped while Windows puts files in place")
+os.makedirs(os.path.join(QC_BASE, "dead"))
+QC.write(os.path.join(QC_BASE, "dead", "order.json"), {"items": [{"action": "install", "package": "Lost.App"}]})
+QC.write(os.path.join(QC_BASE, "dead", "now.json"), {"pid": os.getpid(), "born": 1, "package": "Lost.App"})
+os.utime(os.path.join(QC_BASE, "dead"), (1, 1))
+rc, out = qi(["status"], env())
+check("an earlier install was cut off (Lost.App)" in out and not os.listdir(QC_BASE),
+      "F-656: a carrier that is gone (its number given to another program) is said to be gone")
+os.makedirs(os.path.join(QC_BASE, "slipped"))
+QC.write(os.path.join(QC_BASE, "slipped", "order.json"), {"items": [{"action": "install", "package": "Not.OnTheList"}], "limit": 1})
+open(ASKED, "w").close()
+subprocess.run([sys.executable, os.path.join(os.path.dirname(QI), "quiet_carry.py"), "carry", os.path.join(QC_BASE, "slipped")],
+               env=env(), capture_output=True)
+rc, out = qi(["status"], env())
+check(asked() == "" and "not on our list" in out, "F-656: an order somebody slipped in is held against our list as well")
+
 # ----- F-056 (2026-12-11): a program installed for this user only is refused by the admin task; done as the user -----
 import contextlib  # noqa: E402
 import io as _io  # noqa: E402

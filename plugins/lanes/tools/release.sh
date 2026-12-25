@@ -139,7 +139,15 @@ fi
 
 echo "All checks passed. Publishing lanes $VERSION"
 # once (2026-11-16) a pull here failed with "Cannot rebase onto multiple branches" and worked a minute later: try twice
-level() { git fetch -q --no-write-fetch-head && git rebase -q '@{u}'; }   # never `git pull` (F-562, tools/gitsave.py)
+# 2026-12-25: a branch that held merges was replayed step by step though GitHub had nothing new, stuck on a clash, and left
+# the copy every open window runs from half-done. Nothing new on GitHub = nothing to do; a clash is undone on the spot.
+level() {    # never `git pull` (F-562, tools/gitsave.py)
+  git fetch -q --no-write-fetch-head || return 1
+  git merge-base --is-ancestor '@{u}' HEAD && return 0
+  git rebase -q '@{u}' && return 0
+  git rebase --abort 2>/dev/null
+  return 1
+}
 level || { sleep "$PULL_RETRY_S"; level; } || stop "could not bring the branch up to date"
 "$PY" "$REL/tools/release_sign.py" sign . || stop "could not sign this version"
 git add "$REL/.claude-plugin/release.manifest" "$REL/.claude-plugin/release.manifest.sig"

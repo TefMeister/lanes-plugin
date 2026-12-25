@@ -112,8 +112,8 @@ Five sections (the fifth only points at `/lanes:od`). If one is empty because no
    package another tool pins below a major version stays where that pin allows. Update the same-major ones as one
    batch and each major jump on its own, putting back any that make `pip check` fail. ⚠️ **`pip check` only sees
    pins, not code** (0.73.2): on 2026-10-16 `mcp` 1.29 → 2.3 passed it while removing `FastMCP`, which a debugger's
-   MCP server imports. After a major jump, import-test every Python MCP server listed in `~/.claude.json` (and any
-   tool the jump touches); one that fails puts the package back.
+   MCP server imports. After a major jump, `gu_guard.py` before and after: it really starts every helper this PC
+   starts itself and asks for its tools ("answers: <name>", F-653); one that fails, or names fewer tools, puts the package back.
    **Only the version we tried goes in by itself** (0.140.0, PROTOCOL section 59). An update newer than our list says so
    in its line ("not on our list yet", with its age when known). Offer it with that said; **a tick is the person's yes for that
    one version**: note it with `safe_get.py allow "winget:<Id>@<version>"` (or `"pip:<name>==<version>"`) `--quote "<their tick or
@@ -123,7 +123,8 @@ Five sections (the fifth only points at `/lanes:od`). If one is empty because no
    its rules (read the changes with `diff`, try it, then record it); it reaches everybody with the next release.
    **Install PC programs through the quiet installer** (0.110.0; the maintainer: "many times i cannot actually be
    present to click yes"): `python "${CLAUDE_PLUGIN_ROOT}/tools/quiet_install.py" run winget:<Id> [winget:<Id> ...]
-   --upgrade` (leave `--upgrade` out for a new install; `winget:<Id>@<version>` for one version). With the extra
+   --upgrade` (leave `--upgrade` out for a new install; `winget:<Id>@<version>` for one version). **Always start it in the
+   background** (F-656): a program that needs a Yes click may wait 15 minutes for it, longer than a command may run. With the extra
    `quiet_installs` set up on this PC it needs no Windows Yes click; without it the program is installed the ordinary
    way, and one that sits at a Yes click is stopped after 15 minutes, marked SKIPPED and listed under "FOR THE
    PERSON". Never start `winget install` or `winget upgrade` directly: that is what leaves a run hanging. Pass the

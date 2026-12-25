@@ -68,6 +68,28 @@ def flags(kw):
     return kw
 
 
+LET_GO = 0x0800              # JOB_OBJECT_LIMIT_BREAKAWAY_OK
+EXTENDED_LIMITS = 9          # JobObjectExtendedLimitInformation
+
+
+def _let_go(k, job):
+    """a program that asks for it by name (CREATE_BREAKAWAY_FROM_JOB) may leave this job; everything else stays in it.
+    Only quiet_carry.py asks: an install must not be ended in the middle by the time limit of whoever wanted it (F-656)"""
+    import ctypes
+
+    class Basic(ctypes.Structure):
+        _fields_ = [("process_time", ctypes.c_int64), ("job_time", ctypes.c_int64), ("flags", ctypes.c_uint32),
+                    ("min_set", ctypes.c_size_t), ("max_set", ctypes.c_size_t), ("active", ctypes.c_uint32),
+                    ("affinity", ctypes.c_size_t), ("priority", ctypes.c_uint32), ("scheduling", ctypes.c_uint32)]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+    limits = Extended()
+    limits.basic.flags = LET_GO
+    k.SetInformationJobObject(ctypes.c_void_p(job), EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
+
+
 def _job(p):
     """a Windows job around a program and everything it starts, or None. Nothing is ended when it is closed: a tool may
     start a helper that outlives it."""
@@ -76,6 +98,8 @@ def _job(p):
         k = ctypes.windll.kernel32
         k.CreateJobObjectW.restype = ctypes.c_void_p
         job = k.CreateJobObjectW(None, None)
+        if job:
+            _let_go(k, job)
         if job and k.AssignProcessToJobObject(ctypes.c_void_p(job), ctypes.c_void_p(int(p._handle))):
             return job
     except Exception:  # noqa: BLE001 - no job: end_tree falls back to taskkill

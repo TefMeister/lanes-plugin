@@ -243,6 +243,8 @@ ROWS = {
     "tool:scan_priority.py": free("is itself a guard (the full scan goes first); each session has its own note"),
     "tool:quiet_install.py": free("each order is its own file in the task's queue, and the one Windows task works "
                                   "them one after another"),
+    "tool:quiet_carry.py": free("carries one order of quiet_install.py to its end; while one is under way, quiet_install.py "
+                                "starts nothing beside it"),
     "tool:quiet-install": free("the two files the Windows task and its one-time setup run; started only through "
                                "quiet_install.py"),
     "tool:privacy-guard.py": free("is itself a guard; only reads what is about to be committed"),

@@ -39,7 +39,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
-import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 import safe_checks as C  # noqa: E402
 import safe_get as G  # noqa: E402
 import safe_list as L  # noqa: E402
@@ -274,6 +273,19 @@ def rec_ours():
 ONE_WINGET = threading.Lock()
 
 
+def replaced(e, new):
+    """one line when the maker replaced the history under the version on our list (F-654), else ''. That is how a takeover
+    looks, and also how a tidy-up looks: a person reads it before the list moves on."""
+    if G.gh_json("%s/compare/%s...%s" % (e["source"], e["commit"], new)):
+        return ""
+    if not G.gh_json("%s/commits/%s" % (e["source"], e["commit"])):
+        return "%s  %s: GONE: GitHub no longer has the version on our list, so a new PC cannot get it. Read the newest " \
+               "(%s) whole, or take it off the list" % (e["id"], e["source"], new)
+    return "%s  %s: its maker REPLACED THE HISTORY: %s shares no past with our %s. Who did it and what changed? " \
+           "`gh api repos/%s/activity` and both file lists, before anything else; ours may vanish from GitHub one day" % (
+               e["id"], e["source"], new, e["commit"][:12], e["source"])
+
+
 def newer(e):
     """one line when something newer than this entry is out, else ''"""
     try:
@@ -286,15 +298,18 @@ def newer(e):
             c = G.gh_json("%s/commits/%s" % (e["source"], i.get("default_branch", "main"))) or {}
             new, have = c.get("sha", "")[:12], e["commit"][:12]
             stamp = ((c.get("commit") or {}).get("committer") or {}).get("date")
+            said = replaced(e, new) if new and new != have else ""
+            if said:
+                return said
         elif e["kind"] == "uvx":
             with urllib.request.urlopen("https://pypi.org/pypi/%s/json" % e["source"], timeout=G.NET_TIMEOUT_S) as r:
                 d = json.load(r)
             new, have, stamp = d["info"]["version"], e["version"], min(u["upload_time"] for u in d["urls"])
         elif e["kind"] == "winget":
             with ONE_WINGET:                    # winget answers only one at a time; the others come back empty
-                r = hidden.run(["winget", "show", "--id", e["source"], "-e", "--source", "winget",
-                                "--disable-interactivity", "--accept-source-agreements"], capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=G.NET_TIMEOUT_S).stdout
+                state, r = G.winget_show(e["source"])
+            if state == "none":
+                return "%s  %s: the Windows catalogue no longer has it" % (e["id"], e["source"])
             m, d = re.search(r"^Version:\s*(\S+)", r, re.M), re.search(r"Release Date:\s*(\S+)", r)
             new, have, stamp = m and m.group(1), e["version"], d and d.group(1) + "T00:00:00"
         else:

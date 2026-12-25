@@ -118,8 +118,8 @@ any of them later. This list grows with every Lanes version that adds something 
 
 ### 8. Other people's tools
 
-Ten tools by elliotttate: **OpenXR OBS Mirror**, **xrFPS**, **OpenXR CAS**, **PIX MCP**, **Nsight Graphics MCP**,
-**vrframework guides**, **MelonMCP**, **UEVR cutscene comfort**, **UEVR RenderDoc Capture** and **UEVR 6DOF
+Nine tools by elliotttate: **OpenXR OBS Mirror**, **xrFPS**, **OpenXR CAS**, **PIX MCP**, **Nsight Graphics MCP**,
+**MelonMCP**, **UEVR cutscene comfort**, **UEVR RenderDoc Capture** and **UEVR 6DOF
 window**: recording the headset view, frame rate in the headset, sharpening, frame-by-frame graphics inspection,
 Unity and Unreal helpers.
 
@@ -332,7 +332,7 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
   download older than its program, a tool with no download, a page or description behind, and brings each level.
   The weekly full scan runs it before the tool check. Grip Zones joins the optional apps.
 - **More tools, each one optional (0.92.0 and 0.93.0).** Setup and the next update offer, with tick boxes,
-  ten tools by other makers (a recorder for what the headset shows, a frame-rate graph inside the headset,
+  nine tools by other makers (a recorder for what the headset shows, a frame-rate graph inside the headset,
   connectors that take one frame of a game apart, and more) and our own apps and libraries: Window View (your
   desktop windows inside any VR game), Hand Poser (pose the hands with sliders in RE Engine games), CubeKit for
   Blender, the RE toolkit, the game control profiles, the cross-engine VR library, the BeG0nE knowledge and more
@@ -461,7 +461,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.141.2`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.141.3`, public, in daily use |
 
 ## Modding games?
 

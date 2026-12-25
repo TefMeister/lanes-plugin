@@ -37,7 +37,7 @@ do it, tell the person in one line where it stood and what it wanted, and do not
   (`clash.py release fullscan`): until then the others wait. A session found mid-save when a part starts is given
   its ten minutes: if a part finds unsaved changes of another session in a tree it must write, wait for them.
 - **No install may leave the run hanging at a Windows Yes click** (0.110.0): PC programs are installed only through
-  `quiet_install.py run` (see `/gu` step 5). With the extra `quiet_installs` set up there is no click at all; without
+  `quiet_install.py run`, started in the background (see `/gu` step 5). With the extra `quiet_installs` set up there is no click at all; without
   it, an install that asks is skipped and listed for the person in the report.
 - **Each part keeps its own rules and its own clone root**, exactly as when it runs alone. This command only sets the
   order. Parts run one after another, never side by side, so two parts never share a tree at the same moment.

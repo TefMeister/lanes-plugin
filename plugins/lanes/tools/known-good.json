@@ -96,15 +96,6 @@
    "tried": "in use on the Build PC"
   },
   {
-   "id": "DL-009",
-   "kind": "git",
-   "source": "elliotttate/vrframework",
-   "commit": "751863e2076c9c142553c69a73d159f483b2ab5e",
-   "released": "2026-06-05",
-   "listed": "2026-12-25",
-   "tried": "read on the Build PC"
-  },
-  {
    "id": "DL-010",
    "kind": "git",
    "source": "elliotttate/MelonMCP",
@@ -208,9 +199,9 @@
    "id": "DL-021",
    "kind": "winget",
    "source": "GitHub.cli",
-   "version": "2.106.0",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "Build PC, 2026-12-25: still signed in, saves to GitHub and reading releases worked",
+   "version": "2.108.0"
   },
   {
    "id": "DL-022",
@@ -466,10 +457,10 @@
    "id": "DL-053",
    "kind": "winget",
    "source": "Microsoft.DotNet.SDK.10",
-   "version": "10.0.404",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC",
-   "pc_wide": true
+   "tried": "Build PC, 2026-12-25: both .NET connectors answered with the same tools, every test build passed",
+   "pc_wide": true,
+   "version": "10.0.405"
   },
   {
    "id": "DL-054",

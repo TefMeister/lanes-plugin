@@ -29,7 +29,8 @@ The command runs in the folder (Git's bash for a command starting `bash `). Buil
 Choose checks that only build and test: never one that installs into a game folder.
 Extra build-critical names (may repeat):  critical = <part of a winget Id or pip name> | <what it could break>
 Updates known to break, never offered (may repeat):  gu_hold = pip:<name>[>=|>|==<version>] | <why>  (0.127.0)
-Every Python MCP server in ~/.claude.json is import-tested as a check of its own ("imports: <name>"), unless
+Every Python MCP server in ~/.claude.json is import-tested as a check of its own ("imports: <name>"), and every helper
+this PC starts itself is really started, asked for its tools and ended ("answers: <name>", F-653), unless
 `gu_imports = off` (0.127.0).
 State: <state dir>/gu_guard.json. Tests set LANES_CONFIG, LANES_STATE_DIR and LANES_GUARD_FAKE_VERSIONS (JSON
 {"winget:Id": "1.0"}), so no real installer is ever asked.
@@ -43,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 
@@ -214,9 +216,16 @@ def git_bash():
     return "bash"
 
 
-def python_servers():
-    """(name, python, script) for every Python MCP server in Claude Code's settings (~/.claude.json, top level and
-    per project). 0.127.0 (issue #25): an import test of these caught two silent breaks `pip check` missed."""
+# These fetch their own parts when they start, and keep them apart from what is updated here: never started for a test.
+FETCHERS = ("npx", "npm", "pnpm", "yarn", "bun", "bunx", "deno", "uv", "uvx", "pipx", "docker", "podman", "cmd")
+ANSWER_LIMIT_S = 45          # a helper that has not named its tools by then does not answer
+CLOSE_LIMIT_S = 8
+
+
+def local_servers():
+    """(name, [command, ...], env) for every helper (MCP server) this PC starts itself, from Claude Code's settings
+    (~/.claude.json, top level and per project). F-653: since the stand-ins (standin.py) every helper looks like the same
+    small script there; what it really starts stands behind the "--"."""
     path = os.environ.get("LANES_CLAUDE_JSON") or os.path.join(os.path.expanduser("~"), ".claude.json")
     try:
         with open(path, encoding="utf-8") as f:
@@ -228,15 +237,76 @@ def python_servers():
     out, seen = [], set()
     for block in blocks:
         for name, srv in block.items():
-            cmd, args = str((srv or {}).get("command", "")), [str(a) for a in (srv or {}).get("args", [])]
-            script = next((a for a in args if a.lower().endswith(".py") and os.path.isfile(a)), "")
-            exe = os.path.basename(cmd).lower()
-            if not script or not (exe.startswith("python") or exe.startswith("py")):
-                continue
-            if (name, script) not in seen:
-                seen.add((name, script))
-                out.append((name, cmd, script))
+            argv = [str((srv or {}).get("command") or "")] + [str(a) for a in (srv or {}).get("args") or []]
+            if any(os.path.basename(a.replace("\\", "/")).lower() == "standin.py" for a in argv) and "--" in argv:
+                argv = argv[argv.index("--") + 1:]
+            if argv and argv[0] and (name, tuple(argv)) not in seen:
+                seen.add((name, tuple(argv)))
+                out.append((name, argv, dict((srv or {}).get("env") or {})))
     return out
+
+
+def exe_name(cmd):
+    return os.path.splitext(os.path.basename(cmd.replace("\\", "/")).lower())[0]
+
+
+def python_servers():
+    """(name, python, script) for every helper that is a Python script. 0.127.0 (issue #25): an import test of these
+    caught two silent breaks `pip check` missed."""
+    out = []
+    for name, argv, _ in local_servers():
+        script = next((a for a in argv[1:] if a.lower().endswith(".py") and os.path.isfile(a)), "")
+        if script and exe_name(argv[0]).startswith("py"):
+            out.append((name, argv[0], script))
+    return out
+
+
+def tools_of(argv, env):
+    """(how many tools the helper names, what went wrong): the real helper is started, asked, and ended again (F-653: an
+    import test reads the first lines of a script; this is the only thing that shows it works)"""
+    import queue
+    import threading
+    said, err = queue.Queue(), []
+    try:
+        p = hidden.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         encoding="utf-8", errors="replace", env=dict(os.environ, **{k: str(v) for k, v in env.items()}))
+    except OSError as e:
+        return 0, "does not start: %s" % e
+    threading.Thread(target=lambda: [said.put(x) for x in p.stdout], daemon=True).start()
+    threading.Thread(target=lambda: err.extend(p.stderr), daemon=True).start()
+
+    def ask(number, method, params=None):
+        line = {"jsonrpc": "2.0", "method": method}
+        line.update({"id": number} if number else {}, **({"params": params} if params is not None else {}))
+        p.stdin.write(json.dumps(line) + "\n")
+        p.stdin.flush()
+        end = time.monotonic() + ANSWER_LIMIT_S
+        while number and time.monotonic() < end:
+            try:
+                got = json.loads(said.get(timeout=0.5))
+            except queue.Empty:
+                if p.poll() is not None and said.empty():
+                    break
+                continue
+            except ValueError:
+                continue
+            if isinstance(got, dict) and got.get("id") == number:
+                return got.get("result") or {}
+        return {}
+    count = 0
+    try:
+        if ask(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                 "clientInfo": {"name": "lanes-update-check", "version": "1"}}):
+            ask(None, "notifications/initialized")
+            count = len(ask(2, "tools/list").get("tools") or [])
+    except OSError:
+        pass
+    try:
+        p.stdin.close()
+        p.wait(CLOSE_LIMIT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        hidden.end_tree(p) if os.name == "nt" else p.kill()
+    return count, "" if count else (("".join(err).strip().splitlines() or ["it named no tools"])[-1])[:300]
 
 
 def script_imports(script):
@@ -268,6 +338,9 @@ def checks():
         for name, python, script in python_servers():
             out.append({"name": "imports: " + name, "folder": None, "command": "@imports",
                         "python": python, "script": script})
+        for name, argv, env in local_servers():
+            if exe_name(argv[0]) not in FETCHERS:
+                out.append({"name": "answers: " + name, "folder": None, "command": "@answers", "argv": argv, "env": env})
     return out
 
 
@@ -309,7 +382,7 @@ def probe_blender(tmp):
 
 
 def run_check(c):
-    started = datetime.datetime.now()
+    started, count = datetime.datetime.now(), None
     tmp = tempfile.mkdtemp(prefix="gu_guard_")
     try:
         cmd = c["command"]
@@ -326,6 +399,9 @@ def run_check(c):
                 if r.returncode != 0:
                     bad.append("%s: %s" % (m, ((r.stderr or "").strip().splitlines() or ["failed"])[-1]))
             code, text = (1 if bad else 0), ("\n".join(bad) if bad else "imports %d module(s)" % len(mods))
+        elif cmd == "@answers":
+            count, why = tools_of(c["argv"], c["env"])
+            code, text = (0, "names %d tool(s)" % count) if count else (1, why)
         elif cmd == "@pip":
             r = hidden.run([sys.executable, "-m", "pip", "check"], capture_output=True, text=True,
                                timeout=CHECK_TIMEOUT_S)
@@ -348,7 +424,15 @@ def run_check(c):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     secs = round((datetime.datetime.now() - started).total_seconds(), 1)
-    return {"ok": code == 0, "secs": secs, "tail": [l for l in text.strip().splitlines() if l.strip()][-TAIL_LINES:]}
+    out = {"ok": code == 0, "secs": secs, "tail": [l for l in text.strip().splitlines() if l.strip()][-TAIL_LINES:]}
+    return out if count is None else dict(out, count=count)
+
+
+def worse(old, new):
+    """did this check get worse? It built before and fails now, or a helper names fewer tools than before (F-653)"""
+    if not old.get("ok"):
+        return False
+    return not new.get("ok") or (new.get("count") is not None and new["count"] < (old.get("count") or 0))
 
 
 def run_all():
@@ -417,13 +501,13 @@ def cmd_after():
         return 2
     print("After the update:")
     results = run_all()
-    broke = [n for n, r in results.items() if not r["ok"] and state["baseline"].get(n, {}).get("ok")]
+    broke = [n for n, r in results.items() if worse(state["baseline"].get(n, {}), r)]
     # 0.135.2 (F-106, 2026-11-11): the Game Bridge build failed once right after the Blender update and passed on the
     # very next run with nothing changed, so a safe update was called BROKEN. A check that broke is run once more.
     by_name = {c["name"]: c for c in checks()}
     for n in list(broke):
         again = run_check(by_name[n]) if n in by_name else {"ok": False}
-        if again["ok"]:
+        if again["ok"] and not worse(state["baseline"].get(n, {}), again):
             broke.remove(n)
             results[n] = again
             print(f"   {n}: failed once, then built on a second run with nothing changed: a check that fails now and"

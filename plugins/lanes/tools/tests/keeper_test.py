@@ -199,8 +199,12 @@ deadline = time.time() + 30
 while time.time() < deadline and hub_steps("solo") < 2:
     time.sleep(0.5)
 check(hub_steps("solo") == 2, "one PC: the background upload reaches GitHub")
-time.sleep(1)
-rc, out = tool(PARCEL, ["light"], ONE)
+deadline = time.time() + 30      # the upload writes its receipt just after the push; one second was too short on a busy PC
+while True:
+    rc, out = tool(PARCEL, ["light"], ONE)
+    if "everything this PC saved is on GitHub" in out or time.time() > deadline:
+        break
+    time.sleep(0.5)
 check(rc == 0 and "everything this PC saved is on GitHub" in out, "one PC: the light line is plain afterwards")
 check(not os.path.isdir(p("transfer", "parcels", "outbox")) or not os.listdir(p("transfer", "parcels", "outbox")),
       "one PC: nothing was written to a transfer folder")

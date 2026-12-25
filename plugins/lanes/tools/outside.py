@@ -25,14 +25,12 @@ Tests: LANES_OUTSIDE_DIR, LANES_OUTSIDE_FAKE (a JSON file standing in for the Gi
 import json
 import os
 import sys
-import urllib.request
 import zipfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
 import safe_get  # noqa: E402  the one door every download goes through (0.140.0)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NET_TIMEOUT_S = 120
 RUN_TIMEOUT_S = 900
 # mcp 2.x renamed FastMCP and both of elliotttate's frame-tool connectors crashed at start ("No module named
 # mcp.server.fastmcp", home PC and dev PC, 2026-11-05): their lock files (tools/locks) hold it at 1.x.
@@ -63,11 +61,6 @@ TOOLS = {
                              "graphics card only)"],
                    "what": "the same for NVIDIA's frame tool: capture a frame of a D3D11, D3D12 or Vulkan game and "
                            "read every draw, resource and timing from it"},
-    "vrframework": {"label": "vrframework guides", "maker": "elliotttate", "repo": "elliotttate/vrframework",
-                    "kind": "git",
-                    "what": "a 17-part guide to making a flat game VR from the outside, built on REFramework and two "
-                            "of mutars' ports: frame timing, one eye per frame (AFR) and its smearing, per-eye "
-                            "projection, HUD, input. Read, not built: its code is a scaffold"},
     "melon_mcp": {"label": "MelonMCP", "maker": "elliotttate", "repo": "elliotttate/MelonMCP", "kind": "git",
                   "after": "build it with `dotnet build -c Release` when a Unity game with MelonLoader comes along",
                   "what": "a live connection into Unity games through MelonLoader: inspect and change the running "
@@ -138,12 +131,9 @@ def releases(repo):
     fake = os.environ.get("LANES_OUTSIDE_FAKE")
     if fake:
         return json.load(open(fake, encoding="utf-8")).get(repo + " releases") or []
-    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=30",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "lanes-plugin"})
-    try:
-        with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-            out = json.load(r)
-            return out if isinstance(out, list) else []
+    try:                # F-652: through the reader that asks with the sign-in once the open door has had enough
+        out = safe_get.gh_json(f"{repo}/releases?per_page=30")
+        return out if isinstance(out, list) else []
     except Exception:
         return []
 

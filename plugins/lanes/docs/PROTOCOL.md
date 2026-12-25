@@ -1671,9 +1671,9 @@ as optional downloads with the links and descriptions and use all of them, as i 
   `get <name>` gets one, `newer` names the ones with a newer release (the update command asks about each).
 - **Each one is an extra** in `features.py` (set "Other people's tools", `outside_<name>`), described and linked from
   that same list, off until the PC says yes: setup §0.13.5 and update step 16 ask once, with tick boxes.
-- **The first ten (all by elliotttate):** OpenXR OBS Mirror (the headset view for the BeG0nE recording, §26),
+- **The first nine (all by elliotttate):** OpenXR OBS Mirror (the headset view for the BeG0nE recording, §26),
   xrFPS (the frame-rate graph in the headset), OpenXR CAS (sharpening; downloaded, never switched on by Lanes),
-  the PIX and Nsight Graphics connectors (take one frame of a game apart), the vrframework guides, MelonMCP (Unity
+  the PIX and Nsight Graphics connectors (take one frame of a game apart), MelonMCP (Unity
   games), UEVR cutscene comfort, UEVR RenderDoc Capture, and the UEVR 6DOF window (a link: a whole UEVR fork).
 - **Left out, and why:** a screen observer that needs a large local AI model (State-o-matiC does that job here); an
   Unreal asset reader for projects with source (we mod shipped games); Steam Frame and Steam Link VR settings (not
@@ -1996,6 +1996,10 @@ On or off: `quiet_installs` (asked on an update too, because of the trade below)
 - **Nothing hangs, set up or not.** Without the task, `run` installs the ordinary way but stops an install still going
   after 15 minutes (most likely a Yes click nobody is there for), marks it SKIPPED and lists it under "FOR THE PERSON".
   A program only its maker's own installer offers is not handled; it is listed for the person.
+- **An install is never cut in half** (0.141.3, F-656). `run` is started in the background, because a program may wait 15
+  minutes for its click, longer than a command may take. And should the asking program be ended all the same, the install
+  is carried by a program of its own (`quiet_carry.py`) that goes on to the end: it holds every item against our list
+  again, never stops one while Windows is putting files in place, and the next `run` or `status` says what became of it.
 - **After a Lanes update that changes the runner,** `status` says setup is wanted again (one Yes click): the task keeps
   running the copy that was checked in at setup, never a newer file by itself.
 - `quiet_install.py probe` proves the task answers with administrator rights without installing anything.

@@ -69,6 +69,10 @@ check "and not again after the next run is stamped" '! printf "%s" "$o2" | grep 
 LANES_GU_TODAY=2026-10-05 "$PY" "$TOOL" done >/dev/null   # the later checks count from the first stamp
 check "json report parses" 'printf "%s" "$js" | "$PY" -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"twins\"][1][\"newer\"]==\"a\" else 1)"'
 check "asks before installing by default" 'printf "%s" "$out" | grep -q "Ask before installing: yes"'
+# F-652: tools nobody could look at are said to be that, in the heading
+o3="$(LANES_GU_FAKE_RELEASES="$T/no-such.json" "$PY" "$TOOL" scan)"
+check "a tool that could not be looked at is said in the heading" 'printf "%s" "$o3" | grep -q "3. Outside tools: COULD NOT LOOK at 1 of 1"'
+check "and the heading is quiet when all answered" '! printf "%s" "$out" | grep -q "COULD NOT LOOK"'
 printf 'gu_ask = no   # my own PCs\n' >> "$T/lanes.conf"
 out2="$(LANES_GU_FAKE_RELEASES="$T/rel.json" "$PY" "$TOOL" scan)"
 check "gu_ask = no: updates without asking" 'printf "%s" "$out2" | grep -q "Ask before installing: no"'

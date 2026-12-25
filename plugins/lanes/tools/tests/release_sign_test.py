@@ -194,6 +194,58 @@ r, ran = update("1.0.3", spoil="yes")
 check(not r["ok"] and ran[-1] == "disable" and "switched off" in r["error"],
       "an installed copy that is not the signed one is switched off, and said: " + r["error"])
 
+# ----- F-662: the release's last step before publishing never leaves the copy half-done -----
+sh_text = open(os.path.join(TOOLS, "release.sh"), encoding="utf-8").read()
+level = sh_text[sh_text.index("level() {"):]
+level = level[:level.index("\n}") + 3]
+bash = shutil.which("bash") or "bash"
+if os.name == "nt" and "system32" in bash.lower():        # Windows' own bash.exe is another thing (WSL)
+    bash = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Git", "bin", "bash.exe")
+
+
+def write(repo, text, say):
+    with open(os.path.join(repo, "a.txt"), "w", encoding="utf-8") as f:
+        f.write(text)
+    git(repo, "add", "a.txt")
+    git(repo, "commit", "-q", "-m", say)
+
+
+def run_level(repo):
+    r = subprocess.run([bash, "-c", level + "level"], cwd=repo, capture_output=True, text=True, env=dict(
+        os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
+        GIT_COMMITTER_EMAIL="t@example.invalid"))
+    half = any(os.path.isdir(os.path.join(repo, ".git", d)) for d in ("rebase-merge", "rebase-apply"))
+    return r.returncode, half, git(repo, "rev-parse", "HEAD")
+
+
+hub, one, two = (os.path.join(T, n) for n in ("lvl.git", "lvl-one", "lvl-two"))
+subprocess.run(["git", "init", "-q", "--bare", "-b", "main", hub], check=True)
+subprocess.run(["git", "clone", "-q", hub, one], check=True, capture_output=True)
+git(one, "checkout", "-q", "-B", "main")
+write(one, "first\n", "first")
+git(one, "push", "-q", "-u", "origin", "main")
+git(one, "checkout", "-q", "-b", "side")                 # the same work, put on GitHub as another commit, then merged back
+write(one, "work, half\n", "half")
+write(one, "work, whole\n", "whole")
+git(one, "checkout", "-q", "main")
+write(one, "work, whole \n", "the work in one commit")
+git(one, "push", "-q")
+git(one, "checkout", "-q", "side")
+git(one, "merge", "-q", "-X", "theirs", "-m", "merged", "main")
+git(one, "checkout", "-q", "main")
+git(one, "merge", "-q", "--ff-only", "side")
+tip = git(one, "rev-parse", "HEAD")
+check(run_level(one) == (0, False, tip), "F-662: nothing new on GitHub: a branch with merges in it is left as it is")
+git(one, "push", "-q")
+subprocess.run(["git", "clone", "-q", hub, two], check=True, capture_output=True)
+write(two, "the other PC\n", "other")
+git(two, "push", "-q")
+write(one, "this PC\n", "mine")
+tip = git(one, "rev-parse", "HEAD")
+code, half, now = run_level(one)
+check(code != 0 and not half and now == tip and open(os.path.join(one, "a.txt"), encoding="utf-8").read() == "this PC\n",
+      "F-662: a clash stops the release and is undone on the spot")
+
 shutil.rmtree(T, ignore_errors=True)
 print("release_sign_test: %s" % ("all right" if not bad else "%d wrong" % bad))
 sys.exit(1 if bad else 0)

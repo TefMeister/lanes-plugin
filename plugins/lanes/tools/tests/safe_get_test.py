@@ -214,6 +214,74 @@ it = {"package": "Some.Thing"}
 check(Q.listed(it) == "" and it["version"] == "4", "the person's yes lets in exactly the version they were told about")
 check(Q.listed({"package": "Some.Thing", "version": "5"}) != "", "and no other")
 
+print("0.141.3: a catalogue that is busy, GitHub that has had enough, a history that was replaced")
+SHOWS = "Found Some Thing [Some.Thing]\nVersion: 4\nPublisher: Some Maker\nRelease Date: 2026-01-02\n"
+WG = os.environ["LANES_SAFE_WINGET"] = os.path.join(W, "winget.json")
+for answers, what, color, word, why in (
+        ([[1, ""], [0, SHOWS]], "winget:Some.Thing", "YELLOW", "Some Maker", "an empty answer is asked again"),
+        ([[1, ""]], "winget:Some.Thing", "YELLOW", "could not look", "no answer at all is never 'no such program'"),
+        ([[-1978335212, "none"]], "winget:No.Such", "RED", "no such program", "a program that is not there is a no"),
+        ([[0, SHOWS]], "winget:Some.Thing@4", "YELLOW", "Some Maker", "look takes a version too"),
+        ([[2316632084, "none"]], "winget:Some.Thing@9", "RED", "version 9", "and says when that version is not there")):
+    put(WG, answers)
+    c, lines, key = G.look(what)
+    check(c == color and word in " ".join(lines), "F-655: %s: %s" % (why, lines))
+    check(bool(key) == (word == "Some Maker") and (not key or key == "winget:some.thing@4"), "F-655: and what may be allowed")
+del os.environ["LANES_SAFE_WINGET"]
+
+import urllib.error  # noqa: E402
+gh_was, open_was, run_was = os.environ.pop("LANES_SAFE_RELEASES"), G.urllib.request.urlopen, G.hidden.run
+
+
+def had_enough(req, **k):
+    raise urllib.error.HTTPError(req.full_url, 403, "rate limit exceeded", {}, None)
+
+
+def no_gh(*a, **k):
+    raise FileNotFoundError(2, "no such file")
+
+
+G.urllib.request.urlopen = had_enough
+G.hidden.run = lambda a, **k: subprocess.CompletedProcess(a, 0, json.dumps({"tag_name": "v9", "asked": a[2]}), "")
+import gu  # noqa: E402
+check(gu.latest_release("maker/tool") == {"tag_name": "v9", "asked": "repos/maker/tool/releases/latest"},
+      "F-652: the tool check asks with the sign-in once the open door has had enough")
+G.hidden.run = no_gh
+try:
+    gu.latest_release("maker/tool")
+    said_403 = ""
+except urllib.error.HTTPError as e:
+    said_403 = str(e)
+check("rate limit" in said_403, "F-652: without the gh program it says what GitHub said: " + said_403)
+os.environ["LANES_SAFE_RELEASES"], G.urllib.request.urlopen, G.hidden.run = gh_was, open_was, run_was
+
+OURS, NEWEST = "a" * 40, "b" * 40
+e = {"id": "DL-077", "kind": "git", "source": "maker/moved", "commit": OURS}
+page = {"maker/moved": {"default_branch": "main"},
+        "maker/moved/commits/main": {"sha": NEWEST, "commit": {"committer": {"date": "2026-01-02T00:00:00Z"}}},
+        "maker/moved/commits/" + OURS: {"sha": OURS}, "maker/moved/compare/%s...%s" % (OURS, NEWEST[:12]): {"ahead_by": 3}}
+put(gh_was, page)
+check("->" in R.newer(e) and "REPLACED" not in R.newer(e), "F-654: an ordinary newer version is just newer")
+page.pop("maker/moved/compare/%s...%s" % (OURS, NEWEST[:12]))
+put(gh_was, page)
+check("REPLACED THE HISTORY" in R.newer(e), "F-654: a newest version that shares no past with ours is named as that")
+page.pop("maker/moved/commits/" + OURS)
+put(gh_was, page)
+check("GONE" in R.newer(e), "F-654: and so is a version GitHub no longer has")
+real_run = G.run
+
+
+def not_ours(cmd, *a, **k):
+    if "fetch" in cmd:
+        raise RuntimeError("fatal: remote error: upload-pack: not our ref " + OURS)
+    return real_run(cmd, *a, **k)
+
+
+G.run = not_ours
+c, why = refused(G.git_get, "https://example.invalid/x.git", OURS, os.path.join(W, "gone"))
+G.run = real_run
+check(c == "YELLOW" and "no longer keeps the version we tried" in why, "F-654: getting it then says so in plain words")
+
 print("keeping the list")
 for age, words in ((2, "too young is refused"), (9, "a week old may go on")):
     import time

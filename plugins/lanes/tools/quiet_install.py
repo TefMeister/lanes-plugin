@@ -11,6 +11,8 @@ a one time windows task with admin rights that Lanes uses for installs, that sou
     python quiet_install.py probe              start the task with an empty order: proves it runs with admin rights
     python quiet_install.py run winget:<Id>[@<version>] ... [--upgrade] [--force] [--wait <minutes>]
                                                install (or --upgrade) each program; one line each; exit 1 if any failed
+                                               ALWAYS start `run` in the background: a program may wait up to
+                                               DIRECT_LIMIT_MIN minutes for a Yes click, longer than a command may take
     python quiet_install.py uninstall          take the task and its folder away (one Yes click)
 
 HOW IT WORKS
@@ -32,7 +34,8 @@ WHAT GOES IN AS THE PERSON, with no administrator rights: everything else. A pro
   way, so Windows asks.
 
 WHEN IT IS NOT SET UP (or the extra is off, or the runner changed with a Lanes update and setup has not been run
-  again): `run` installs the ordinary way, but never waits for ever: an install still running after DIRECT_LIMIT_MIN
+  again): `run` installs the ordinary way (carried by quiet_carry.py, so that ending this program never cuts an install
+  in half, F-656), but never waits for ever: an install still running after DIRECT_LIMIT_MIN
   minutes is most likely sitting at a Yes click nobody is there to give, so it is stopped, marked SKIPPED and listed
   at the end for the person. A program whose maker offers only their own installer (not in the catalogue) is not
   handled here at all: say so and list it.
@@ -445,33 +448,10 @@ def verdict(one):
 
 
 def run_direct(items, limit_min=DIRECT_LIMIT_MIN):
-    """without the task: the ordinary way, but an install that sits at a Yes click is stopped, never waited on"""
-    winget = os.environ.get("LANES_QUIET_WINGET") or "winget"
-    out = []
-    for it in items:
-        cmd = [winget, it["action"], "--id", it["package"], "--exact", "--source", "winget", "--silent",
-               "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
-        if it.get("version"):
-            cmd += ["--version", it["version"]]
-        if it.get("force"):
-            cmd.append("--force")
-        try:
-            p = hidden.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                 text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
-                                 shell=winget.lower().endswith((".cmd", ".bat")))
-        except OSError as e:
-            out.append(dict(it, status="error", tail=str(e)))
-            continue
-        try:
-            said, _ = p.communicate(timeout=limit_min * MIN_S)
-            lines = [l.strip() for l in (said or "").splitlines() if re.search(r"[A-Za-z0-9]{3}", l)]
-            out.append(dict(it, status="ran", exit=p.returncode, tail=" | ".join(lines[-4:])))
-        except subprocess.TimeoutExpired:
-            hidden.run([system_exe("taskkill.exe"), "/T", "/F", "/PID", str(p.pid)], capture_output=True,
-                           creationflags=NO_WINDOW)
-            out.append(dict(it, status="timeout", tail="still running after %g minutes, most likely waiting for a "
-                                                       "Yes click nobody was there to give" % limit_min))
-    return out
+    """without the task: the ordinary way, but an install that sits at a Yes click is stopped, never waited on. A program
+    of its own carries it out, so ending this one does not cut an install in half (quiet_carry.py, F-656)"""
+    import quiet_carry
+    return quiet_carry.hand_over(items, limit_min)
 
 
 def run(argv):
@@ -499,6 +479,14 @@ def run(argv):
     for n in names:
         it = parse_item(n, action, force)
         (items if it else bad).append(it or n)
+    import quiet_carry
+    said, busy = quiet_carry.leftovers()
+    for line in said:
+        print(line)
+    if busy:
+        print("QUIET INSTALLS: an earlier install is still going (%s). Nothing new is started beside it; ask again when it "
+              "is done." % ", ".join(busy))
+        return 1
     for n in bad:
         print("QUIET INSTALLS: %s is not a catalogue id (winget:<Id> or winget:<Id>@<version>); left out." % n)
     # 0.127.0 (issue #25): a program whose own processes are running cannot be replaced ("Access is denied" after the
@@ -604,6 +592,10 @@ def main(argv):
     if verb == "status":
         ok, line = ready()
         print("QUIET INSTALLS: %s" % line)
+        import quiet_carry
+        said, busy = quiet_carry.leftovers()
+        for line in said + ["QUIET INSTALLS: still installing: %s" % n for n in busy]:
+            print(line)
         return 0 if ok else 1
     if verb == "probe":
         return probe()
