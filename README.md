@@ -65,7 +65,7 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Weekly tool reminder:** one line when the weekly check for newer tools is due.
 - **Lanes updates itself:** new versions install in the background, never during a game or a test, and only when
   they carry our signature.
-- **Two checks on every download:** exactly the version we tried, and nothing found by your virus scanner; anything
+- **Two checks on every download:** exactly the version on our list, and nothing found by your virus scanner; anything
   else waits for your yes.
   At setup everything is fetched into a closed holding folder and read by Claude before anything is installed.
 - **Ask about 70 virus scanners:** also asks the free website VirusTotal, with a free account of your own.
@@ -441,8 +441,8 @@ tuning numbers and more styles live in [terminal-themes](https://github.com/TefM
 paste into your own Claude Code, which then reviews every file before you install.
 
 **What is checked, and what is not (0.140.0).** Lanes can fetch many tools made by other people. Before any of them goes
-in, two checks must agree: it is exactly the version we tried (its fingerprint is in Lanes, not only on its maker's page), and your PC's own
-virus scanner finds nothing in it. Anything else is stopped until you say yes. At setup, all of it first comes into a
+in, two checks must agree: it is exactly the version on our list (for nearly all of them by a fingerprint that is in Lanes, not only on
+its maker's page; programs from Windows' own catalogue by their version), and your PC's own virus scanner finds nothing in it. Anything else is stopped until you say yes. At setup, all of it first comes into a
 holding folder where Windows starts no program, and Claude reads it before the first thing is installed. New versions of Lanes itself are signed,
 and the Lanes you already have checks that before it takes one. What stays: Claude Code runs with your rights on your PC, and so does
 every plugin in it, Lanes included; your first install rests on your own check above; and no check finds a trick that nobody has
@@ -460,7 +460,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.140.1`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.140.2`, public, in daily use |
 
 ## Modding games?
 

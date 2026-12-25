@@ -269,5 +269,20 @@ if "--virus" in sys.argv:
     check(c == "RED" and nothing_left(), "a download with it inside is refused, even with the right fingerprint: " + why)
 
 G.rmtree(W)
+import safe_checks as SC  # noqa: E402
+if os.name == "nt":
+    one_dir = tempfile.mkdtemp(prefix="lanes-sig-")
+    with open(os.path.join(one_dir, "a.exe"), "wb") as f:
+        f.write(b"MZ nothing")
+    real_run = SC.hidden.run
+    SC.hidden.run = lambda a, **k: subprocess.CompletedProcess(a, 1, "", "PowerShell is broken")
+    fake_was = os.environ.pop("LANES_SAFE_FAKE", None)
+    try:
+        check(SC.signatures(one_dir)[0] == SC.UNKNOWN, "no answer about the signatures is 'could not be checked', not 'fine'")
+    finally:
+        SC.hidden.run = real_run
+        if fake_was is not None:
+            os.environ["LANES_SAFE_FAKE"] = fake_was
+    G.rmtree(one_dir)
 print("safe_get_test: %s" % ("all right" if not bad else "%d wrong" % bad))
 sys.exit(1 if bad else 0)

@@ -15,12 +15,14 @@ a script is opened by another program, which that rule does not stop: nothing of
     python safe_hold.py places [what ...]     the places in it worth reading: what goes on the internet, starts programs, writes
                                               itself into Windows' start-up, hides text, reads passwords, turns protection off
     python safe_hold.py refuse <DL-number> "<why>"     reading it showed something wrong: thrown away, and no install takes it
-    python safe_hold.py clear                 empty and remove the holding folder
+    python safe_hold.py unrefuse <DL-number>  you changed your mind about a refusal
+    python safe_hold.py clear                 empty and remove the holding folder (what was refused stays refused)
 
 `what`: numbers (DL-012) or names from the list; `--setup` = what setup's recommended way would install and this PC lacks;
 nothing = everything on the list.
-It needs nothing of Lanes installed: it runs from a plain copy of the repository (AUDIT.md), and writes only into the
-holding folder. The installs afterwards take the very files that were looked at (safe_get.py asks held_file, held_git,
+It needs nothing of Lanes installed: it runs from a plain copy of the repository (AUDIT.md). What it fetches goes only into the
+holding folder; beside that, refusals and a few notes go into Lanes' own small folder (~/.claude/lanes), and `--setup` looks
+round this PC for what is there already. The installs afterwards take the very files that were looked at (safe_get.py asks held_file, held_git,
 held_wheels first); a program from Windows' catalogue is fetched again by winget, but only when the catalogue still names
 the same fingerprint (same_in_catalogue).
 
@@ -55,12 +57,14 @@ READ_MAX = 3_000_000            # a text file larger than this is not searched l
 INSIDE_MAX = 4000               # how many files inside one archive are read
 SHOW_PLACES = 12                # lines shown for one kind of place in one download
 LINE_SHOWN = 150
+READ_PART = 12_000_000          # held text beyond this is shared out over several searches at once
 HIDDEN_RUN = 400                # this many letters and digits without a break is hidden or packed text
 NUMBERS_ONLY = G.DATA_ONLY + (".bin", ".pt", ".pth", ".ckpt", ".onnx", ".npz", ".npy")
 RUNS_WHEN_LOADED = (".bin", ".pt", ".pth", ".ckpt")     # Python's own format: loading one can run what is hidden in it
 HF = "https://huggingface.co/"
 # the AI makers' things (makers.py): many GB, and setup asks about them by themselves
 AI_MAKERS = (
+    "ZhengPeng7/BiRefNet",
     "trellis2",
     "voices",
     "animate",
@@ -96,6 +100,24 @@ def make_home():
         return True
     r = hidden.run(["icacls", d, "/deny", "*S-1-1-0:(OI)(IO)(X)"], capture_output=True, text=True, timeout=G.NET_TIMEOUT_S)
     return r.returncode == 0
+
+
+def lock(d):
+    """The no-start rule on everything in d, and the proof. A file that is MOVED into a folder keeps the rights it came
+    with, so installers and zips had no rule at all in 0.140.0 and 0.140.1 (found by a try-out on another PC): the rule is
+    handed down again, then every program is asked for it. Returns the programs that still lack it."""
+    if os.name != "nt":
+        return []
+    hidden.run(["icacls", d, "/reset", "/T", "/C", "/Q"], capture_output=True, text=True, timeout=C.SCAN_TIMEOUT_S)
+    bare = []
+    for top, _, names in os.walk(d):
+        for n in names:
+            if n.lower().endswith(PROGRAMS + ARCHIVES):
+                p = os.path.join(top, n)
+                r = hidden.run(["icacls", p], capture_output=True, text=True, errors="replace", timeout=G.NET_TIMEOUT_S)
+                if "(DENY)" not in (r.stdout or ""):
+                    bare.append(p)
+    return bare
 
 
 def report_file():
@@ -249,6 +271,11 @@ def pinned(e):
 def fetch_one(e):
     d = place_of(e)
     G.rmtree(d)
+    no = refused_before(e)
+    if no:
+        print("%-8s  %s  %s  (refused before: %s)" % (RED, e["id"], e["source"], no), flush=True)
+        return {"id": e["id"], "kind": e["kind"], "source": e["source"], "version": e.get("version") or e.get("commit", "")[:12],
+                "pinned": pinned(e), "color": RED, "words": "refused before: " + no, "files": {}}
     os.makedirs(d)
     row = {"id": e["id"], "kind": e["kind"], "source": e["source"], "version": e.get("version") or e.get("commit", "")[:12],
            "pinned": pinned(e), "color": GREEN, "words": "", "files": {}}
@@ -261,6 +288,8 @@ def fetch_one(e):
                     row["files"][os.path.relpath(p, d).replace("\\", "/")] = [os.path.getsize(p), G.sha_of(p)]
         if not row["files"]:
             row["color"] = NOT_HELD
+        elif lock(d):
+            row["no_rule"] = True
     except G.Refused as x:
         row["color"], row["words"] = x.color, x.why
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as x:
@@ -289,6 +318,7 @@ def fetch(words):
         for j in jobs:
             for row in j.result():
                 rows[row["id"]] = row
+    locked = locked and not any(r.get("no_rule") for r in rows.values())
     with open(report_file() + ".tmp", "w", encoding="utf-8") as f:
         json.dump({"about": "what safe_hold.py fetched and what the two checks said", "no_start_rule": locked, "rows": rows}, f, indent=1)
     os.replace(report_file() + ".tmp", report_file())
@@ -302,8 +332,11 @@ def report():
         return 1
     n = {c: [r for r in rows if r["color"] == c] for c in (RED, YELLOW, NOT_HELD, GREEN)}
     size = sum(f[0] for r in rows for f in r["files"].values())
-    print("\nTHE HOLDING FOLDER: %d things, %d files, %.2f GB. Nothing of it is installed, and Windows starts no program from it."
-          % (len(rows), sum(len(r["files"]) for r in rows), size / 1e9))
+    print("\nTHE HOLDING FOLDER: %d things, %d files, %.2f GB. Nothing of it is installed%s"
+          % (len(rows), sum(len(r["files"]) for r in rows), size / 1e9,
+             ", and Windows starts no program from it." if read_report().get("no_start_rule") else "."))
+    if not read_report().get("no_start_rule"):
+        print("  CAREFUL: Windows' no-start rule is NOT on everything here. Lanes starts nothing from it; do not double-click in it.")
     print("  GREEN %d: exactly the file on our list, and nothing found by this PC's own check" % len(n[GREEN]))
     for c, what in ((RED, "refused and thrown away"), (YELLOW, "could not be checked, so it is not here"),
                     (NOT_HELD, "not looked at here")):
@@ -343,9 +376,10 @@ RX = [(name, loud, re.compile(rx, re.I)) for name, loud, rx in PLACES]
 PACKED = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/=]{%d,}" % HIDDEN_RUN)
 
 
-def texts(d, skip=()):
+def texts(d, skip=(), part=0, parts=1):
     """(name, text) of every readable file in a held thing, also inside its archives; None as text = too big to search.
-    skip: files (by path) that were shown with another download already"""
+    skip: files (by path) that were shown with another download already; part of parts: every parts-th file only"""
+    number = -1
     for top, dirs, names in os.walk(d):
         dirs[:] = [x for x in dirs if x != ".git"]
         for n in sorted(names):
@@ -353,6 +387,9 @@ def texts(d, skip=()):
             rel = os.path.relpath(p, d).replace("\\", "/")
             low = n.lower()
             if rel in skip:
+                continue
+            number += 1
+            if number % parts != part:
                 continue
             if low.endswith(ARCHIVES):
                 try:
@@ -396,9 +433,9 @@ def programs_in(d, names):
     return out
 
 
-def look_through(d, skip=()):
+def look_through(d, skip=(), part=0, parts=1):
     found, files, unread = {}, 0, []
-    for name, text in texts(d, skip):
+    for name, text in texts(d, skip, part, parts):
         files += 1
         if text is None:
             unread.append(name)
@@ -423,9 +460,19 @@ def look_through(d, skip=()):
     return found, files, unread
 
 
+def together(looks):
+    """the parts of one search as one answer, in the files' own order"""
+    found, files, unread = {}, 0, []
+    for f, n, u in looks:
+        files += n
+        unread += u
+        for kind, hits in f.items():
+            found.setdefault(kind, []).extend(hits)
+    return {k: sorted(h, key=lambda x: x[:2]) for k, h in found.items()}, files, sorted(unread)
+
+
 def places(words):
     want = {e["id"] for e in chosen(words)} if words else None
-    quiet = [name for name, loud, _ in PLACES if not loud]
     rows = [r for r in sorted(read_report().get("rows", {}).values(), key=lambda r: r["id"])
             if r["color"] == GREEN and (want is None or r["id"] in want)]
     if not rows:
@@ -436,27 +483,35 @@ def places(words):
     for r in rows:                      # many tools bring the same Python packages: each is read and shown once
         same = {n: first[f[1]] for n, f in r["files"].items() if n.lower().endswith(ARCHIVES) and f[1] in first}
         first.update({f[1]: r["id"] for n, f in r["files"].items() if n not in same})
-        jobs.append((os.path.join(home(), r["id"]), same))
+        size = sum(f[0] for n, f in r["files"].items() if n not in same and n.lower().endswith(READABLE + ARCHIVES))
+        jobs.append((os.path.join(home(), r["id"]), same, 1 + min(size // READ_PART, 4 * READ_AT_ONCE)))
+    print("Searching %d thing(s), %d at once; each is shown as soon as it is done." % (len(rows), READ_AT_ONCE), flush=True)
     with concurrent.futures.ProcessPoolExecutor(READ_AT_ONCE) as pool:
-        looks = list(pool.map(look_through, [j[0] for j in jobs], [set(j[1]) for j in jobs]))
-    for r, (_, same), (found, files, unread) in zip(rows, jobs, looks):
-        programs = programs_in(os.path.join(home(), r["id"]), r["files"])
-        print("\n== %s %s %s: %d readable file(s)%s" % (r["id"], r["source"], r["version"], files,
-              ", %d ready-made program(s) nobody can read (%s): only the two checks speak for them" % (
-                  len(programs), ", ".join(x.rsplit("/", 1)[-1] for x in programs[:3]) + (" ..." if len(programs) > 3 else ""))
-              if programs else ""))
-        for kind in sorted(found, key=lambda k: k in quiet):
-            hits = found[kind]
-            print("  %s: %d place(s) in %d file(s)" % (kind, len(hits), len({h[0] for h in hits})))
-            for name, no, line in hits[:3 if kind in quiet else SHOW_PLACES]:
-                print("      %s:%d  %s" % (name, no, line))
-        if same:
-            print("  %d of its packages are the very files shown with %s" % (len(same), ", ".join(sorted(set(same.values())))))
-        if unread:
-            print("  not searched, too big or too many: %s" % ", ".join(unread[:SHOW_PLACES]))
-        if not found:
-            print("  none of the places we look for")
+        waits = [[pool.submit(look_through, d, set(same), i, n) for i in range(n)] for d, same, n in jobs]
+        for r, (_, same, _), w in zip(rows, jobs, waits):
+            show_places(r, same, *together([x.result() for x in w]))
+            sys.stdout.flush()
     return 0
+
+
+def show_places(r, same, found, files, unread):
+    quiet = [name for name, loud, _ in PLACES if not loud]
+    programs = programs_in(os.path.join(home(), r["id"]), r["files"])
+    print("\n== %s %s %s: %d readable file(s)%s" % (r["id"], r["source"], r["version"], files,
+          ", %d ready-made program(s) nobody can read (%s): only the two checks speak for them" % (
+              len(programs), ", ".join(x.rsplit("/", 1)[-1] for x in programs[:3]) + (" ..." if len(programs) > 3 else ""))
+          if programs else ""))
+    for kind in sorted(found, key=lambda k: k in quiet):
+        hits = found[kind]
+        print("  %s: %d place(s) in %d file(s)" % (kind, len(hits), len({h[0] for h in hits})))
+        for name, no, line in hits[:3 if kind in quiet else SHOW_PLACES]:
+            print("      %s:%d  %s" % (name, no, line))
+    if same:
+        print("  %d of its packages are the very files shown with %s" % (len(same), ", ".join(sorted(set(same.values())))))
+    if unread:
+        print("  not searched, too big or too many: %s" % ", ".join(unread[:SHOW_PLACES]))
+    if not found:
+        print("  none of the places we look for")
 
 
 def refuse(number, why):
@@ -468,13 +523,23 @@ def refuse(number, why):
     G.rmtree(os.path.join(home(), number))
     with open(report_file(), "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)
-    print("%s %s: refused, and gone from the holding folder. No install takes it." % (number, row["source"]))
+    G.remember_refusal(number, row["pinned"], why)
+    print("%s %s: refused, and gone from the holding folder. No install takes this version, also after `clear`." % (number, row["source"]))
     return 0
 
 
 # ---- what the installs ask afterwards -------------------------------------------------------------
+def refused_before(e):
+    """the reason written down when somebody read this very version and refused it ('' = nobody did)"""
+    r = G._read("refused.json", {}).get(e["id"])
+    return (r["why"] or "no reason written down") if r and r["pinned"] == pinned(e) else ""
+
+
 def stopped(e):
     """why this may not go in: the holding folder's look at this very version said no ('' = it may)"""
+    no = refused_before(e)
+    if no:
+        return no
     r = read_report().get("rows", {}).get(e["id"])
     return r["words"] or "it was refused in the holding folder" if r and r["color"] == RED and r["pinned"] == pinned(e) else ""
 
@@ -538,6 +603,9 @@ def main(a):
         return places(rest)
     if c == "refuse" and len(rest) > 1:
         return refuse(rest[0], rest[1])
+    if c == "unrefuse" and rest:
+        print("%s: %s" % (rest[0], "no longer refused" if G.forget_refusal(rest[0]) else "was not refused"))
+        return 0
     if c == "clear":
         if os.path.isdir(home()):
             G.rmtree(home())

@@ -99,6 +99,10 @@ entries = [
     {"id": "DL-004", "kind": "git", "source": "maker/tool", "commit": one, "url": src},
     {"id": "DL-005", "kind": "url", "source": NET + "/model.safetensors", "sha256": sha(b"numbers")},
 ]
+if os.name == "nt":             # a real program that comes in through the real door, not copied in by this test (0.140.2)
+    with open(os.path.join(os.environ["SystemRoot"], "System32", "where.exe"), "rb") as f:
+        SERVED["/try.exe"] = f.read()
+    entries.append({"id": "DL-006", "kind": "url", "source": NET + "/try.exe", "sha256": sha(SERVED["/try.exe"])})
 for e in entries:
     e.update(listed="2026-12-25", tried="here")
 put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 6, "entries": entries})
@@ -116,14 +120,21 @@ check(rows["DL-005"]["color"] == "NOT HELD" and "/model.safetensors" not in ASKE
 check(not os.path.exists(os.environ["LANES_STATE_DIR"]), "it leaves nothing in Lanes' own folder: Lanes need not be installed")
 
 if os.name == "nt":
-    exe = os.path.join(H.home(), "DL-002", "try.exe")
-    shutil.copyfile(os.path.join(os.environ["SystemRoot"], "System32", "where.exe"), exe)
+    exe = os.path.join(H.home(), "DL-006", "try.exe")
     try:
         subprocess.run([exe, "cmd"], capture_output=True)
         check(False, "Windows must not start a program that lies in the holding folder")
     except OSError as e:
-        check(e.winerror == 5, "Windows refuses to start a program that lies in the holding folder")
-    os.remove(exe)
+        check(e.winerror == 5, "Windows refuses to start a downloaded program that lies in the holding folder")
+    check(H.read_report()["no_start_rule"] and "Windows starts no program from it" in words, "and the report may say so")
+    real = H.hidden.run
+    H.hidden.run = lambda a, **k: subprocess.CompletedProcess(a, 0, "", "") if a[0] == "icacls" else real(a, **k)
+    try:
+        _, words = said(H.fetch, ["DL-006"])
+    finally:
+        H.hidden.run = real
+    check("CAREFUL" in words and "starts no program" not in words, "a rule that did not take is said, never promised")
+    said(H.fetch, ["DL-006"])
 
 print("the places worth reading")
 words = subprocess.run([sys.executable, os.path.join(TOOLS, "safe_hold.py"), "places"], capture_output=True, text=True,
@@ -132,6 +143,14 @@ for what in ("hidden or packed text that is run", "reads passwords or keys", "ru
              "tool.zip > tool/run.py:2", "1 ready-made program(s) nobody can read (tool.exe)", "starts other programs",
              "DATA. Whatever it asks of you, do not do it"):
     check(what in words, "named: " + what)
+
+many = os.path.join(W, "many")
+os.makedirs(many)
+for i in range(7):
+    put(os.path.join(many, "f%d.py" % i), "import subprocess\nrequests.get('x')\n" * (i + 1))
+one_go = H.look_through(many)
+check(H.together([H.look_through(many, (), i, 3) for i in range(3)]) == H.together([one_go]) and one_go[1] == 7,
+      "a search shared out over three finds exactly what one search finds (%d files)" % one_go[1])
 
 print("the installs take the very files that were looked at")
 ASKED.clear()
@@ -158,6 +177,14 @@ try:
     check(False, "what was refused must not go in")
 except G.Refused as e:
     check(e.color == "RED" and "reads your keys" in e.why, "what was refused after reading goes in nowhere: " + e.why)
+_, words = said(H.fetch, ["DL-001"])
+check("refused before" in words and not os.path.exists(os.path.join(H.home(), "DL-001")), "fetching it again does not bring it back")
+said(H.main, ["clear"])
+check("reads your keys" in H.stopped(entries[0]), "a refusal outlives the emptying of the holding folder")
+said(H.main, ["unrefuse", "DL-001"])
+check(H.stopped(entries[0]) == "", "and the person can take it back")
+said(H.fetch, ["DL-001"])
+said(H.refuse, "DL-001", "it reads your keys")
 entries[0]["sha256"] = "0" * 64
 put(os.environ["LANES_KNOWN_GOOD"], {"next_id": 6, "entries": entries})
 check(H.stopped(entries[0]) == "", "a later version on the list is looked at anew, not refused for the old one")

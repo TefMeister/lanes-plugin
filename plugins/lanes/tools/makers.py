@@ -10,6 +10,7 @@ sign-in, no credits and no filter. Each one is an extra in features.py (set "mak
     python makers.py list [--json]       every maker: on or off, got or not, size, makers and links
     python makers.py check               this PC's graphics card, its memory and the free disk space, against each maker
     python makers.py get <name>|on       install one (or every one switched on); safe to re-run, it skips what is there
+    python makers.py get cutout          the picture cut-out's model again (it comes with trellis2)
     python makers.py where               the folder they live in (makers_dir)
 
 WHERE: `makers_dir =` in lanes.conf, else ~/Lanes AI makers. Pick a drive with room: everything together is about
@@ -414,7 +415,31 @@ def get_trellis2(log):
         os.makedirs(os.path.dirname(rv), exist_ok=True)
         shutil.copy2(os.path.join(nodes, "reconviagen_pipeline.json"), rv)
     run([py, "-c", "import torch, triton, cumesh, flex_gemm, o_voxel, nvdiffrast.torch, xformers; print('ok')"], log)
+    get_cutout(log, py)
     say("TRELLIS.2 ready: the first model takes about 3 minutes longer once (it tunes itself to the card)", log)
+
+
+CUTOUT = "ZhengPeng7/BiRefNet"
+
+
+def get_cutout(log, py=None):
+    """The model of cutout_birefnet.py. It brings code of its own that runs on this PC, so it comes in at the listed version
+    and is looked over in a folder of its own first; only what passed gets the name the script reads (0.140.2)."""
+    folder = os.path.join(root(), "trellis2")
+    py = py or os.path.join(folder, "venv", "Scripts", "python.exe")
+    if not FAKE and not os.path.isfile(py):
+        raise RuntimeError("needs %s first: makers.py get trellis2" % TOOLS["trellis2"]["label"])
+    new, dest = os.path.join(folder, "birefnet_new"), os.path.join(folder, "birefnet")
+    if not FAKE:
+        safe_get.rmtree(new)
+    try:
+        hf_get(py, CUTOUT, new, log, files=["*.py", "*.json", "model.safetensors"])
+    except safe_get.Refused:
+        safe_get.rmtree(new)
+        raise
+    if not FAKE:
+        safe_get.rmtree(dest)
+        os.replace(new, dest)
 
 
 def uv_exe(log):
@@ -499,6 +524,16 @@ def main(a):
         return 0
     if cmd == "where":
         print(root())
+        return 0
+    if a[:2] == ["get", "cutout"]:
+        log = []
+        try:
+            get_cutout(log)
+            copy_scripts(log)
+        except Exception as e:
+            print(f"  the picture cut-out: NOT got: {e}")
+            return 1
+        print("  the picture cut-out: got")
         return 0
     if cmd == "get" and len(a) > 1:
         names = [n for n in TOOLS if is_on(n)] if a[1] == "on" else [a[1]]

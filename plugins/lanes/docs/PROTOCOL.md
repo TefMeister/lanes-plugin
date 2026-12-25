@@ -2278,7 +2278,9 @@ for every user, not just us whenever downloading, installing or updating somethi
 
 - **Check 1, is it exactly the one we tried?** Every Lanes version carries a list (`tools/known-good.json`, one number per entry:
   DL-001 ...): the version and what pins it down (a file's SHA-256, a source commit, a set of Python packages with the
-  fingerprint of each, a catalogue version). The fingerprint is ours, not the one on the page the file comes from: whoever can swap
+  fingerprint of each). Two kinds have no fingerprint of ours: a program from Windows' catalogue is pinned by its version (the catalogue
+  holds the fingerprint, and what was looked at is compared with it once more at the install), and a plugin from Anthropic's own
+  list by its name. `tried` says in plain words what was done with each; a few were fetched and checked, never used. The fingerprint is ours, not the one on the page the file comes from: whoever can swap
   the file there can swap that one too.
 - **Check 2, does this PC see anything wrong with it?** The virus scanner this PC has, the makers' signatures on every program in
   it, and the public list of packages reported as malicious (osv.dev; only names and versions are sent). With the extra
@@ -2293,10 +2295,20 @@ for every user, not just us whenever downloading, installing or updating somethi
   on the internet, starts programs, puts itself in Windows' start-up, hides what it runs, reads passwords, turns protection off);
   the session reads those and `refuse`s what does not do what it says. The installs then take the very files that were looked
   at. AUDIT.md has the same for somebody who has not installed Lanes yet. Not held: the AI models' numbers (many GB; their
-  fingerprint or exact version is checked when they come in).
+  fingerprint or exact version is checked when they come in). Since 0.140.2: the no-start rule is set on every file and then asked
+  for, file by file (a file that is moved into a folder keeps the rights it came with, so installers had no rule before), and
+  the report promises it only when it is there; it stops programs, not an .msi or a script that another program opens. A refusal
+  is kept in Lanes' own small folder, so neither `clear` nor a new `fetch` forgets it (`unrefuse` takes it back). No answer
+  about the makers' signatures counts as "could not be checked". A set of Python packages in which something is found is removed.
+- **Nobody's usage counter.** What Lanes adds is set up so that it reports nothing to its maker where there is a switch for it: the
+  Blender link gets `DISABLE_TELEMETRY=true` (0.140.2). It would otherwise send, under a random number, which of its tools are used.
 - **What a session installs by itself** (typing `git clone`, `pip install`, `winget install` ...) meets the same list through
   `hooks/download-guard.py`. `safe_get.py look <what>` examines something without installing it; the person's yes is noted with
-  their words (`allow`) and holds for that one version. Their own GitHub and what is on the PC already pass.
+  their words (`allow`) and holds for that one version. Their own GitHub and what is on the PC already pass. Since 0.140.2 it reads
+  what a command really does: inside `bash -c`, `cmd /c` and `powershell -Command`, another package shop than the usual one, a
+  download that runs at once or right after it is saved, a name hidden in a variable, git told to swap addresses. An address
+  counts as GitHub only when the site itself is GitHub. A new trick that gets through becomes a line in ATTACKS in
+  `tools/tests/download_guard_test.py` first, then a fix.
 - **Lanes itself is signed.** `release.sh` signs the fingerprint of every file with a key that is not on GitHub
   (`tools/release_sign.py`). The Lanes already on the PC fetches a new version, checks that signature and every file, and only then
   installs it; if it does not fit, nothing goes in and the next session says so.
@@ -2309,8 +2321,11 @@ for every user, not just us whenever downloading, installing or updating somethi
   (`release_sign.py sign <folder>`), or users' PCs refuse the next update.
 
 What this does NOT do, said plainly: it cannot see a new trick inside a version we tried and nobody has caught yet; the first install
-of Lanes cannot be checked by Lanes (`AUDIT.md` is for that); Rust and Python fetch some of their own parts, by their own
-fingerprints; two voice models fetch themselves at first use; and what the person types in a terminal of their own is not looked at.
+of Lanes cannot be checked by Lanes (`AUDIT.md` is for that); Rust, Python and .NET fetch some of their own parts, by their own
+fingerprints (Rust's installer, the parts of what is built here); two voice models fetch themselves at first use; and what the person types in a terminal of their own is not looked at.
+The guard reads the command, not what the command sets off: a script that installs something, a project's own list of parts, and
+the installer inside an unpacked archive are not seen by it. It keeps an honest session from fetching a stranger's code by
+accident or because a web page said so; it is not a fence around a program that is already running.
 
 On or off: `safe_downloads` (on unless switched off; off, check 2 and the guard rest, while the list and the signature stay) and
 `virustotal` (off unless chosen).

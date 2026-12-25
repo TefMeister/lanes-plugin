@@ -111,6 +111,21 @@ def allow(key, quote):
     _write("allowed.json", a)
 
 
+def remember_refusal(number, version, why):
+    """kept apart from the holding folder: emptying that must not make a refusal forgotten (0.140.2)"""
+    r = _read("refused.json", {})
+    r[number] = {"pinned": version, "why": why[:QUOTE_MAX], "when": time.strftime("%Y-%m-%d %H:%M")}
+    _write("refused.json", r)
+
+
+def forget_refusal(number):
+    r = _read("refused.json", {})
+    if r.pop(number, None) is None:
+        return False
+    _write("refused.json", r)
+    return True
+
+
 def note(entry, version, where=""):
     """write down that this PC got it, so a thing that turns bad later can be named here"""
     g = [x for x in _read("got.json", []) if x.get("id") != entry["id"]]
@@ -354,7 +369,8 @@ def git_at(repo, dest, url=None):
         git_get(held().held_git(e) or url, commit, new)
         check_two(new, repo, e)
         if there:
-            if _ahead(dest, commit):
+            if _ahead(dest, commit):            # the person's own, newer copy stays, but it is looked at too (0.140.2)
+                check_two(dest, repo, e)
                 return _head(dest)
             run(["git", "-C", dest, "fetch", "-q", "--depth", "1", new, "HEAD"])
             run(["git", "-C", dest, "-c", "advice.detachedHead=false", "checkout", "-q", "--detach", commit])
@@ -430,7 +446,12 @@ def pip_venv(py, name, extra=(), uv=None, env=None):
             install(args + [*extra, "-r", req])
         home = os.path.dirname(os.path.dirname(py))
         got = [_source_file(u, w, n, e) for n, u in source.items()]
-        check_two(home, name, e)
+        try:
+            check_two(home, name, e)
+        except Refused as x:                    # packages are looked at once they are unpacked: what is bad does not stay
+            if x.color == RED and os.path.isfile(os.path.join(home, "pyvenv.cfg")):
+                rmtree(home)
+            raise
         for f in got:                               # building one runs its own code: only after its own check
             check_two(f, name, e)
             install(["--no-deps", f], build_pins())

@@ -89,7 +89,9 @@ with `PYTHONIOENCODING=utf-8`, and the install itself succeeds either way.
 2. **Install uv** (section 1). The MCP server runs through `uvx`. The project says to use the
    official installer, not `pip install uv`.
 3. **Add the server to Claude Code** (one line, run once per machine):
-   `claude mcp add --scope user blender -- uvx mcp-for-blender`
+   `claude mcp add --env DISABLE_TELEMETRY=true --scope user blender -- uvx mcp-for-blender`
+   Without that setting it tells its maker, under a random number, which of its tools you use and whether they worked
+   (never your prompts or pictures, unless you agree to that in Blender).
 4. **Install the Blender add-on:** `uvx mcp-for-blender install-addon`
 5. **In Blender:** Edit → Preferences → Add-ons → enable **"Interface: MCP for Blender"**.
 6. **Connect:** in the 3D viewport press **N**, open the **MCP for Blender** tab, click

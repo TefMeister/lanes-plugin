@@ -211,6 +211,8 @@ def read_signatures(path):
                 out[d["p"]] = (d["s"], d["c"])
             except (ValueError, KeyError, TypeError):
                 continue
+    if len(out) < len(programs):        # PowerShell failed or skipped some: that is not "nothing wrong" (0.140.2)
+        return None
     return out
 
 

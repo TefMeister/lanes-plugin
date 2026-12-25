@@ -1,6 +1,6 @@
 {
  "_about": "The downloads we tried, each with what pins it down (tools/safe_list.py explains every field). Written by tools/safe_record.py, never by hand. Signed with the rest of Lanes.",
- "next_id": 80,
+ "next_id": 81,
  "entries": [
   {
    "id": "DL-001",
@@ -727,6 +727,15 @@
    "lock": "code-health.txt",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC"
+  },
+  {
+   "id": "DL-080",
+   "kind": "hf",
+   "source": "ZhengPeng7/BiRefNet",
+   "commit": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4",
+   "released": "2026-02-04",
+   "listed": "2026-12-25",
+   "tried": "in use on the Build PC (the picture cut-out); its code read 2026-12-25"
   }
  ]
 }

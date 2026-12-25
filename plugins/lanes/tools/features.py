@@ -163,7 +163,7 @@ FEATURES = {
     # 0.140.0 (Tefa 2026-12-25): "some sort of a double security check on everything we download ... for every user".
     # on_unless_off: a safety check that waits for setup's question would be off exactly when setup downloads things.
     "safe_downloads": {"label": "Two checks on every download", "set": "tools", "on_unless_off": True,
-                       "what": "whatever Claude downloads, installs or updates must be exactly the version we tried, and "
+                       "what": "whatever Claude downloads, installs or updates must be exactly the version on our list, and "
                                "this PC's virus scanner must find nothing in it; anything else is stopped until you "
                                "say yes",
                        "link": PROTO_LINK + "59-two-checks-on-every-download-01400-2026-12-25"},

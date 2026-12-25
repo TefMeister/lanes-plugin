@@ -427,13 +427,17 @@ def build_steps(present, record):
             "x64dbg-skills", [PY, tool("safe_get.py"), "get", "git:dariushoule/x64dbg-skills", "--to", skills],
             ["claude", "plugin", "marketplace", "add", skills],
             ["claude", "plugin", "install", "x64dbg-skills@x64dbg-skills"])))
-    steps.append(("superpowers", "The superpowers skills", cmd_step(
-        "superpowers", ["claude", "plugin", "install", "superpowers@claude-plugins-official"])))
+    import safe_get
+    try:
+        safe_get.need("plugin", "superpowers@claude-plugins-official")
+        steps.append(("superpowers", "The superpowers skills", cmd_step(
+            "superpowers", ["claude", "plugin", "install", "superpowers@claude-plugins-official"])))
+    except safe_get.Refused:
+        pass                                    # refused after reading it: it stays out
     if not present.get("blender-mcp"):
-        import safe_get
         uvx = safe_get.uvx("mcp-for-blender")
         steps.append(("blender-mcp", "The Blender link (its part outside Blender)", cmd_step(
-            "blender-mcp", ["claude", "mcp", "add", "--scope", "user", "blender", "--", *uvx], [*uvx, "install-addon"])))
+            "blender-mcp", ["claude", "mcp", "add", "--env", "DISABLE_TELEMETRY=true", "--scope", "user", "blender", "--", *uvx], [*uvx, "install-addon"])))
     if not present.get("ghidrust"):
         steps.append(("ghidrust", "Ghidrust, the program reader (built here, several minutes)", ghidrust_step))
     if not present.get("realesrgan"):

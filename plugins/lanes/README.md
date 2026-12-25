@@ -95,8 +95,8 @@ faults found so far — five, all fixed — are in `docs/FAULTS.md`. Neither is 
 are the working record.
 
 **`n=1` is not "verified".** The honest headline today is *"it has run clean four-ways once, and
-two-ways repeatedly."* This README's numbers get updated as the count grows; it is not released
-publicly until they justify it.
+two-ways repeatedly."* This README's numbers get updated as the count grows. (Lanes has been public
+since November 2026, as a version before 1.0.)
 
 ---
 

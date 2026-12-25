@@ -468,8 +468,9 @@ own guided sequence. Use the catalog's numbered steps:
 
 1. Blender from **https://www.blender.org/download/**, or you install it through winget.
 2. uv, if it is missing (the MCP server runs through `uvx`).
-3. You run `claude mcp add --scope user blender -- <words>`, where `<words>` is what
-   `python "${CLAUDE_PLUGIN_ROOT}/tools/safe_get.py" words uvx:mcp-for-blender` prints (exactly the version we tried).
+3. You run `claude mcp add --env DISABLE_TELEMETRY=true --scope user blender -- <words>` (without that setting the link tells
+   its maker which of its tools are used, under a random number), where `<words>` is what
+   `python "${CLAUDE_PLUGIN_ROOT}/tools/safe_get.py" words uvx:mcp-for-blender` prints (exactly the version on our list).
 4. You run `<words> install-addon`.
 5. **User:** open Blender → Edit → Preferences → Add-ons → enable **"Interface: MCP for Blender"**.
 6. **User:** in the 3D viewport press **N** → **MCP for Blender** tab → **Start MCP Server**.

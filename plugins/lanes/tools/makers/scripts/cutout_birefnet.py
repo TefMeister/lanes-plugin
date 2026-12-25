@@ -5,7 +5,9 @@ picture, which it uses as it is.
 Run with the trellis2 Python (it has torch; Lanes adds timm with --no-deps for this):
   <makers_dir>/trellis2/venv/Scripts/python.exe cutout_birefnet.py <in.png> <out.png> [more pairs ...] [--threshold 0.5]
 Writes a square picture: the object cropped, padded with a margin, the background transparent (white underneath).
-The model (ZhengPeng7/BiRefNet, MIT, ~0.9 GB) is fetched once into <makers_dir>/trellis2/.hf."""
+The model (ZhengPeng7/BiRefNet, MIT, ~0.45 GB) lies in <makers_dir>/trellis2/birefnet: `makers.py get cutout` fetches it, at
+exactly the version on Lanes' list and looked over, because it brings code of its own that runs here. This script fetches
+nothing (0.140.2: before, it ran whatever its maker had online that day)."""
 import os
 import sys
 
@@ -24,7 +26,10 @@ if "--threshold" in args:
     i = args.index("--threshold"); TH = float(args[i + 1]); del args[i:i + 2]
 pairs = list(zip(args[0::2], args[1::2]))
 torch.set_float32_matmul_precision("high")
-model = AutoModelForImageSegmentation.from_pretrained("ZhengPeng7/BiRefNet", trust_remote_code=True)
+MODEL = os.environ.get("LANES_CUTOUT_MODEL") or os.path.join(_where.TRELLIS2, "birefnet")
+if not os.path.isfile(os.path.join(MODEL, "model.safetensors")):
+    sys.exit("the cut-out model is not here yet: run Lanes' tools/makers.py get cutout")
+model = AutoModelForImageSegmentation.from_pretrained(MODEL, trust_remote_code=True, local_files_only=True)
 model.to("cuda").eval().half()
 tf = transforms.Compose([transforms.Resize((1024, 1024)), transforms.ToTensor(),
                          transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])])

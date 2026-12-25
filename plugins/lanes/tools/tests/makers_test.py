@@ -89,6 +89,19 @@ for f in os.listdir(sdir):
         for bad in ("D:\\", "D:/", "C:\\Users", "/c/Users", "D-drive"):
             check(bad not in body, f"scripts/{f} has a fixed path ({bad})")
 
+# 5b. they are COPIED out of Lanes, so none may lean on a file that stays behind; and none runs a stranger's code unpinned (0.140.2)
+import ast  # noqa: E402
+import re  # noqa: E402
+stays = {f[:-3] for f in os.listdir(TOOLS) if f.endswith(".py")}
+for f in sorted(os.listdir(sdir)):
+    if f.endswith(".py"):
+        body = open(os.path.join(sdir, f), encoding="utf-8").read()
+        named = {n.split(".")[0] for x in ast.walk(ast.parse(body)) if isinstance(x, (ast.Import, ast.ImportFrom))
+                 for n in ([a.name for a in x.names] if isinstance(x, ast.Import) else [x.module or ""])}
+        check(not (named & stays - {g[:-3] for g in os.listdir(sdir)}), f"scripts/{f} needs {sorted(named & stays)}, which is not copied with it")
+        for m in re.finditer(r"trust_remote_code=True", body):
+            check("local_files_only=True" in body[m.end():m.end() + 40], f"scripts/{f} runs a model's own code from the internet")
+
 # 6. the side-view rule (0.137.0): its skill, its four scripts, and pic_check judging three made-up pictures
 for f in ("pic_check.py", "model_check.py", "flat_start.py", "comfy_img2img.py", "make_pictures.py", "erase_parts.py", "clean_glb.py", "prep_alpha.py", "split_glb.py", "cutout_birefnet.py", "swap_paint.py", "slim_game.py"):
     check(os.path.exists(os.path.join(sdir, f)), f"scripts/{f} missing (the side-view rule)")
