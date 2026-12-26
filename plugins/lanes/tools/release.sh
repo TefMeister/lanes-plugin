@@ -129,6 +129,8 @@ esac
 
 # 7. the two download checks (0.140.0, PROTOCOL section 59)
 out=$("$PY" "$REL/tools/safe_get.py" lint) || stop "the list of tried downloads is not whole: $out"
+out=$("$PY" "$REL/tools/safe_record.py" unboxed) || stop "a ready-made download has no Windows Sandbox run on file (safe_record.py sandbox <DL-number>): $out"
+out=$("$PY" "$REL/tools/safe_page.py" check) || stop "the page 'What Lanes downloads' is behind the list: $out"
 "$PY" "$REL/tools/release_sign.py" have-key || stop "the signing key is not on this PC: users would refuse this version"
 ok "the list of tried downloads is whole, and the signing key is here"
 

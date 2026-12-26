@@ -2367,3 +2367,45 @@ installing Lanes. Until then only `/gr` said it (0.121.1: a game-wiki page had c
 - Said at every session start (`hooks/outside-rule`) and at the top of every command that reads other people's text
   (`doc_rules_test.py` asks each new command). No switch: it only says whose word counts.
 - It is a rule for Claude, not a fence: the download guard (§59) and the privacy guard (§34) are what stop a mistake.
+
+## 61. Only what we have looked at, tried in the Sandbox and scanned (0.142.0, 2026-12-26)
+
+Tefa, 2026-12-26: Lanes ships only what we have looked at, tried in the Sandbox and scanned; and it says so in the open, with
+what none of that can promise. This section adds to §59; nothing there is taken back.
+
+- **One page for everybody: [What Lanes downloads](../DOWNLOADS.md).** Every download with its number (DL-001 ...), the exact
+  version, where it comes from, what was done with it and when. A tool makes the page from the list (`tools/safe_page.py write`),
+  never a hand; `release.sh` refuses a version whose page is behind its list.
+- **About 70 virus scanners are asked about every ready-made file** (`tools/safe_scanners.py`, the maintainers' side; only the
+  file's fingerprint is sent; a file they have never seen goes up itself only on the maintainer's `--upload`, and only a public
+  release file). What they say is on the
+  list and on the page, by scanner name. A tool of somebody else that even one of them names **never installs by itself**: setup
+  lists those at the very end with the scanners' own words, and each goes in only on the person's own yes. Our own apps install and
+  say so, with the same words in their own README (`tools/safe_app_note.py`). On the user's PC, with the `virustotal` extra, the
+  alarm is a scanner that is new since we looked.
+- **Every ready-made program is started once in Windows Sandbox** (`tools/safe_box.py`, called by `safe_record.py sandbox
+  <DL-number>`): a throwaway Windows with no internet, opened and closed through Windows' own Sandbox command, with no window. The
+  download's folder is shared read-only; a watcher inside notes every program that starts, every internet name asked for, what is
+  set to start with Windows, every new planned task, service, driver and firewall rule, and every file left behind. It runs as Windows itself (System) with
+  no desktop: the way Lanes' no-click installer runs an install. One at a time; a Sandbox the person has open is never touched:
+  the run is refused until it is closed.
+- **Which downloads need a run:** a ready-made program from a GitHub release, from a plain web address, or from Windows' catalogue
+  (for those the installer is fetched without installing, compared with the catalogue's fingerprint, scanned here, then installed
+  inside the Sandbox). Not needed: files that are only numbers and cannot run (.safetensors), and what is built or put together on
+  the user's PC from locked parts (source at a locked commit, Python packages by fingerprint). The run belongs to the exact files:
+  a new version of the same download has no run until it gets its own.
+- **A release is refused without it.** `safe_record.py unboxed` names every ready-made download with no run on file, and
+  `release.sh` stops on the first. `safe_record.py ours` says what a new version of one of our own apps still owes (scanners asked,
+  the README note, the Sandbox run).
+- **Three lines at setup, before the first thing goes in** (`safe_hold.py`, said as they stand, never rounded up to "so it is
+  safe"): how many downloads there are and that each is the version we tried; what this PC's own scanner found; and what none of
+  it can promise, with the link to the page.
+- **Lanes never tells anyone to switch a virus scanner off or to make an exception for a file.** What the scanner stops stays
+  stopped.
+
+What this does NOT do, said plainly: a Sandbox run shows what a program did in those minutes, in a Windows with no internet. It does
+not show that it is harmless. A program can notice a sandbox and behave; one that waits for a game, a headset or the internet shows
+little; and an address tried by number (not by name) is often not recorded, because Windows gives up before the recorder sees it.
+The virus scanner does not run inside the Sandbox (it ran outside, on the same files). No Sandbox run happens on the user's PC:
+Windows Sandbox is not on every Windows, so the run is ours, and the user's side is the fingerprint that ties their file to the one
+we ran.

@@ -65,6 +65,9 @@ the pc unattended until the final installs that need the user, which should not 
    protection off): `safe_hold.py refuse <DL-number> "<why, plain words>"`, and no install takes it. In doubt: refuse; it
    lands on their list and they decide. Keep a line or two for the end: how many things, what was refused, and what
    changes Windows itself (a driver, a service).
+   **Then say the three lines the report ends with** ("TO SAY TO THE PERSON"), as they stand, before the install starts:
+   how many things, that each is exactly the version on the page "What Lanes downloads", what this PC's own scanner
+   found, and what none of it can promise. Never shorten the third line away, and never add "so it is safe".
 4. `python "${CLAUDE_PLUGIN_ROOT}/tools/setup_run.py" run`, **in the background** (`run_in_background`), as ONE
    command, so Claude Code asks permission once, not at every step while nobody is there. It switches on every extra
    marked recommended (all but full conversation logs, the session hand-on, Remote Control, the rest reminder and
@@ -384,7 +387,12 @@ multi-select question** (tick boxes, at most four a question, so two questions),
 description, its warning and its first link. Say first, in one line: these make pictures, 3D models, voices and sound
 effects on this PC's own graphics card, with no sign-in and no credits; each is a big download (the sizes are in the
 list, about 60 GB together); they go to `makers_dir` (ask where when the default drive has less than 80 GB free, and
-write `makers_dir =` in lanes.conf). **Always show TRELLIS.2's warning word for word**: it is not meant to run under
+write `makers_dir =` in lanes.conf). **The 3D maker is asked first and alone, as ONE single-choice question**
+(0.142.0, Tefa: "one thing that needs a users choice is trellis 1 or 2 at the beginning, telling the user that
+trellis 2 needs a powerful setup"): "TRELLIS.2 (better models; needs a powerful PC, see its warning)", "TRELLIS 1
+(plainer models; for smaller graphics cards, about 8 GB)", "neither"; say what `makers.py check` said of this PC's
+card beside it, never tick both, and leave `makers_trellis1` and `makers_trellis2` out of the tick boxes that follow.
+**Always show TRELLIS.2's warning word for word**: it is not meant to run under
 24 GB of graphics memory, and Lanes makes it run on 16 GB GeForce 50-series cards with community-rebuilt parts. For every
 ticked one: `features.py on makers_<name>`, then `makers.py get <name>` (ComfyUI first; it can take an hour, run it in
 the background and say so) and show its lines. ComfyUI's first window needs one person: open the ComfyUI app, pick

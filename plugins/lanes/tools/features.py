@@ -170,8 +170,11 @@ FEATURES = {
                                "hidden code; anything else is stopped until you say yes",
                        "link": PROTO_LINK + "59-two-checks-on-every-download-01400-2026-12-25"},
     "virustotal": {"label": "Ask about 70 virus scanners", "set": "tools", "ask_on_update": True, "recommended": False,
-                   "what": "also asks VirusTotal, a free website, what about 70 virus scanners say of a download; it "
-                           "sends the file's fingerprint, never the file, and needs a free account of your own",
+                   "what": "your own second opinion: also asks VirusTotal, a free website, what about 70 virus scanners "
+                           "say of each download, and stops one that scanners name which did not name it when we tried "
+                           "it; it sends the file's fingerprint, never the file. It needs a free account of your own: "
+                           "sign up at virustotal.com, click your name, then API key, and copy the key; Claude puts it "
+                           "in its place for you",
                    "link": PROTO_LINK + "59-two-checks-on-every-download-01400-2026-12-25"},
     "fresh_nudge": {"label": "Fresh-session nudge", "set": "tools", "ask_on_update": True,
                     "what": "when a job is finished and saved and the conversation has grown long, one line suggests "
@@ -339,13 +342,37 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import outside  # noqa: E402
 import ours  # noqa: E402
 import makers  # noqa: E402
+
+
+def scanner_note(repo, theirs=False):
+    """Said beside a tool in the installer when virus scanners name its download (the maintainer, 2026-12-26: "clearly
+    state on github and Lanes installer, that these can be flagged as not secure and for what reasons"). Read from the
+    list of tried downloads (safe_scanners.py wrote it there), so it is never said from memory. '' = nobody names it."""
+    try:
+        import safe_list
+        e = safe_list.find("release", repo)
+        named = safe_list.flagged_by(e)
+        of = ((e or {}).get("scanners") or {}).get("of", 0)
+    except Exception:  # noqa: BLE001  the list is not readable: say nothing rather than something untrue
+        return ""
+    if not named:
+        return ""
+    return (". Good to know: %d of about %d virus scanners (%s) flag this download as possibly not safe. Their labels are "
+            "general ones, a guess from the file's shape, not one particular known virus; small, new, unsigned programs and tools that reach into a running "
+            "game often get such labels. Windows' own scanner finds nothing%s"
+            % (len(named), of, ", ".join(named),
+               "; it installs only on your own yes, at the end of setup" if theirs else
+               "; its source is public and the download is built from it"))
+
+
 # Our own apps and libraries (0.93.0), the same way: described and linked from tools/ours.py's list.
 for _name, _t in ours.TOOLS.items():
     FEATURES[ours.feature_name(_name)] = {"label": _t["label"], "set": "ours", "ask_on_update": True,
-                                          "what": _t["what"], "link": ours.GH + _t["repo"]}
+                                          "what": _t["what"] + scanner_note(_t["repo"]), "link": ours.GH + _t["repo"]}
 for _name, _t in outside.TOOLS.items():
     FEATURES[outside.feature_name(_name)] = {"label": f"{_t['label']} (by {_t['maker']})", "set": "outside",
-                                             "ask_on_update": True, "what": _t["what"], "link": outside.GH + _t["repo"]}
+                                             "ask_on_update": True, "what": _t["what"] + scanner_note(_t["repo"], True),
+                                             "link": outside.GH + _t["repo"]}
 # Free local AI makers (0.136.0), the same way: described, warned about and linked from tools/makers.py's list.
 for _name, _t in makers.TOOLS.items():
     FEATURES[makers.feature_name(_name)] = {"label": f"{_t['label']} (by {_t['makers']})", "set": "makers",

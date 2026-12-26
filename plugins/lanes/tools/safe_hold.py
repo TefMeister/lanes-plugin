@@ -358,7 +358,30 @@ def report():
             for r in n[c]:
                 print("      %s %s: %s" % (r["id"], r["source"], r["words"]))
     print("Next: `safe_hold.py places`, read what it names, then tell the person before anything is installed.")
+    print("\nTO SAY TO THE PERSON, in these three lines (0.142.0), before anything is installed:")
+    for line in three_lines(n):
+        print("  " + line)
     return 1 if n[RED] else 0
+
+
+PAGE = "https://github.com/TefMeister/lanes-plugin/blob/main/plugins/lanes/DOWNLOADS.md"
+
+
+def three_lines(n):
+    """what the person is told at setup: how many things, that each is the tried version, what this PC's own scanner
+    found, and what none of it can promise. Counts from the report, never a verdict."""
+    total = sum(len(v) for v in n.values())
+    found = "nothing in any of them" if not (n[RED] or n[YELLOW]) else ", ".join(
+        w for w in ("nothing in %d" % len(n[GREEN]) if n[GREEN] else "",
+                    "%d refused and thrown away" % len(n[RED]) if n[RED] else "",
+                    "%d wait for your own yes at the end" % len(n[YELLOW]) if n[YELLOW] else "") if w)
+    return ["%d things come onto this PC. Each is exactly the version we looked at and tried ourselves, never just "
+            "\"the newest\": the page 'What Lanes downloads' names every one (%s)." % (total, PAGE),
+            "Your own PC's virus scanner looked at each of them just now, in a folder Windows starts nothing from: "
+            + found + (" (%d are AI model files, only numbers, checked by fingerprint as they come in)" % len(n[NOT_HELD])
+                       if n[NOT_HELD] else "") + ".",
+            "What none of this can promise: that a download is harmless. A new, well-hidden attack can pass every check, "
+            "and we are one person and Claude, not a security company."]
 
 
 # ---- the places worth reading ---------------------------------------------------------------------

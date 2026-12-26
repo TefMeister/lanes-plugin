@@ -198,6 +198,12 @@ check(set(H.AI_MAKERS) <= have, "every AI maker's part: %s" % (sorted(set(H.AI_M
 import makers  # noqa: E402
 check(H.TORCH_INDEX == makers.TORCH_INDEX, "the same graphics-card parts as makers.py")
 
+three = H.three_lines({H.RED: [1], H.YELLOW: [1, 2], H.NOT_HELD: [], H.GREEN: [1, 2, 3]})
+check(len(three) == 3 and three[0].startswith("6 things") and "1 refused" in three[1] and "2 wait for your own yes" in three[1]
+      and "nothing in 3" in three[1] and "cannot promise" not in three[1] and "harmless" in three[2] and "not a security company" in three[2],
+      "the three lines said at setup: how many, what the scanner found, what nothing can promise")
+check(not any(w in " ".join(three).lower() for w in ("is safe", "are safe", "guarantee")), "the three lines never call anything safe")
+
 server.shutdown()
 G.rmtree(W)
 print("safe_hold_test: %s" % ("all right" if not bad else "%d wrong" % bad))

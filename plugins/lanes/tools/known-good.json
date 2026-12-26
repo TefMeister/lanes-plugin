@@ -1,6 +1,6 @@
 {
  "_about": "The downloads we tried, each with what pins it down (tools/safe_list.py explains every field). Written by tools/safe_record.py, never by hand. Signed with the rest of Lanes.",
- "next_id": 83,
+ "next_id": 90,
  "entries": [
   {
    "id": "DL-001",
@@ -12,7 +12,23 @@
    },
    "released": "2026-10-27",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 73,
+    "files": {
+     "cd04d7d97c4bc163cd0b2857b1be87a39f410220bbeadb0246695c956bd0fcd7": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 5 programs; looked up 0 internet names, tried 0 addresses; left 677 files (294 that can run)",
+    "run": "OpenXR-OBSMirror-0.3.0-beta.15-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+    "seconds": 60,
+    "files": [
+     "cd04d7d97c4bc163cd0b2857b1be87a39f410220bbeadb0246695c956bd0fcd7"
+    ]
+   }
   },
   {
    "id": "DL-002",
@@ -24,7 +40,23 @@
    },
    "released": "2026-10-28",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "08b575e3589ca15a6cb828f4dd845ef46ae895ac80d686af4452ebb4d7a953cb": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 4 programs; looked up 0 internet names, tried 0 addresses; left 669 files (289 that can run)",
+    "run": "xrFPS-0.6.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+    "seconds": 60,
+    "files": [
+     "08b575e3589ca15a6cb828f4dd845ef46ae895ac80d686af4452ebb4d7a953cb"
+    ]
+   }
   },
   {
    "id": "DL-003",
@@ -36,7 +68,23 @@
    },
    "released": "2025-08-08",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "79ff7e776a14163003cc9864bd034e77fe103bf256433d7a3350d08da2b0c744": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 4 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"OpenXR-CAS-v1.1.0-win64\\Install-Layer.ps1\"",
+    "seconds": 60,
+    "files": [
+     "79ff7e776a14163003cc9864bd034e77fe103bf256433d7a3350d08da2b0c744"
+    ]
+   }
   },
   {
    "id": "DL-004",
@@ -48,7 +96,25 @@
    },
    "released": "2026-06-13",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "e7839fbf8d7c21511747faa7581980d11c17e52e0b091338e024535b9fdf53a5": [
+      "Bkav: W32.Malware.C68244E9"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 2); started 2 programs; looked up 0 internet names, tried 0 addresses; left 1 files (0 that can run)",
+    "run": "\"UEVR-RenderDoc-Capture-v1.0.1\\UEVR-RenderDoc-Capture\\UEVRRenderDocLauncher.exe\"",
+    "seconds": 60,
+    "files": [
+     "e7839fbf8d7c21511747faa7581980d11c17e52e0b091338e024535b9fdf53a5"
+    ]
+   }
   },
   {
    "id": "DL-005",
@@ -60,7 +126,23 @@
    },
    "released": "2026-05-15",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 73,
+    "files": {
+     "6dda2bdbd719a24613ca60704b2040f2ec218ad7349e36e5e9123a1f0fdefb68": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 3 programs; looked up 0 internet names, tried 0 addresses; left 78 files (0 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"UevrMcp-v1.0.0\\install.ps1\" & \"UevrMcp-v1.0.0\\bin\\UevrMcpServer.exe\"",
+    "seconds": 60,
+    "files": [
+     "6dda2bdbd719a24613ca60704b2040f2ec218ad7349e36e5e9123a1f0fdefb68"
+    ]
+   }
   },
   {
    "id": "DL-006",
@@ -72,7 +154,25 @@
    },
    "released": "2026-10-28",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 73,
+    "files": {
+     "8bc7039f9762cfebbec583884c1cec4abb3095733323230eb9ba741bc86f976a": [
+      "Elastic: malicious (moderate confidence)"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 2 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"OpenXR-Simulator-v1.7.1-windows\\activate_simulator.ps1\"",
+    "seconds": 60,
+    "files": [
+     "8bc7039f9762cfebbec583884c1cec4abb3095733323230eb9ba741bc86f976a"
+    ]
+   }
   },
   {
    "id": "DL-007",
@@ -84,7 +184,23 @@
    },
    "released": "2026-08-25",
    "listed": "2026-12-25",
-   "tried": "checked, used on the Workshop PC"
+   "tried": "checked, used on the Workshop PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "8d9f9808ab00b85c728801af0eab8b0647729d519455bacfd02c520b1586339e": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 2 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"OpenXR-Simulator-v1.5.1-windows\\activate_simulator.ps1\"",
+    "seconds": 60,
+    "files": [
+     "8d9f9808ab00b85c728801af0eab8b0647729d519455bacfd02c520b1586339e"
+    ]
+   }
   },
   {
    "id": "DL-008",
@@ -201,7 +317,17 @@
    "source": "GitHub.cli",
    "listed": "2026-12-25",
    "tried": "Build PC, 2026-12-25: still signed in, saves to GitHub and reading releases worked",
-   "version": "2.108.0"
+   "version": "2.108.0",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 8 programs; looked up 0 internet names, tried 0 addresses; left 14 files (2 that can run)",
+    "run": "msiexec /i \"GitHub CLI_2.108.0_Machine_X64_wix_en-US.msi\" /quiet /norestart",
+    "seconds": 300,
+    "files": [
+     "1b2c948f86d2735862ba60198e206139b8e1ddfe26e88f14d8278da8495dfa5c"
+    ],
+    "version": "2.108.0"
+   }
   },
   {
    "id": "DL-022",
@@ -209,7 +335,17 @@
    "source": "astral-sh.uv",
    "version": "0.13.10",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 2 programs; looked up 0 internet names, tried 0 addresses; left 1 files (0 that can run)",
+    "run": "\"uv_0.13.10_X64_portable_en-US\\uv.exe\" --version",
+    "seconds": 60,
+    "files": [
+     "297b3881fe1adfb922becc2c1613202abb41dc83ea5ff43d472aa087ca1f8683"
+    ],
+    "version": "0.13.10"
+   }
   },
   {
    "id": "DL-023",
@@ -218,7 +354,17 @@
    "version": "2.56.1",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC",
-   "pc_wide": true
+   "pc_wide": true,
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 37 programs; looked up 0 internet names, tried 0 addresses; left 10525 files (740 that can run)",
+    "run": "\"Git_2.56.1_User_X64_inno_en-US.exe\" /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+    "seconds": 300,
+    "files": [
+     "c330c72e10b408cc39994bfefdb63542b0d93d21699325c3e0bd874af8a5a559"
+    ],
+    "version": "2.56.1"
+   }
   },
   {
    "id": "DL-024",
@@ -227,7 +373,17 @@
    "version": "26.06",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC",
-   "pc_wide": true
+   "pc_wide": true,
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 5 programs; looked up 0 internet names, tried 0 addresses; left 122 files (9 that can run)",
+    "run": "msiexec /i \"7-Zip_26.06_Machine_X64_wix_en-US.msi\" /quiet /norestart",
+    "seconds": 300,
+    "files": [
+     "6dc822569e777d9a3ecd5ffcbc22b55600af87e6c5d9810a64e8566cf5a4af9f"
+    ],
+    "version": "26.06"
+   }
   },
   {
    "id": "DL-025",
@@ -235,7 +391,17 @@
    "source": "Rustlang.Rustup",
    "version": "1.29.3",
    "listed": "2026-12-25",
-   "tried": "checked; the Build PC runs 1.29.4, which it fetched itself"
+   "tried": "checked; the Build PC runs 1.29.4, which it fetched itself",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 1); started 3 programs; looked up 0 internet names, tried 0 addresses; left 1 files (0 that can run)",
+    "run": "\"Rustup_ the Rust toolchain installer_1.29.3_X64_exe_en-US.exe\" -y -q",
+    "seconds": 300,
+    "files": [
+     "38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db"
+    ],
+    "version": "1.29.3"
+   }
   },
   {
    "id": "DL-026",
@@ -243,7 +409,17 @@
    "source": "Kitware.CMake",
    "version": "4.4.4",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 8 programs; looked up 0 internet names, tried 0 addresses; left 8998 files (18 that can run)",
+    "run": "msiexec /i \"CMake_4.4.4_Machine_X64_wix_en-US.msi\" /quiet /norestart",
+    "seconds": 300,
+    "files": [
+     "f7aac962e8eea82c0a1c603bb11ee3514806a43a35147d5b1e9d69926ffd7d7e"
+    ],
+    "version": "4.4.4"
+   }
   },
   {
    "id": "DL-027",
@@ -251,7 +427,17 @@
    "source": "DEVCOM.Lua",
    "version": "5.4.6",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 6 programs; looked up 0 internet names, tried 0 addresses; left 37 files (6 that can run)",
+    "run": "msiexec /i \"Lua_5.4.6_X64_wix_en-US.msi\" /quiet /norestart",
+    "seconds": 300,
+    "files": [
+     "1087abb5aca89cad29283a17745ac2819aa46ca076084e8b3416db87d2694ed8"
+    ],
+    "version": "5.4.6"
+   }
   },
   {
    "id": "DL-028",
@@ -259,7 +445,17 @@
    "source": "x64dbg.x64dbg",
    "version": "2026.05.27",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 4 programs; looked up 0 internet names, tried 0 addresses; left 5 files (0 that can run)",
+    "run": "\"x64dbg_2026.05.27_X64_portable_en-US\\release\\x64\\x64dbg.exe\"",
+    "seconds": 60,
+    "files": [
+     "d41966dfc5b435a372798245300ca0ab7bb8e48bdbf48512c6fb20fcca427697"
+    ],
+    "version": "2026.05.27"
+   }
   },
   {
    "id": "DL-029",
@@ -268,7 +464,17 @@
    "version": "1.22.0",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC",
-   "pc_wide": true
+   "pc_wide": true,
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 15 programs; 1 new: drivers; looked up 0 internet names, tried 0 addresses; left 37 files (6 that can run)",
+    "run": "\"ViGEm Bus Driver_1.22.0_Machine_X64_exe_en-US.exe\" /exenoui /qn /norestart",
+    "seconds": 300,
+    "files": [
+     "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a"
+    ],
+    "version": "1.22.0"
+   }
   },
   {
    "id": "DL-030",
@@ -276,7 +482,23 @@
    "source": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
    "sha256": "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 73,
+    "files": {
+     "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code -1); started 2 programs; looked up 0 internet names, tried 0 addresses; left 1 files (0 that can run)",
+    "run": "\"realesrgan-ncnn-vulkan-20220424-windows\\realesrgan-ncnn-vulkan.exe\" -h",
+    "seconds": 60,
+    "files": [
+     "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"
+    ]
+   }
   },
   {
    "id": "DL-031",
@@ -285,7 +507,17 @@
    "version": "3.2.8.0",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC",
-   "pc_wide": true
+   "pc_wide": true,
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 5 programs; looked up 0 internet names, tried 0 addresses; left 11268 files (524 that can run)",
+    "run": "\"GIMP_3.2.8.0_User_X64_inno_en-US.exe\" /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+    "seconds": 300,
+    "files": [
+     "1d78874295661d791eaf149982e9b3564888631ea29186da5ff99e8114020a5b"
+    ],
+    "version": "3.2.8.0"
+   }
   },
   {
    "id": "DL-032",
@@ -294,7 +526,17 @@
    "version": "5.3.0",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC",
-   "pc_wide": true
+   "pc_wide": true,
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 10 programs; looked up 0 internet names, tried 0 addresses; left 7649 files (281 that can run)",
+    "run": "msiexec /i \"blender_5.3.0_Machine_X64_wix_en-US.msi\" /quiet /norestart",
+    "seconds": 300,
+    "files": [
+     "3ff4ec8a488be1148aa2bdb2cb229be21b8050e75931da617934cac254dd726c"
+    ],
+    "version": "5.3.0"
+   }
   },
   {
    "id": "DL-033",
@@ -302,7 +544,14 @@
    "source": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors",
    "sha256": "ed9cf1b6172f1a8c2921a9560c21109ff3239524563ced9dce6dcdef41e2f515",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 72,
+    "files": {
+     "ed9cf1b6172f1a8c2921a9560c21109ff3239524563ced9dce6dcdef41e2f515": []
+    }
+   }
   },
   {
    "id": "DL-034",
@@ -371,7 +620,17 @@
    "source": "Gyan.FFmpeg",
    "version": "9.1",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 2 programs; looked up 0 internet names, tried 0 addresses; left 1 files (0 that can run)",
+    "run": "\"FFmpeg_9.1_X64_portable_en-US\\ffmpeg-9.1-full_build\\bin\\ffmpeg.exe\" -version",
+    "seconds": 60,
+    "files": [
+     "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48"
+    ],
+    "version": "9.1"
+   }
   },
   {
    "id": "DL-044",
@@ -379,7 +638,17 @@
    "source": "MartinStorsjo.LLVM-MinGW.UCRT",
    "version": "23.1.7-20261202",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 3 programs; looked up 0 internet names, tried 0 addresses; left 1 files (0 that can run)",
+    "run": "\"LLVM MinGW (UCRT runtime)_23.1.7-20261202_X64_portable_en-US\\llvm-mingw-20261202-ucrt-x86_64\\bin\\clang.exe\" --version",
+    "seconds": 60,
+    "files": [
+     "89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158"
+    ],
+    "version": "23.1.7-20261202"
+   }
   },
   {
    "id": "DL-045",
@@ -388,7 +657,17 @@
    "version": "2611.19",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC",
-   "pc_wide": true
+   "pc_wide": true,
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 300 s; started 14 programs; looked up 0 internet names, tried 0 addresses; left 134 files (47 that can run)",
+    "run": "\"Microsoft PIX_2611.19_Machine_X64_burn_en-US.exe\" /quiet /norestart",
+    "seconds": 300,
+    "files": [
+     "1cddf11072e362593d37be185a052ed5d7636b82b54adf49aab62cee24f1af91"
+    ],
+    "version": "2611.19"
+   }
   },
   {
    "id": "DL-046",
@@ -397,7 +676,17 @@
    "version": "33.0.3",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC",
-   "pc_wide": true
+   "pc_wide": true,
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 13 programs; looked up 1 internet names, tried 0 addresses; left 2467 files (127 that can run)",
+    "run": "\"OBS Studio_33.0.3_Machine_X64_nullsoft_en-US.exe\" /S",
+    "seconds": 300,
+    "files": [
+     "700be33c01468c2a1e43820bbcc49ba914f570f0f82250022bb680fba43b2a67"
+    ],
+    "version": "33.0.3"
+   }
   },
   {
    "id": "DL-047",
@@ -413,7 +702,17 @@
    "source": "Python.Python.3.12",
    "version": "3.12.10",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 3); started 4 programs; looked up 0 internet names, tried 0 addresses; left 20 files (8 that can run)",
+    "run": "\"Python 3.12_3.12.10_User_X64_burn_en-US.exe\" /quiet /norestart",
+    "seconds": 300,
+    "files": [
+     "67b5635e80ea51072b87941312d00ec8927c4db9ba18938f7ad2d27b328b95fb"
+    ],
+    "version": "3.12.10"
+   }
   },
   {
    "id": "DL-049",
@@ -429,7 +728,17 @@
    "source": "Comfy.ComfyUI-Desktop",
    "version": "1.3.0",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 13 programs; looked up 0 internet names, tried 0 addresses; left 1215 files (135 that can run)",
+    "run": "\"ComfyUI_1.3.0_User_X64_nullsoft_en-US.exe\" /S",
+    "seconds": 300,
+    "files": [
+     "19e8cd8edd1405ca0efd7ecc87bdc9423933cba627481356ea302dcaa8707cea"
+    ],
+    "version": "1.3.0"
+   }
   },
   {
    "id": "DL-051",
@@ -460,7 +769,17 @@
    "listed": "2026-12-25",
    "tried": "Build PC, 2026-12-25: both .NET connectors answered with the same tools, every test build passed",
    "pc_wide": true,
-   "version": "10.0.405"
+   "version": "10.0.405",
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 300 s; started 11 programs; looked up 1 internet names, tried 0 addresses; left 124 files (36 that can run)",
+    "run": "\"Microsoft .NET SDK 10.0_10.0.405_Machine_X64_burn_en-US.exe\" /quiet",
+    "seconds": 300,
+    "files": [
+     "b639ee719d2131c4fcf14b6a23113274ea77dc314b6067ecfe605628bdc64047"
+    ],
+    "version": "10.0.405"
+   }
   },
   {
    "id": "DL-054",
@@ -472,7 +791,27 @@
    "files": {
     "WindowView-v1.18.zip": "b2f338eb4363821e7cede621a1363f13cd299448b8cb68c5cd536b30b11c1a78"
    },
-   "released": "2026-12-25"
+   "released": "2026-12-25",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "b2f338eb4363821e7cede621a1363f13cd299448b8cb68c5cd536b30b11c1a78": [
+      "Bkav: W32.Malware.700138F0",
+      "Kingsoft: malware.kb.c.970",
+      "Malwarebytes: MachineLearning/Anomalous.100%"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 3 programs; looked up 0 internet names, tried 0 addresses; left 12 files (4 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"WindowView-v1.18\\install.ps1\" & \"WindowView-v1.18\\WindowView.exe\"",
+    "seconds": 60,
+    "files": [
+     "b2f338eb4363821e7cede621a1363f13cd299448b8cb68c5cd536b30b11c1a78"
+    ]
+   }
   },
   {
    "id": "DL-055",
@@ -500,7 +839,26 @@
    },
    "released": "2026-12-09",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "839a5b2428b80cd1492caa41365ff0ede0e1f041fbfc4318561b0da02383040b": [
+      "Kingsoft: malware.kb.c.841",
+      "Malwarebytes: MachineLearning/Anomalous.100%"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 3 programs; looked up 0 internet names, tried 0 addresses; left 8 files (1 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"HandPoser-v0.11\\install.ps1\" & \"HandPoser-v0.11\\HandPoser.exe\"",
+    "seconds": 60,
+    "files": [
+     "839a5b2428b80cd1492caa41365ff0ede0e1f041fbfc4318561b0da02383040b"
+    ]
+   }
   },
   {
    "id": "DL-058",
@@ -528,7 +886,26 @@
    },
    "released": "2026-12-14",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "05b2074c6f525a82b99988ca1d20c175d1ef25c5dc450467ebd2f6b1f988d3f2": [
+      "Kingsoft: malware.kb.c.902",
+      "Malwarebytes: MachineLearning/Anomalous.100%"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 7 programs; looked up 0 internet names, tried 0 addresses; left 8 files (1 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"GripZones-v1.9\\install.ps1\" & \"GripZones-v1.9\\GripZones.exe\"",
+    "seconds": 60,
+    "files": [
+     "05b2074c6f525a82b99988ca1d20c175d1ef25c5dc450467ebd2f6b1f988d3f2"
+    ]
+   }
   },
   {
    "id": "DL-061",
@@ -554,7 +931,28 @@
    },
    "released": "2026-12-14",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "782f2dc48efd1c8f2cb7fa0d5cc4b18db6465d10b17e63045156a6f047c8b383": [
+      "Bkav: W32.Malware.EF3FAF2D",
+      "Kingsoft: malware.kb.c.945",
+      "Malwarebytes: MachineLearning/Anomalous.96%",
+      "Sophos: ML/PE-A"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 4 programs; looked up 0 internet names, tried 0 addresses; left 7 files (1 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"HolsterZones-v1.4\\install.ps1\" & \"HolsterZones-v1.4\\HolsterZones.exe\"",
+    "seconds": 60,
+    "files": [
+     "782f2dc48efd1c8f2cb7fa0d5cc4b18db6465d10b17e63045156a6f047c8b383"
+    ]
+   }
   },
   {
    "id": "DL-063",
@@ -566,7 +964,29 @@
    },
    "released": "2026-11-14",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "c51795a5d5030fcc15043f93dd15935dbd583dacccba42df877c084273a2809e": [
+      "Bkav: W32.Malware.3C25B389",
+      "Kingsoft: malware.kb.c.974",
+      "Malwarebytes: MachineLearning/Anomalous.100%",
+      "MaxSecure: Trojan.Malware.300983.susgen",
+      "Sophos: Generic ML PUA (PUA)"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 3 programs; looked up 0 internet names, tried 0 addresses; left 7 files (1 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"GunPoser-v1.1\\install.ps1\" & \"GunPoser-v1.1\\GunPoser.exe\"",
+    "seconds": 60,
+    "files": [
+     "c51795a5d5030fcc15043f93dd15935dbd583dacccba42df877c084273a2809e"
+    ]
+   }
   },
   {
    "id": "DL-064",
@@ -579,7 +999,33 @@
    },
    "released": "2026-12-14",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "40711c4bbc8662ac85cb6f80219eb909a1d49ce09e202a38f918c8e2537d0c90": [
+      "Bkav: W32.Malware.F0828313",
+      "Kingsoft: malware.kb.c.954",
+      "Malwarebytes: MachineLearning/Anomalous.100%"
+     ],
+     "68cbbe81c0655d7cb61acbcc827bf863486c0e09df18718291730ae90c1eb429": [
+      "Bkav: W32.Malware.F0828313",
+      "Kingsoft: malware.kb.c.954",
+      "Malwarebytes: MachineLearning/Anomalous.100%"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 4 programs; looked up 0 internet names, tried 0 addresses; left 3 files (0 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"PCVRPerformanceOptimizer-Standalone-0.1.26\\install.ps1\" & \"PCVRPerformanceOptimizer-Standalone-0.1.26\\TheOptimizer.exe\"",
+    "seconds": 60,
+    "files": [
+     "40711c4bbc8662ac85cb6f80219eb909a1d49ce09e202a38f918c8e2537d0c90",
+     "68cbbe81c0655d7cb61acbcc827bf863486c0e09df18718291730ae90c1eb429"
+    ]
+   }
   },
   {
    "id": "DL-065",
@@ -591,7 +1037,27 @@
    },
    "released": "2026-12-14",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "a36008df812ba0779dc4fcb74a1228892f91a55be5755bb9cc96fc73ae1e42a2": [
+      "Bkav: W32.Malware.B8B2EC86",
+      "Kingsoft: malware.kb.c.931",
+      "Malwarebytes: MachineLearning/Anomalous.100%"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 4 programs; looked up 0 internet names, tried 0 addresses; left 9 files (1 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"AnimationTiming-v0.6\\install.ps1\" & \"AnimationTiming-v0.6\\AnimTiming.exe\"",
+    "seconds": 60,
+    "files": [
+     "a36008df812ba0779dc4fcb74a1228892f91a55be5755bb9cc96fc73ae1e42a2"
+    ]
+   }
   },
   {
    "id": "DL-066",
@@ -603,7 +1069,27 @@
    },
    "released": "2026-12-14",
    "listed": "2026-12-25",
-   "tried": "our own app, built and used here"
+   "tried": "our own app, built and used here",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "6dc24fdd7343cb1151014ca27d5746f0f94ed5eb13064e967f2a5614eedd7a3d": [
+      "Bkav: W32.Malware.6DA92B13",
+      "Kingsoft: malware.kb.c.896",
+      "Malwarebytes: MachineLearning/Anomalous.100%"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "still running after 60 s; started 3 programs; looked up 0 internet names, tried 0 addresses; left 9 files (3 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"HandFreeze-v6.1\\install.ps1\" & \"HandFreeze-v6.1\\HandFreeze.exe\"",
+    "seconds": 60,
+    "files": [
+     "6dc24fdd7343cb1151014ca27d5746f0f94ed5eb13064e967f2a5614eedd7a3d"
+    ]
+   }
   },
   {
    "id": "DL-067",
@@ -615,7 +1101,23 @@
    "files": {
     "vr-bench-v0.1.3.zip": "d9afcebd36f635e3201ed07d3d86c538a2e574072583cef978b990f4bdcc7d0b"
    },
-   "released": "2026-12-25"
+   "released": "2026-12-25",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "d9afcebd36f635e3201ed07d3d86c538a2e574072583cef978b990f4bdcc7d0b": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "ended by itself (code 0); started 2 programs; looked up 0 internet names, tried 0 addresses; left 8 files (2 that can run)",
+    "run": "powershell -NoProfile -ExecutionPolicy Bypass -File \"vr-bench-v0.1.3\\install.ps1\"",
+    "seconds": 60,
+    "files": [
+     "d9afcebd36f635e3201ed07d3d86c538a2e574072583cef978b990f4bdcc7d0b"
+    ]
+   }
   },
   {
    "id": "DL-068",
@@ -710,7 +1212,27 @@
    },
    "released": "2026-08-17",
    "listed": "2026-12-25",
-   "tried": "in use on the Build PC"
+   "tried": "in use on the Build PC",
+   "scanners": {
+    "date": "2026-12-26",
+    "of": 74,
+    "files": {
+     "22c0235b8eca9e646a1571d90c9c8b301b002d7b6b626ebc9f8aaa3c339db4a6": [],
+     "fd3442c3c877ab787d3c10fd26993c4fba9134ebcecabe7b01df1a0ed5072c3f": [],
+     "2bf3d42b31e59f447a4d63e768d02f1ce839a500e0a9e6414f0d48b7854cdb55": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-26",
+    "words": "nothing in it to start: its files were looked at; started 0 programs; looked up 0 internet names, tried 0 addresses; left 1 files (0 that can run)",
+    "run": "",
+    "seconds": 60,
+    "files": [
+     "22c0235b8eca9e646a1571d90c9c8b301b002d7b6b626ebc9f8aaa3c339db4a6",
+     "2bf3d42b31e59f447a4d63e768d02f1ce839a500e0a9e6414f0d48b7854cdb55",
+     "fd3442c3c877ab787d3c10fd26993c4fba9134ebcecabe7b01df1a0ed5072c3f"
+    ]
+   }
   },
   {
    "id": "DL-078",
@@ -753,6 +1275,77 @@
    "released": "2026-06-10",
    "listed": "2026-12-25",
    "tried": "in use on the Build PC (voices); its model files looked into 2026-12-25: only numbers"
+  },
+  {
+   "id": "DL-083",
+   "kind": "git",
+   "source": "IgorAherne/trellis-stable-projectorz",
+   "listed": "2026-12-26",
+   "tried": "an older build of this Windows port ran on the Build PC on 2026-12-13 (a shotgun from one picture in 68 s); this commit read and scanned on 2026-12-26, NOT installed by us; its six ready-made parts (whl folder): none of about 75 virus scanners names any of them (asked 2026-12-26)",
+   "commit": "90c829db922cb4a4333442aa583a69e48ddc88bc",
+   "released": "2026-04-22"
+  },
+  {
+   "id": "DL-084",
+   "kind": "git",
+   "source": "IgorAherne/flexicubes-stable-projectorz",
+   "commit": "ce1dd2536f724f798df4817723fac4a0cf7e8a66",
+   "released": "2025-01-04",
+   "listed": "2026-12-26",
+   "tried": "a part of the TRELLIS 1 Windows port (its mesh step); read and scanned on 2026-12-26"
+  },
+  {
+   "id": "DL-085",
+   "kind": "pip",
+   "source": "trellis1",
+   "listed": "2026-12-26",
+   "tried": "the versions the Windows port's own list names, with PyTorch 2.7.0 for CUDA 12.8; every part checked to exist for Windows; NOT installed by us in this form",
+   "lock": "trellis1.txt",
+   "from_source": {
+    "fire": {
+     "url": "https://files.pythonhosted.org/packages/6b/b6/82c7e601d6d3c3278c40b7bd35e17e82aa227f050aa9f66cb7b7fce29471/fire-0.7.0.tar.gz",
+     "sha256": "961550f07936eaf65ad1dc8360f2b2bf8408fad46abbfa4d2a3794f8d2a95cdf"
+    },
+    "pygltflib": {
+     "url": "https://files.pythonhosted.org/packages/b4/3f/40eb09b1ca865b26073be76c6f59edabafffd605bd139671a055fddef164/pygltflib-1.16.3.tar.gz",
+     "sha256": "10f11c774b4bdd60a4824c7bd31186d924235ddb767fca8e8d36755caedb0dcf"
+    }
+   }
+  },
+  {
+   "id": "DL-086",
+   "kind": "git",
+   "source": "EasternJournalist/utils3d#trellis1",
+   "commit": "9a4eb15e4021b67b12c460c7057d642626897ec8",
+   "released": "2024-12-01",
+   "url": "https://github.com/EasternJournalist/utils3d.git",
+   "listed": "2026-12-26",
+   "tried": "the older state of this library that the TRELLIS 1 Windows port names; read and scanned on 2026-12-26"
+  },
+  {
+   "id": "DL-087",
+   "kind": "git",
+   "source": "facebookresearch/dinov2",
+   "commit": "7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+   "released": "2026-06-03",
+   "listed": "2026-12-26",
+   "tried": "the picture-reading model's code that TRELLIS 1 loads; read and scanned on 2026-12-26"
+  },
+  {
+   "id": "DL-088",
+   "kind": "url",
+   "source": "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitl14/dinov2_vitl14_reg4_pretrain.pth",
+   "sha256": "36e4deffbaef061a2576705b0c36f93621e2ae20bf6274694821b0b492551b51",
+   "listed": "2026-12-26",
+   "tried": "the picture-reading model TRELLIS 1 loads (Meta's DINOv2); fetched and looked into on 2026-12-26"
+  },
+  {
+   "id": "DL-089",
+   "kind": "url",
+   "source": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx",
+   "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
+   "listed": "2026-12-26",
+   "tried": "the background cutter's model TRELLIS 1 uses for a picture with no see-through background; fetched and scanned on 2026-12-26"
   }
  ]
 }

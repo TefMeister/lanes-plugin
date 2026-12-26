@@ -262,7 +262,7 @@ def check_two(path, what, entry=None, packages=None, sha=None):
         if packages:
             results.append(("packages", C.known_bad(packages)))
         if sha and _vt_on():
-            state, words = C.virustotal(sha)
+            state, words = C.virustotal(sha, L.flagged_by(entry, sha))
             if state != C.UNKNOWN:
                 results.append(("virustotal", (state, words)))
     for name, (state, words) in results:
@@ -304,6 +304,12 @@ def _file(url, name, want, entry, dest_dir, what):
             raise Refused(RED, what, "it is not the file we tried: its fingerprint is %s..., ours is %s... "
                           "(%s). Somebody changed it, or the download broke" % (have[:12], want[:12], entry["id"]))
         if not name.lower().endswith(DATA_ONLY):
+            named = L.flagged_by(entry, have)
+            if named and not L.ours(entry) and not allowed("flagged:" + entry["id"]):
+                raise Refused(YELLOW, what, "%d virus scanner(s) named it when we tried it (%s); the many others and "
+                              "Windows' own found nothing. Tools that reach into a running game often look like "
+                              "that to a scanner, so it is no proof either way: it waits for your own yes"
+                              % (len(named), ", ".join(named[:4])), "flagged:" + entry["id"])
             check_two(tmp, what, entry, sha=have)
         dest = os.path.join(dest_dir, name)
         move_in(tmp, dest)

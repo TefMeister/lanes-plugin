@@ -224,6 +224,11 @@ ROWS = {
     "tool:cmd_text.py": LIBRARY, "tool:safe_checks.py": LIBRARY, "tool:safe_model.py": READ_ONLY, "tool:safe_list.py": LIBRARY,
     "tool:locks": READ_ONLY,
     "tool:safe_record.py": free("the list has one writer at a time (a lock beside it)"),
+    "tool:safe_box.py": free("Windows runs one Sandbox at a time, and a run is refused while one is open; each run has a "
+                             "folder of its own"),
+    "tool:safe_scanners.py": free("asks by fingerprint; its answers go onto the list through the list's one writer"),
+    "tool:safe_page.py": free("makes one page from the list, the same page whoever makes it"),
+    "tool:safe_app_note.py": free("the maker's own step at an app's release: one note in that app's front page"),
     "tool:release_sign.py": part("release"),
     "feature:safe_downloads": free("is itself a guard"),
     "feature:virustotal": free("asks a website one question about one file"),

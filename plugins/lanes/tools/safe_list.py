@@ -34,6 +34,10 @@ KINDS = ("release", "git", "url", "pip", "winget", "hf", "uvx", "plugin")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 
+NUMBERS_ONLY = (".safetensors",)     # a file of numbers: it cannot run, so no Sandbox run
+# an AI model in a format that can carry orders: nothing to start in a Sandbox either; safe_model.py looks into it
+MODEL_FILES = (".pth", ".pt", ".ckpt", ".bin", ".onnx", ".gguf", ".npz", ".npy")
+
 
 def path():
     return os.environ.get("LANES_KNOWN_GOOD") or os.path.join(HERE, "known-good.json")
@@ -91,6 +95,50 @@ def lock_problems(file):
         if ("==" not in line and " @ https://" not in line) or "--hash=sha256:" not in line:
             out.append(line[:60])
     return out
+
+
+def ours(e):
+    """made by whoever makes Lanes (safe_record.py `ours` writes these words): we have the source and built it"""
+    return str(e.get("tried", "")).startswith("our own")
+
+
+def flagged_by(e, sha=None):
+    """the scanners that named this download when we asked about it (safe_scanners.py), as plain names; for one
+    file of it, or for all. [] = none did, or nobody asked yet"""
+    files = ((e or {}).get("scanners") or {}).get("files") or {}
+    rows = files.get(sha, []) if sha else [n for names in files.values() for n in names]
+    return sorted({str(n).split(":")[0].strip() for n in rows})
+
+
+def entry_files(e):
+    """{file name: fingerprint} of an entry's single files ({} when it has none: a commit, a catalogue program, a lock)"""
+    if e.get("files"):
+        return dict(e["files"])
+    if e.get("kind") == "url" and e.get("sha256"):
+        return {e["source"].rsplit("/", 1)[-1].split("?")[0]: e["sha256"]}
+    return {}
+
+
+def needs_box(e):
+    """a ready-made file that can run, or holds things that can: listed only with a Windows Sandbox run on file.
+    So does a program from Windows' catalogue (its installer is fetched without installing, safe_record.py sandbox).
+    Not needed: files that are only numbers (the AI models). Not done: what is built from source here (read instead)."""
+    if e.get("kind") in ("release", "winget"):
+        return True
+    return e.get("kind") == "url" and not e.get("source", "").lower().endswith(NUMBERS_ONLY + MODEL_FILES)
+
+
+def boxed(e):
+    """True when the Sandbox run on file is about the very files the entry lists now"""
+    s = e.get("sandbox") or {}
+    if e.get("kind") == "winget":               # the catalogue names the installer; the run is about one version
+        return bool(s.get("date")) and s.get("version") == e.get("version")
+    return bool(s.get("date")) and sorted(s.get("files") or []) == sorted(entry_files(e).values())
+
+
+def unboxed(data=None):
+    """the ready-made downloads with no Sandbox run on file ([] = none): a release is refused while there is one"""
+    return [e["id"] for e in (data or load())["entries"] if needs_box(e) and not boxed(e)]
 
 
 def new_id(data):

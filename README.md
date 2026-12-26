@@ -68,6 +68,9 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Two checks on every download:** exactly the version on our list, and nothing found by your virus scanner; anything
   else waits for your yes. AI model files are also looked into for hidden code.
   At setup everything is fetched into a closed holding folder and read by Claude before anything is installed.
+- **Only what we have looked at, tried and scanned:** every ready-made program was started once in a throwaway Windows
+  with no internet, and about 70 virus scanners were asked about it. All of it is on one page, with what none of it can
+  promise: [What Lanes downloads](plugins/lanes/DOWNLOADS.md).
 - **Ask about 70 virus scanners:** also asks the free website VirusTotal, with a free account of your own.
 - **Fresh-session nudge:** suggests a fresh conversation when a long one is done, since long ones cost more.
 - **/fullauto: games worked one after the other:** several games worked while you are away, each saved before
@@ -127,6 +130,8 @@ Unity and Unreal helpers.
 
 - **ComfyUI + FLUX.1 schnell: pictures from text:** concept art and reference pictures in seconds.
 - **TRELLIS.2: a picture into a 3D model with colours:** a textured model ready for Blender in about two minutes.
+- **TRELLIS 1: a picture into a 3D model, for smaller graphics cards:** the older, lighter 3D maker, for a card
+  TRELLIS.2 does not fit. Setup asks which of the two you want.
 - **Kokoro + Chatterbox: voices from text:** spoken lines, or a voice copied from a recording (with its owner's yes).
 - **Stable Audio 3: sound effects from text:** describe a sound and get it.
 - **SkinTokens + the CMU moves: bones and moves for your models:** a model gets its bones by itself, then a walk, a
@@ -449,6 +454,11 @@ and the Lanes you already have checks that before it takes one. What stays: Clau
 every plugin in it, Lanes included; your first install rests on your own check above; and no check finds a trick that nobody has
 found yet. [How it works](plugins/lanes/docs/PROTOCOL.md#59-two-checks-on-every-download-01400-2026-12-25).
 
+**Every download, by name (0.142.0).** [What Lanes downloads](plugins/lanes/DOWNLOADS.md) lists each one with the exact version,
+what was done with it, what the virus scanners say, and what it did when it was started in Windows Sandbox. A tool of somebody
+else that any scanner names never installs by itself: setup shows it last, and it goes in only on your yes.
+[How it works](plugins/lanes/docs/PROTOCOL.md#61-only-what-we-have-looked-at-tried-in-the-sandbox-and-scanned-01420-2026-12-26).
+
 ## Still growing
 
 The way of working behind it has been in development since July 2026. It became this
@@ -461,7 +471,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.141.3`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.142.0`, public, in daily use |
 
 ## Modding games?
 

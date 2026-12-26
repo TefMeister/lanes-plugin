@@ -8,13 +8,23 @@ to meet before it is written down:
   2. the file on the maker's page fits the fingerprint GitHub and the maker give, where they give one;
   3. this PC's own check (safe_checks.py) finds nothing;
   4. what changed since the version on the list was read, when there is source to read (`diff` prints it);
-  5. it was tried: --tried says by whom and where, in plain words.
+  5. it was tried: --tried says by whom and where, in plain words;
+  6. a ready-made file (a release, a single file from a web address) was in Windows Sandbox: `sandbox <DL-number>`
+     after it is listed. A release of Lanes is refused while one has no run on file (`unboxed`). Not a verdict: it
+     says what the thing did in there, see safe_box.py for what that can and cannot show.
 
     python safe_record.py review                        what turned bad, what is newer than our list and how old that is,
                                                         what nobody looked at for 90 days (/gu asks)
     python safe_record.py looked <DL-number>            looked at today, it may stay as it is
+    python safe_record.py sandbox <DL-number> [--run "<command>"] [--seconds N]
+                                                        its files, from the holding folder, tried in Windows Sandbox
+                                                        (safe_box.py) and the run written on the entry; a zip is
+                                                        unpacked first; the command runs in the folder of the files
+                                                        and is kept for the next version
+    python safe_record.py unboxed                       the ready-made downloads with no Sandbox run on file
     python safe_record.py release <owner/repo> [tag] --tried "..." [--only <part of a file name>] [--signer "<name>"]
-    python safe_record.py git <owner/repo> [commit] --tried "..."
+    python safe_record.py git <owner/repo> [commit] --tried "..." [--as <name>]   (--as: one more commit of the same
+                                                        source, listed as <owner/repo>#<name>)
     python safe_record.py url <address> --tried "..."
     python safe_record.py hf <owner/repo> [revision] --tried "..."
     python safe_record.py winget <id> <version> --tried "..." [--pc-wide]     (--pc-wide: the no-click installer may do it)
@@ -102,6 +112,8 @@ def _put(kind, source, a, fields):
         data["entries"].append(e)
     for k in ("version", "files", "commit", "sha256", "lock", "before", "released", "signer", "from_source", "bad", "early", "looked"):
         e.pop(k, None)
+    if e.get("sandbox"):                      # the run was about the old files: only how to run it is kept
+        e["sandbox"] = {k: v for k, v in e["sandbox"].items() if k in ("run", "seconds")}
     e.update({k: v for k, v in fields.items() if v})
     if arg(a, "--early"):
         e["early"] = arg(a, "--early")
@@ -163,6 +175,11 @@ def rec_git(repo, a):
         checked(os.path.join(w, "src"), repo)
     finally:
         G.rmtree(w)
+    also = arg(a, "--as")           # a second, other commit of a source that is on the list already: "<repo>#<name>"
+    if also:
+        put("git", "%s#%s" % (repo, also), a, commit=c["sha"], released=c["commit"]["committer"]["date"][:10],
+            url=G.GH + repo + ".git")
+        return
     put("git", repo, a, commit=c["sha"], released=c["commit"]["committer"]["date"][:10])
 
 
@@ -267,7 +284,28 @@ def rec_ours():
             except SystemExit as x:
                 failed.append("%s: %s" % (repo, x))
     print("\n".join(failed) or "our own apps and libraries are on the list at their newest")
+    for line in still_owed():
+        print(line)
     return 1 if failed else 0
+
+
+def still_owed(data=None):
+    """after a new version of one of our own apps: the steps that are not done for the files the list names now
+    (F-696's owed part: a new version showed 'not asked yet' and kept the old note in its README)"""
+    out = []
+    for e in (data or L.load())["entries"]:
+        files = L.entry_files(e)
+        if not (L.ours(e) and files):
+            continue
+        asked = ((e.get("scanners") or {}).get("files") or {})
+        if any(h not in asked for h in files.values()):
+            out.append("%s %s: the many scanners were not asked about this version. safe_hold.py fetch %s, then "
+                       "safe_scanners.py ask --upload %s, safe_scanners.py write, safe_app_note.py (its README's note), "
+                       "safe_page.py write" % (e["id"], e["source"], e["id"], e["id"]))
+        if L.needs_box(e) and not L.boxed(e):
+            out.append("%s %s: no Sandbox run for this version. safe_record.py sandbox %s (the command of last time is kept)"
+                       % (e["id"], e["source"], e["id"]))
+    return out
 
 
 ONE_WINGET = threading.Lock()
@@ -294,8 +332,9 @@ def newer(e):
             r = G.gh_json(e["source"] + "/releases/latest") or {}
             new, stamp, have = r.get("tag_name"), r.get("published_at"), e["version"]
         elif e["kind"] == "git":
-            i = G.gh_json(e["source"]) or {}
-            c = G.gh_json("%s/commits/%s" % (e["source"], i.get("default_branch", "main"))) or {}
+            repo = e["source"].split("#")[0]
+            i = G.gh_json(repo) or {}
+            c = G.gh_json("%s/commits/%s" % (repo, i.get("default_branch", "main"))) or {}
             new, have = c.get("sha", "")[:12], e["commit"][:12]
             stamp = ((c.get("commit") or {}).get("committer") or {}).get("date")
             said = replaced(e, new) if new and new != have else ""
@@ -368,6 +407,128 @@ def looked(number):
     return 0
 
 
+def unpack(path, into):
+    """a zip (or a wheel, which is one) laid out in its own folder; a name that points outside it is refused"""
+    import zipfile
+    root = os.path.realpath(into)
+    with zipfile.ZipFile(path) as z:
+        for m in z.infolist():
+            if not os.path.realpath(os.path.join(root, m.filename)).startswith(root + os.sep) and m.filename.strip("/"):
+                raise SystemExit("%s holds a path outside its own folder (%s): not tried" % (os.path.basename(path), m.filename))
+        z.extractall(root)
+
+
+SILENT = {"inno": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", "nullsoft": "/S", "burn": "/quiet /norestart",
+          "wix": "/quiet /norestart", "msi": "/quiet /norestart", "exe": ""}
+BOX_INSTALL_S = 300             # an installer gets longer than a small program
+WINGET_S = 1800                 # the biggest installers are several hundred MB
+
+
+def manifest_word(text, key):
+    m = re.search(r"^\s*-?\s*%s:\s*(.+?)\s*$" % re.escape(key), text, re.M)
+    return m.group(1).strip("'\"") if m else ""
+
+
+def catalogue_installer(e, thing, given=""):
+    """the installer of a catalogue program at the listed version, fetched by winget WITHOUT installing (winget
+    checks it against the catalogue's fingerprint); (file name, fingerprint, the silent command for it)"""
+    import hidden
+    r = hidden.run(["winget", "download", "--id", e["source"], "--exact", "--version", e["version"], "--download-directory", thing,
+                    "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity",
+                    "--skip-dependencies"],      # only the program itself: what it leans on is Microsoft's, fetched apart
+                   capture_output=True, text=True, timeout=WINGET_S, encoding="utf-8", errors="replace")
+    got = [f for f in os.listdir(thing) if not f.lower().endswith(".yaml") and os.path.isfile(os.path.join(thing, f))]
+    notes = [f for f in os.listdir(thing) if f.lower().endswith(".yaml")]
+    if r.returncode != 0 or "verified installer hash" not in (r.stdout or "") or len(got) != 1 or not notes:
+        raise SystemExit("winget did not hand over %s %s: %s" % (e["source"], e["version"], (r.stdout or r.stderr or "").strip()[-300:]))
+    with open(os.path.join(thing, notes[0]), encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    os.remove(os.path.join(thing, notes[0]))
+    kind = manifest_word(text, "InstallerType").lower()
+    name = got[0]
+    if kind in ("zip", "portable", "msix", "appx", "msstore") or kind not in SILENT:
+        if not given:
+            raise SystemExit("%s comes as '%s': give --run \"<command>\" for it" % (e["source"], kind or "?"))
+        return name, manifest_word(text, "InstallerSha256").lower(), given
+    quiet = manifest_word(text, "Silent") or SILENT[kind]
+    command = ('msiexec /i "%s" %s' if name.lower().endswith(".msi") else '"%s" %s') % (name, quiet)
+    return name, manifest_word(text, "InstallerSha256").lower(), command.strip()
+
+
+def found_in(thing, command):
+    """<find:name.exe> in a command becomes that file's place under the unpacked folder (a zip's inner folder
+    carries the version in its name); a name that is not there, or is there twice, is refused"""
+    for want in re.findall(r"<find:([^>]+)>", command):
+        hits = [os.path.relpath(os.path.join(d, f), thing) for d, _, fs in os.walk(thing) for f in fs if f.lower() == want.lower()]
+        if len(hits) != 1:
+            raise SystemExit("%s is in the download %d times, not once: %s" % (want, len(hits), ", ".join(hits[:6])))
+        command = command.replace("<find:%s>" % want, '"%s"' % hits[0])
+    return command
+
+
+def box(number, a):
+    """the entry's files, from the holding folder, in Windows Sandbox; the run is written on the entry"""
+    import shutil
+    import safe_box as B
+    import safe_scanners as S
+    e = next((x for x in L.load()["entries"] if x["id"] == number), None)
+    if not e:
+        raise SystemExit("no entry " + number)
+    files = L.entry_files(e)
+    catalogue = e["kind"] == "winget"
+    if not files and not catalogue:
+        raise SystemExit("%s has no single file to try (a %s entry)" % (number, e["kind"]))
+    held = {} if catalogue else S.held_files()
+    missing = [n for n, h in files.items() if h not in held]
+    if missing:
+        raise SystemExit("not in the holding folder: %s. First: python safe_hold.py fetch %s" % (", ".join(missing), number))
+    before = e.get("sandbox") or {}
+    command = arg(a, "--run") if "--run" in a else before.get("run", "")
+    seconds = int(arg(a, "--seconds") or before.get("seconds") or (BOX_INSTALL_S if catalogue else B.RUN_S))
+    thing = os.path.join(B.home(), "things", number)
+    shutil.rmtree(thing, ignore_errors=True)
+    os.makedirs(thing)
+    try:
+        if catalogue:
+            name, sha, quiet = catalogue_installer(e, thing, command)
+            checked(os.path.join(thing, name), name)          # this PC's own scanner and the signature, before it goes in
+            files, command = {name: sha}, command or quiet
+            if name.lower().endswith(".zip"):
+                unpack(os.path.join(thing, name), os.path.join(thing, name.rsplit(".", 1)[0]))
+                os.remove(os.path.join(thing, name))
+            command = found_in(thing, command)
+        for name, h in ({} if catalogue else files).items():
+            if name.lower().endswith((".zip", ".whl")):
+                unpack(held[h], os.path.join(thing, name.rsplit(".", 1)[0]))
+            else:
+                shutil.copy2(held[h], os.path.join(thing, name))
+        run_dir = B.prepare(thing, command, seconds)
+        came_back = B.go(run_dir, seconds)
+    finally:
+        shutil.rmtree(thing, ignore_errors=True)     # nothing of it stays on this PC outside the holding folder
+    if B.report(run_dir) != 0 or not came_back:
+        raise SystemExit("%s: the Sandbox run failed, nothing is written on the list (%s)" % (number, run_dir))
+    with open(os.path.join(run_dir, "words.txt"), encoding="utf-8") as f:
+        words = f.read().strip()
+    with one_writer():
+        data = L.load()
+        e = next(x for x in data["entries"] if x["id"] == number)
+        e["sandbox"] = {"date": TODAY, "words": words, "run": command, "seconds": seconds, "files": sorted(files.values())}
+        if catalogue:
+            e["sandbox"]["version"] = e["version"]
+        L.save(data)
+    print("\n%s  %s: the Sandbox run is on the list: %s" % (number, e["source"], words))
+    return 0
+
+
+def unboxed():
+    left = L.unboxed()
+    for i in left:
+        print("%s  no Sandbox run on file for the files it lists now" % i)
+    print("%d ready-made download(s) without a Sandbox run" % len(left) if left else "every ready-made download has its Sandbox run")
+    return 1 if left else 0
+
+
 def diff(repo):
     e = L.find("git", repo)
     if not e:
@@ -408,6 +569,10 @@ def main(a):
         return diff(a[1])
     if c == "looked" and len(a) > 1:
         return looked(a[1])
+    if c == "sandbox" and len(a) > 1:
+        return box(a[1], a)
+    if c == "unboxed":
+        return unboxed()
     if c == "bad" and len(a) > 2:
         return mark_bad(a[1], a[2])
     if c == "release" and len(a) > 1:

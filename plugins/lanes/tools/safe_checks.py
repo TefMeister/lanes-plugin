@@ -271,18 +271,30 @@ def virustotal_key():
         return ""
 
 
-def read_virustotal(answer):
-    stats = (((answer or {}).get("data") or {}).get("attributes") or {}).get("last_analysis_stats") or {}
-    bad = int(stats.get("malicious") or 0)
+def read_virustotal(answer, known=()):
+    """`known`: the scanners that named this very file when it was put on our list, and that we looked at then. What
+    counts here is what is NEW since: VT_BAD_AT scanners that did not name it before and do now (2026-12-26: small
+    new programs, our own among them, are named by a few pattern-guessing scanners from their first day)."""
+    attrs = ((answer or {}).get("data") or {}).get("attributes") or {}
+    stats = attrs.get("last_analysis_stats") or {}
     total = sum(int(v or 0) for v in stats.values())
     if not total:
         return UNKNOWN, "VirusTotal has no opinion on it"
-    if bad >= VT_BAD_AT:
-        return BAD, "%d of VirusTotal's %d scanners call it bad" % (bad, total)
+    results = attrs.get("last_analysis_results") or {}
+    now = {k for k, v in results.items() if (v or {}).get("category") == "malicious"}
+    bad = len(now) if results else int(stats.get("malicious") or 0)
+    old = {k.lower() for k in known}
+    new = sorted(k for k in now if k.lower() not in old) if results else []
+    fresh = len(new) if results else max(0, bad - len(old))
+    if fresh >= VT_BAD_AT:
+        return BAD, "%d of VirusTotal's %d scanners call it bad%s" % (
+            bad, total, (", %d of them new since we tried it (%s)" % (fresh, ", ".join(new[:4]))) if old else "")
+    if bad and old:
+        return CLEAN, "VirusTotal: %d of %d scanners object, as when we tried it (%d new)" % (bad, total, fresh)
     return CLEAN, "VirusTotal: %d of %d scanners object" % (bad, total)
 
 
-def virustotal(sha):
+def virustotal(sha, known=()):
     """An extra opinion: UNKNOWN (never seen there, no key, too many questions today) holds nothing up."""
     key = virustotal_key()
     if not key:
@@ -290,7 +302,7 @@ def virustotal(sha):
     req = urllib.request.Request(VT_URL + sha, headers={"x-apikey": key, "User-Agent": "lanes-plugin"})
     try:
         with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r:
-            return read_virustotal(json.load(r))
+            return read_virustotal(json.load(r), known)
     except urllib.error.HTTPError as e:
         return UNKNOWN, ("VirusTotal has never seen it" if e.code == 404 else "VirusTotal did not answer (%d)" % e.code)
     except (OSError, ValueError):

@@ -41,6 +41,12 @@ LINK = "LanesMakers"
 # PC, 2026-12-13 and 12-21): newer heads of these broke it more than once. The versions stand in known-good.json, the
 # Python parts in tools/locks (trellis2, voices, animate), copied from the environments that work.
 SM120_RELEASE = "MakitaToki/trellis2-blackwell-wheels"
+T1_PORT = "IgorAherne/trellis-stable-projectorz"
+T1_PARTS = ("cumm_cu128-0.7.13-cp311-cp311-win_amd64.whl", "spconv_cu128-2.3.8-cp311-cp311-win_amd64.whl",
+            "nvdiffrast-0.3.3-cp311-cp311-win_amd64.whl", "diffoctreerast-0.0.0-cp311-cp311-win_amd64.whl",
+            "diff_gaussian_rasterization-0.0.0-cp311-cp311-win_amd64.whl", "kaolin-0.17.0-cp311-cp311-win_amd64.whl")
+T1_DINO = "https://dl.fbaipublicfiles.com/dinov2/dinov2_vitl14/dinov2_vitl14_reg4_pretrain.pth"
+T1_CUTTER = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx"
 
 # name: what it is. `needs` = other makers that must be got first; `gb` = disk space it takes.
 TOOLS = {
@@ -70,6 +76,22 @@ TOOLS = {
                    "(about 3 GB used at peak). Other cards get the add-on's own parts: untested. It runs on its own, "
                    "without ComfyUI (inside ComfyUI it stalled without a word)",
         "gb": 20, "needs": [], "vram_gb": 12},
+    "trellis1": {
+        "label": "TRELLIS 1: a picture into a 3D model, for smaller graphics cards",
+        "makers": "Microsoft (TRELLIS), IgorAherne (the Windows version and its ready-made parts), "
+                  "Meta (DINOv2, the picture reader), Daniel Gatis (rembg, the background cutter)",
+        "links": [GH + "microsoft/TRELLIS", GH + T1_PORT, HF + "microsoft/TRELLIS-image-large",
+                  GH + "facebookresearch/dinov2", GH + "danielgatis/rembg"],
+        "what": "turns one picture (best: one object on a plain background) into a textured 3D model you can open in "
+                "Blender, in a minute or two. The older and lighter of the two 3D makers: its Windows version says it "
+                "fits cards with 8 GB of graphics memory, in half precision. MIT licence: what it makes is yours to "
+                "use, selling included. Pick ONE of the two: TRELLIS.2 where the card can carry it, this one where "
+                "it cannot",
+        "warning": "plainer results than TRELLIS.2: on our own guns it came out darker, with bent magazines, and "
+                   "TRELLIS.2 beat it clearly. It leans on six ready-made program parts built by the Windows version's "
+                   "maker, which nobody can read line by line (the page 'What Lanes downloads' says what the virus "
+                   "scanners make of them)",
+        "gb": 13, "needs": [], "vram_gb": 8},
     "voices": {
         "label": "Kokoro + Chatterbox: voices from text",
         "makers": "hexgrad (Kokoro), Resemble AI (Chatterbox)",
@@ -204,6 +226,8 @@ def check():
                     note += "; GeForce 50-series: the rebuilt parts are used (proven on a GeForce 5080)"
                 else:
                     note += "; not GeForce 50-series: the add-on's own parts are used (untested here)"
+                if mib / 1024 < 15.5:
+                    note += "; for this card TRELLIS 1 is the 3D maker to pick"
             lines.append(f"  {t['label']}: {note}")
     lines.append("Memory: they stop by themselves before this PC runs out (F-552). On a PC with 32 GB or less, also switch "
                  "on \"Disable smart memory management\" in ComfyUI's settings (Server-Config): it then gives its "
@@ -427,6 +451,39 @@ def get_trellis2(log):
 CUTOUT = "ZhengPeng7/BiRefNet"
 
 
+def get_trellis1(log):
+    """TRELLIS 1 (0.142.0): the lighter 3D maker, for cards TRELLIS.2 does not fit. Its Windows version would fetch
+    "the newest" PyTorch and, at the first run, the model from a mirror, DINOv2's code from GitHub and the background
+    cutter's model: here every one of those comes through the door at a listed version, and the make script points
+    the code at the copies on the disk."""
+    folder = os.path.join(root(), "trellis1")
+    code = os.path.join(folder, "code")
+    env = dict(os.environ, UV_CACHE_DIR=os.path.join(folder, ".uv-cache"),
+               UV_PYTHON_INSTALL_DIR=os.path.join(folder, ".uv-python"), PYTHONIOENCODING="utf-8")
+    uv = uv_exe(log)
+    source(T1_PORT, code, log)
+    source("IgorAherne/flexicubes-stable-projectorz",
+           os.path.join(code, "trellis", "representations", "mesh", "flexicubes"), log)
+    source("EasternJournalist/utils3d#trellis1", os.path.join(folder, "utils3d"), log)   # the older state it was written for
+    source("facebookresearch/dinov2", os.path.join(folder, "dinov2"), log)
+    py = os.path.join(folder, ".venv", "Scripts", "python.exe")
+    if not os.path.isfile(py):
+        if not FAKE:
+            import safe_parts
+            say(safe_parts.python(uv, "3.11", env["UV_PYTHON_INSTALL_DIR"], env), log)
+        run([uv, "venv", "--python", "3.11", os.path.join(folder, ".venv")], log, cwd=folder, env=env)
+    packages(py, "trellis1", log, uv, env)
+    # the six ready-made parts lie in the listed source itself (its whl folder), so the commit pins them
+    whl = os.path.join(code, "whl")
+    run([uv, "pip", "install", "-q", "--no-deps", "--python", py] + [os.path.join(whl, f) for f in T1_PARTS], log, env=env)
+    download(T1_DINO, os.path.join(folder, ".torch", "hub", "checkpoints", T1_DINO.rsplit("/", 1)[1]), log)
+    download(T1_CUTTER, os.path.join(folder, ".u2net", T1_CUTTER.rsplit("/", 1)[1]), log)
+    hf_get(py, "microsoft/TRELLIS-image-large", os.path.join(folder, "models", "TRELLIS-image-large"), log)
+    run([py, "-c", "import torch, spconv, kaolin, nvdiffrast, xformers; "
+                   "assert torch.cuda.is_available(), 'no CUDA'; print('ok')"], log, cwd=code, env=env)
+    say("TRELLIS 1 ready: scripts/trellis1_make.py <picture> <out.glb>", log)
+
+
 def get_cutout(log, py=None):
     """The model of cutout_birefnet.py. It brings code of its own that runs on this PC, so it comes in at the listed version
     and is looked over in a folder of its own first; only what passed gets the name the script reads (0.140.2)."""
@@ -496,6 +553,7 @@ def get_animate(log):
 
 
 GETTERS = {"animate": get_animate, "comfyui_flux": get_comfyui_flux, "trellis2": get_trellis2, "voices": get_voices,
+           "trellis1": get_trellis1,
            "stable_audio": lambda log: get_models_only("stable_audio", log)}
 
 
