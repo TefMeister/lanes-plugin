@@ -18,7 +18,7 @@ to meet before it is written down:
     python safe_record.py looked <DL-number>            looked at today, it may stay as it is
     python safe_record.py sandbox <DL-number> [--run "<command>"] [--seconds N]
                                                         its files, from the holding folder, tried in Windows Sandbox
-                                                        (safe_box.py) and the run written on the entry; a zip is
+                                                        (safe_box.py) and the run written on the entry; a zip or 7z is
                                                         unpacked first; the command runs in the folder of the files
                                                         and is kept for the next version
     python safe_record.py unboxed                       the ready-made downloads with no Sandbox run on file
@@ -418,6 +418,20 @@ def unpack(path, into):
         z.extractall(root)
 
 
+def unpack_7z(path, into):
+    """a 7z archive laid out in its own folder by 7-Zip, nothing in it run (0.143.0); a name that points outside it is
+    refused before anything is unpacked"""
+    import outside
+    exe = outside.seven_zip()
+    if not exe:
+        raise SystemExit("7-Zip is needed to unpack %s and is not on this PC" % os.path.basename(path))
+    root = os.path.realpath(into)
+    for name in re.findall(r"^Path = (.+)$", G.run([exe, "l", "-slt", "-ba", path]), re.M):
+        if not os.path.realpath(os.path.join(root, name.strip())).startswith(root + os.sep):
+            raise SystemExit("%s holds a path outside its own folder (%s): not tried" % (os.path.basename(path), name))
+    G.run([exe, "x", "-y", "-o" + root, path])
+
+
 SILENT = {"inno": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", "nullsoft": "/S", "burn": "/quiet /norestart",
           "wix": "/quiet /norestart", "msi": "/quiet /norestart", "exe": ""}
 BOX_INSTALL_S = 300             # an installer gets longer than a small program
@@ -500,6 +514,8 @@ def box(number, a):
         for name, h in ({} if catalogue else files).items():
             if name.lower().endswith((".zip", ".whl")):
                 unpack(held[h], os.path.join(thing, name.rsplit(".", 1)[0]))
+            elif name.lower().endswith(".7z"):
+                unpack_7z(held[h], os.path.join(thing, name.rsplit(".", 1)[0]))
             else:
                 shutil.copy2(held[h], os.path.join(thing, name))
         run_dir = B.prepare(thing, command, seconds)

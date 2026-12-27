@@ -258,10 +258,10 @@ machines.**
 7. **Start the reader** (one line to the user saying what it is looking at) — see above.
 8. **Read what the app has taught us** before launching it: `mom known <route folder>` (§5b, PROTOCOL §22).
 
-## 4b. ⭐ The first job on a new app: does it run, does it run with our file, then a FIXED WINDOW (0.7.0)
+## 4b. ⭐ The first job on a new app: does it run, does it run with our file, a FIXED WINDOW, then IN THE BACKGROUND (0.7.0, 0.143.0)
 
-The first live session on any app goes in this order, and nothing else starts until all three are
-done:
+The first live session on any app goes in this order, and nothing else starts until the first three and
+step 3b are done:
 
 1. **Does it run as shipped?** Launch it untouched and reach its main menu.
 2. **Does it still run with our own file added?** Put the smallest possible file of ours in place
@@ -286,6 +286,23 @@ done:
      windows themselves (a user's rule, 2026-10-14: "whenever windowed i can set the session window so i
      can see it"). At most ask, without waiting, whether a new or changed window looks the right size.
    - **Once per project.** After they have said yes, store it (`mom windowcheck <window> --route <route.json> --confirmed`); later sessions only measure, and ask again only if the window changed size or turned fullscreen.
+3b. **Make it run in the background, straight after the window, before any real work starts** (0.143.0; the maintainer,
+   2026-12-27: "add the feature that works on running the game on the background as one of the very first things to
+   do, before real modding works even starts"). The person keeps using the PC while you work, so from its first day the
+   app must keep drawing and taking input with another window in front, and must hand the front back when it takes it:
+   - Start it through Backstage (`tools/backstage/backstage.py launch --watch <exe> -- <how it starts>`, PROTOCOL §51; a
+     Menu-o-matiC route does this by itself when the `backstage` extra is on). An app that stops drawing or pauses
+     without the front needs its own switch first (a "run in background" or "pause on focus loss" setting, a config
+     line, a command-line switch, or a small switch of ours in the mod): find it, back the file up, set it.
+   - **Prove it**: with another window in front for a minute, the app's frame counter keeps counting (its log, its
+     connector, or two `backstage.py shot` pictures that differ), an input sent the background way arrives (the pretend
+     pad, then window messages; the real keyboard and mouse last), and `backstage.py report` says the front was given
+     back every time.
+   - **Write it down** in the app's `KNOWN.md` and the project's notes: how it is started in the background, what the
+     app needed, what does not work. An app that cannot run in the background yet gets `"backstage": false` in its
+     route and its own board row: say so, never work around it by taking the person's screen without a word.
+   - **The music is no longer muted as a first job** (asked for the same day: "please remove the feature where you mute
+     the music"). Nothing in an app's sound is changed unless the person asks.
 4. **Gameplay only: switch off every blur and screen effect for VR** (0.60.0; only when `features.py is-on
    vr_effects_off` exits 0, an extra a new install chooses at setup since 0.82.0). Motion blur, depth of field,
    film grain, vignette, colour fringing, lens flares and dirt, blood spatter or rain drops on the screen, the

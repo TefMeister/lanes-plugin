@@ -72,6 +72,9 @@ check("a program the PC has is left alone", "winget:Git.Git" in log, False)
 check("our own apps are got", "ours.py get window_view" in log, True)
 check("the other makers' downloads are got", "outside.py get openxr_cas" in log, True)
 check("a maker's own installer is never opened while nobody is there", "outside.py get xrfps" in log, False)
+check("a tool outside the recommended set is got only by its own tick (0.143.0)",
+      any("outside.py get " + n in log for n in ("dlss_swapper", "geo_11", "cheeky_foveated_dlss", "ofxr_bridge",
+                                                 "dlssg_for_sm86")), False)
 check("the GitHub setup runs by itself when GitHub is signed in", "estate.py make --root" in log, True)
 check("the pretend headset and VR Bench are installed", "openxr-sim.py install --fork --bench" in log, True)
 conf = open(env["LANES_CONFIG"], encoding="utf-8").read()

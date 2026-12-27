@@ -69,6 +69,83 @@ def main():
         check(not features.lint(), "the extras list stays complete: " + "; ".join(features.lint()))
         link = outside.get("uevr_6dof_window")
         check("github.com/elliotttate/UEVR-6DOF-Window" in link[0], "a link-only tool prints its link")
+
+        # 0.143.0: a program from Windows' catalogue, and an archive from its maker's own web address
+        d, g = features.FEATURES["outside_dlss_swapper"], features.FEATURES["outside_geo_11"]
+        check(d["link"].endswith("beeradmoore/dlss-swapper") and g["link"].startswith("https://helixmod.blogspot.com/"),
+              "each of the two links to its maker's own page, GitHub or not")
+        check(d.get("recommended") is False and g.get("recommended") is False
+              and not {"outside_dlss_swapper", "outside_geo_11"} & set(features.recommended_names()),
+              "neither is in setup's recommended set: only its own tick gets it")
+        own_risk = ("cheeky_foveated_dlss", "ofxr_bridge", "dlssg_for_sm86")
+        check(all(features.FEATURES["outside_" + n].get("recommended") is False
+                  and outside.TOOLS[n]["what"].startswith("at your own risk")
+                  and outside.TOOLS[n]["kind"] == "zip" for n in own_risk)
+              and not {"outside_" + n for n in own_risk} & set(features.recommended_names()),
+              "the three own-risk tools say so first, are only unpacked, and are got only by their own tick")
+        check(outside.installed_version("Name Id Version Available Source\n---\nDLSS Swapper beeradmoore.dlss-swapper "
+                                        "1.2.7.0 1.2.8.0 winget", "beeradmoore.dlss-swapper") == "1.2.7.0",
+              "the version on the PC is read, not the newer one on offer beside it")
+        wid = outside.TOOLS["dlss_swapper"]["winget"]
+
+        def pc(**words):
+            json.dump(words, open(fake, "w"))
+        pc(**{"winget:" + wid: "1.2.7.0"})
+        try:
+            outside.get("dlss_swapper")
+            check(False, "a catalogue program that is not on our list is not installed")
+        except RuntimeError as e:
+            check("not on our list" in str(e) and not outside.got("dlss_swapper"),
+                  "a catalogue program that is not on our list is not installed")
+        K.add(t, "winget", wid, "1.2.8.0")
+        pc(**{"winget:" + wid: "1.2.7.0", "winget installs": False})
+        try:
+            outside.get("dlss_swapper")
+            check(False, "an install that did not take is said, not noted as got")
+        except RuntimeError as e:
+            check("did not install" in str(e) and not outside.got("dlss_swapper"),
+                  "an install that did not take is said, not noted as got")
+        pc(**{"winget:" + wid: "1.2.7.0"})
+        lines = outside.get("dlss_swapper")
+        check(outside.got("dlss_swapper") == "1.2.8.0" and json.load(open(fake))["winget:" + wid] == "1.2.8.0",
+              f"an older copy is brought to exactly the listed version ({lines[0]})")
+        K.add(t, "winget", wid, "1.2.9.0")
+        check(any("1.2.8.0 -> 1.2.9.0" in n for n in outside.newer()), "a newer version on our list is named")
+        K.add(t, "winget", wid, "1.2.8.0")
+
+        if outside.seven_zip():
+            arch = os.path.join(t, "thing_v1.7z").replace(os.sep, "/")     # a web address has forward slashes
+            with zipfile.ZipFile(arch, "w") as f:
+                f.writestr("x64/readme.txt", "hello")
+            geo = outside.TOOLS["geo_11"]
+            real = dict(geo)
+            geo.update(url=arch, version="v1", needs=[])
+
+            def listed(digest):
+                K.add(t, "url", arch, "v1")
+                data = json.load(open(os.path.join(t, "list.json")))
+                next(e for e in data["entries"] if e["source"] == arch)["sha256"] = digest
+                json.dump(data, open(os.path.join(t, "list.json"), "w"))
+            try:
+                listed("0" * 64)
+                try:
+                    outside.get("geo_11")
+                    check(False, "an archive that is not the file we tried is refused")
+                except RuntimeError as e:
+                    check(not outside.got("geo_11") and not os.path.isdir(os.path.join(t, "tools", "geo_11", "v1")),
+                          f"an archive that is not the file we tried is refused, nothing unpacked ({str(e)[:60]})")
+                listed(hashlib.sha256(open(arch, "rb").read()).hexdigest())
+                lines = outside.get("geo_11")
+                check(outside.got("geo_11") == "v1" and os.path.isfile(
+                    os.path.join(t, "tools", "geo_11", "v1", "x64", "readme.txt")),
+                    f"a checked archive is unpacked beside nothing of a game ({lines[0]})")
+                geo["version"] = "v2"
+                check(any("v1 -> v2" in n for n in outside.newer()), "a newer archive on our list is named")
+            finally:
+                geo.clear()
+                geo.update(real)
+        else:
+            print("  skip  the archive tests: no 7-Zip on this PC")
     finally:
         shutil.rmtree(t, ignore_errors=True)
     print(f"outside: {'FAIL' if fails else 'all passed'}")

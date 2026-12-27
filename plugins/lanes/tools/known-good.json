@@ -1,6 +1,6 @@
 {
  "_about": "The downloads we tried, each with what pins it down (tools/safe_list.py explains every field). Written by tools/safe_record.py, never by hand. Signed with the rest of Lanes.",
- "next_id": 90,
+ "next_id": 95,
  "entries": [
   {
    "id": "DL-001",
@@ -1346,6 +1346,137 @@
    "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
    "listed": "2026-12-26",
    "tried": "the background cutter's model TRELLIS 1 uses for a picture with no see-through background; fetched and scanned on 2026-12-26"
+  },
+  {
+   "id": "DL-090",
+   "kind": "winget",
+   "source": "beeradmoore.dlss-swapper",
+   "version": "1.2.8.0",
+   "pc_wide": true,
+   "listed": "2026-12-27",
+   "tried": "checked; the Build PC runs 1.2.7.0, the version before",
+   "sandbox": {
+    "date": "2026-12-27",
+    "words": "ended by itself (code 0); started 4 programs; looked up 0 internet names, tried 0 addresses; left 774 files (322 that can run)",
+    "run": "\"DLSS Swapper_1.2.8.0_Machine_X64_nullsoft_en-US.exe\" /S",
+    "seconds": 300,
+    "files": [
+     "b5cbd8f4ee87d2d6c804ba023ef6d8bd54e289f1330c8014ba7c52ae8d2ac040"
+    ],
+    "version": "1.2.8.0"
+   }
+  },
+  {
+   "id": "DL-091",
+   "kind": "url",
+   "source": "https://bo3b.s3.us-east-1.amazonaws.com/geo-11/geo-11_v0.7.15.7z",
+   "sha256": "198532e12c5a7c992029f9a0b427b13d61a87d5809bba5740a74c0c82fc51336",
+   "listed": "2026-12-27",
+   "tried": "checked, not used in a game yet",
+   "scanners": {
+    "date": "2026-12-27",
+    "of": 74,
+    "files": {
+     "198532e12c5a7c992029f9a0b427b13d61a87d5809bba5740a74c0c82fc51336": [
+      "VBA32: BScope.Backdoor.IRCBot"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-27",
+    "words": "ended by itself (code 4551); started 3 programs; looked up 0 internet names, tried 0 addresses; left 3 files (0 that can run)",
+    "run": "cd geo-11_v0.7.15\\x64 & ..\\cmd_Decompiler\\cmd_Decompiler.exe & regsvr32 /s d3d11.dll & \"..\\loader\\x64\\3DMigoto Loader.exe\"",
+    "seconds": 90,
+    "files": [
+     "198532e12c5a7c992029f9a0b427b13d61a87d5809bba5740a74c0c82fc51336"
+    ]
+   }
+  },
+  {
+   "id": "DL-092",
+   "kind": "release",
+   "source": "ClarkCheekyKent/CheekyFoveatedDLSS",
+   "version": "v0.7.0",
+   "files": {
+    "CheekyFoveatedDLSS-0.7.0-UEVR-TEST-SIGNED.zip": "7f63033923d42dcb28ac2d41c105dec57632e6d8c8541f3f6dc43f4f8d72194d"
+   },
+   "released": "2026-11-07",
+   "listed": "2026-12-27",
+   "tried": "checked; ran beside our Silent Hill 2 VR mod on the Build PC 2026-12-27, no gain there",
+   "scanners": {
+    "date": "2026-12-27",
+    "of": 73,
+    "files": {
+     "7f63033923d42dcb28ac2d41c105dec57632e6d8c8541f3f6dc43f4f8d72194d": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-27",
+    "words": "ended by itself (code 4551); started 4 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run)",
+    "run": "CheekyFoveatedDLSS-0.7.0-UEVR-TEST-SIGNED\\OpenXR\\CheekyOpenXRSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+    "seconds": 90,
+    "files": [
+     "7f63033923d42dcb28ac2d41c105dec57632e6d8c8541f3f6dc43f4f8d72194d"
+    ]
+   }
+  },
+  {
+   "id": "DL-093",
+   "kind": "release",
+   "source": "tig3rmast3r/OFXR-Bridge",
+   "version": "v0.5.1",
+   "files": {
+    "OFXR-BRIDGE-0.5.1-v1344-signed.zip": "fec09e670dcf9db5dfc1a3456c05859fc02b32577bb0358a01d7af19183f6358"
+   },
+   "released": "2026-12-16",
+   "listed": "2026-12-27",
+   "tried": "checked; worked beside our Silent Hill 2 VR mod on the Build PC 2026-12-27 (45 frames drawn, 90 shown, on the pretend headset)",
+   "scanners": {
+    "date": "2026-12-27",
+    "of": 72,
+    "files": {
+     "fec09e670dcf9db5dfc1a3456c05859fc02b32577bb0358a01d7af19183f6358": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-27",
+    "words": "ended by itself (code -1073741515); started 5 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run)",
+    "run": "\"OFXR-BRIDGE-0.5.1-v1344-signed\\OFXRBridgeTray.exe\"",
+    "seconds": 90,
+    "files": [
+     "fec09e670dcf9db5dfc1a3456c05859fc02b32577bb0358a01d7af19183f6358"
+    ]
+   }
+  },
+  {
+   "id": "DL-094",
+   "kind": "release",
+   "source": "sdli1995/dlssg_for_sm86",
+   "version": "0.4.3-bugfix2",
+   "files": {
+    "dlssg-release-0.4.3-bugfix2-x64.zip": "032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860"
+   },
+   "released": "2026-12-06",
+   "listed": "2026-12-27",
+   "tried": "checked, not installed or used by us",
+   "scanners": {
+    "date": "2026-12-27",
+    "of": 74,
+    "files": {
+     "032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860": [
+      "Bkav: W32.Malware.A48B9250"
+     ]
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-27",
+    "words": "still running after 90 s; started 6 programs; looked up 0 internet names, tried 0 addresses; left 4 files (0 that can run)",
+    "run": "rundll32 %CD%\\dlssg-release-0.4.3-bugfix2-x64\\version.dll,GetFileVersionInfoSizeW",
+    "seconds": 90,
+    "files": [
+     "032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860"
+    ]
+   }
   }
  ]
 }

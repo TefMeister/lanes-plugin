@@ -49,6 +49,7 @@ FOR = {
     "x64dbg.x64dbg": "x64dbg, a debugger: looks into a running game",
     "ViGEm.ViGEmBus": "a Windows driver for a pretend gamepad, so Claude can press a game's buttons",
     "GIMP.GIMP.3": "GIMP, the picture editor",
+    "beeradmoore.dlss-swapper": "DLSS Swapper, swaps a game's DLSS file for a newer or older one; only when you tick it",
     "BlenderFoundation.Blender": "Blender, the 3D program",
     "Gyan.FFmpeg": "FFmpeg, converts video and sound",
     "MartinStorsjo.LLVM-MinGW.UCRT": "a C++ compiler, builds the mods",
@@ -85,8 +86,14 @@ FOR = {
     "facebookresearch/dinov2": "the code of a model TRELLIS 1 uses to look at the picture",
     "VAST-AI/SkinTokens": "the model that puts bones into a 3D model",
     "Qwen/Qwen3-0.6B": "a small language model one of the AI makers is built on",
+    "ClarkCheekyKent/CheekyFoveatedDLSS": "Cheeky Foveated DLSS, sharp in the middle and coarser at the edges for "
+                                          "Unreal games in VR; at your own risk, only when you tick it",
+    "tig3rmast3r/OFXR-Bridge": "OFXR-Bridge, frame generation for PC VR; at your own risk, only when you tick it",
+    "sdli1995/dlssg_for_sm86": "dlssg_for_sm86, NVIDIA's frame generation on older cards; at your own risk, only "
+                               "when you tick it",
 }
 FOR_URL = (("realesrgan", "Real-ESRGAN, makes a picture larger and sharper"),
+           ("geo-11", "geo-11, the stereo 3D driver for Direct3D 11 games; only when you tick it"),
            ("dinov2_vitl14", "the model TRELLIS 1 uses to look at the picture"),
            ("u2net.onnx", "a model that cuts the thing in a picture free of its background, for TRELLIS 1"),
            ("stable-audio", "a model for sound effects from text"),

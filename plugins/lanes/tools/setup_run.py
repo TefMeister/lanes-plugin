@@ -437,6 +437,8 @@ def build_steps(present, record):
     for name in ours.TOOLS:
         steps.append(("ours:" + name, ours.TOOLS[name]["label"], cmd_step("ours:" + name, [PY, tool("ours.py"), "get", name])))
     for name, t in outside.TOOLS.items():
+        if not t.get("recommended", True):  # only when its own box is ticked (setup's question, 0.143.0)
+            continue
         if t["kind"] != "setup":            # a maker's own installer waits for a person: it goes on the list instead
             steps.append(("outside:" + name, t["label"], cmd_step("outside:" + name,
                                                                   [PY, tool("outside.py"), "get", name])))

@@ -17,6 +17,11 @@ our list of tried downloads, then this PC's own look at it):
   git     the source at the listed commit, in <outside_dir>/<name>
   mcp     git, then its own Python environment (.venv) from its lock file, then `claude mcp add --scope user`
   link    nothing to download: the link and what to do are printed
+  winget  a program from Windows' catalogue (`winget`: its id), at exactly the version on our list, through the
+          no-click installer (0.143.0)
+  7z      one archive from its maker's own web address (`url`), locked by fingerprint on our list, unpacked into
+          <outside_dir>/<name>/<version>; a tool with no GitHub page names its maker's page in `link` (0.143.0)
+  "recommended": False keeps a tool out of setup's recommended way: it is got only when its own box is ticked.
   `needs` is what has to be on the PC first (a program from winget, or a download only its maker offers); get says so
   and, for winget ids, installs it.
 WHERE: `outside_dir =` in lanes.conf, else ~/Documents/Lanes outside tools. Each folder gets lanes-release.txt.
@@ -24,6 +29,7 @@ Tests: LANES_OUTSIDE_DIR, LANES_OUTSIDE_FAKE (a JSON file standing in for the Gi
 """
 import json
 import os
+import shutil
 import sys
 import zipfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # hidden.py sits beside this file
@@ -80,6 +86,61 @@ TOOLS = {
                          "after": "a whole UEVR fork; build it only if its comfort window is wanted for a game",
                          "what": "a UEVR fork with a comfort mode that shows the game in a stereo window you can lean "
                                  "around, for games that are uncomfortable in full VR"},
+    "dlss_swapper": {"label": "DLSS Swapper", "maker": "beeradmoore", "repo": "beeradmoore/dlss-swapper",
+                     "kind": "winget", "winget": "beeradmoore.dlss-swapper", "recommended": False,
+                     "after": "open DLSS Swapper, pick the game and the DLSS version; it keeps the game's own file "
+                              "so the change can be undone there",
+                     "what": "swaps the DLSS file a game ships with for a newer or older one from NVIDIA, without "
+                             "waiting for the game to update; a newer DLSS can give a sharper, steadier picture at "
+                             "the same frame rate (NVIDIA graphics cards). It changes a file in the game's folder, so "
+                             "it is installed, never used by Lanes by itself"},
+    "geo_11": {"label": "geo-11", "maker": "davegl1234 and bo3b", "kind": "7z", "recommended": False,
+               "link": "https://helixmod.blogspot.com/2022/06/announcing-new-geo-11-3d-driver.html",
+               "url": "https://bo3b.s3.us-east-1.amazonaws.com/geo-11/geo-11_v0.7.15.7z", "version": "v0.7.15",
+               "needs": ["winget:7zip.7zip"],
+               "after": "nothing is switched on: for one game, copy the contents of x64 (or x32) beside the game's "
+                        ".exe and set the output in d3dxdm.ini; its ReadMe says how, and Uninstall.bat there takes "
+                        "it out again",
+               "what": "the stereo 3D driver for Direct3D 11 games, the successor of 3Dmigoto and the HelixMod "
+                       "fixes: it draws the game once per eye, side by side or top and bottom, for 3D screens and "
+                       "for a headset through a 3D screen app. It does not make a game VR by itself. Good to know: "
+                       "its makers publish no source, no signature and no fingerprint, so what Lanes can promise is "
+                       "this: it is the very file their own page linked on the day we looked, and Windows' own "
+                       "scanner found nothing in it"},
+    # 0.143.0: three more, each "at your own risk" (the maintainer, 2026-12-27): fetched and unpacked, never switched on
+    "cheeky_foveated_dlss": {"label": "Cheeky Foveated DLSS", "maker": "ClarkCheekyKent",
+                             "repo": "ClarkCheekyKent/CheekyFoveatedDLSS", "kind": "zip",
+                             "asset": "UEVR-TEST-SIGNED.zip", "recommended": False,
+                             "after": "nothing is switched on. It installs a PC-wide OpenXR layer: run "
+                                      "OpenXR/CheekyOpenXRSetup.exe from its folder yourself (Windows asks for a Yes "
+                                      "click, for the install and for the uninstall), then copy the plugins and "
+                                      "scripts folders into the game's UEVR profile; its page says how",
+                             "what": "at your own risk. For Unreal games in VR through UEVR on an NVIDIA card: DLSS "
+                                     "draws the middle of each eye's picture sharp and the edges coarser, to win "
+                                     "frame rate. Good to know: its files carry the maker's own test certificate, "
+                                     "not one Windows knows, and it puts an OpenXR layer on the whole PC that every "
+                                     "VR game then passes through. A Windows with strict app control may refuse to "
+                                     "start its installer (ours did, in the test Windows). Tried beside our Silent "
+                                     "Hill 2 mod: it ran, with no gain there. The build for games that are VR already is on its page"},
+    "ofxr_bridge": {"label": "OFXR-Bridge", "maker": "tig3rmast3r", "repo": "tig3rmast3r/OFXR-Bridge", "kind": "zip",
+                    "asset": "-signed.zip", "recommended": False,
+                    "after": "nothing is switched on: start OFXRBridgeTray.exe from its folder when you want it; its "
+                             "OpenXR layers are there only while it runs and are gone when you close it",
+                    "what": "at your own risk. Frame generation for PC VR: the game draws half the frames and the "
+                            "bridge makes the ones in between (45 drawn, 90 shown), through OptiScaler's upscalers "
+                            "and frame makers. A small program beside the clock, nothing installed PC-wide; its "
+                            "program is signed by its maker. Tried beside our Silent Hill 2 mod: it worked"},
+    "dlssg_for_sm86": {"label": "dlssg_for_sm86", "maker": "sdli1995", "repo": "sdli1995/dlssg_for_sm86",
+                       "kind": "zip", "asset": "-x64.zip", "recommended": False,
+                       "after": "nothing is copied into a game: that is your step, per game, as its manual says. "
+                                "Single-player games only, never a game with anti-cheat (its maker's own warning)",
+                       "what": "at your own risk. NVIDIA's frame generation (DLSS-G) on graphics cards that do not "
+                               "have it (GeForce 900 to 30 series): a file you put beside one game's .exe. Good to "
+                               "know: it is not signed, it carries NVIDIA's own DLSS files and closed parts nobody "
+                               "can read, so Lanes fetches it from its maker and never hands on a copy; one of 74 "
+                               "online scanners gives it a general label, so it comes in only on your own yes. We "
+                               "have not used it ourselves (our card has frame generation already). Single-player "
+                               "only, never with anti-cheat"},
 }
 
 
@@ -105,6 +166,11 @@ def root():
 
 def feature_name(name):
     return "outside_" + name
+
+
+def link(t):
+    """where to read more: the maker's own page when the tool has no GitHub home"""
+    return t.get("link") or GH + t["repo"]
 
 
 def is_on(name):
@@ -167,20 +233,55 @@ def run(cmd, cwd=None):
     return r.stdout
 
 
+def winget_has(wid, version=""):
+    """is this catalogue program on the PC (at this version, when one is named)?"""
+    fake = os.environ.get("LANES_OUTSIDE_FAKE")
+    if fake:
+        have = json.load(open(fake, encoding="utf-8")).get("winget:" + wid)
+    else:
+        listed = hidden.run(["winget", "list", "--id", wid, "-e"], capture_output=True, text=True)
+        have = installed_version(listed.stdout or "", wid)
+    return bool(have) and (not version or have.lower() == version.lower())
+
+
+def installed_version(text, wid):
+    """the version `winget list` names right after the id (the next column is the newer one on offer, not this one)"""
+    words = text.split()
+    at = next((i for i, w in enumerate(words) if w.lower() == wid.lower()), None)
+    return words[at + 1] if at is not None and at + 1 < len(words) else ""
+
+
+def winget_install(wid):
+    """exactly the version on our list: the no-click installer where it is set up (0.110.0), else winget itself"""
+    fake = os.environ.get("LANES_OUTSIDE_FAKE")
+    if fake:
+        d = json.load(open(fake, encoding="utf-8"))
+        if d.get("winget installs", True):                      # tests: False = the install does not take
+            d["winget:" + wid] = safe_get.need("winget", wid)["version"]
+            json.dump(d, open(fake, "w", encoding="utf-8"))
+        return
+    quiet = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quiet_install.py")
+    if os.name == "nt" and os.path.isfile(quiet):       # no Yes click when its task is set up, and never a wait for ever
+        hidden.run([sys.executable, quiet, "run", "winget:" + wid])
+    else:
+        run(["winget", "install", "--id", wid, "-e", "--accept-package-agreements",
+             "--accept-source-agreements", "--silent", "--version", safe_get.need("winget", wid)["version"]])
+
+
+def seven_zip():
+    """7-Zip's own program, or None"""
+    return shutil.which("7z") or next((p for p in (os.path.join(os.environ.get(v, ""), "7-Zip", "7z.exe")
+                                                   for v in ("ProgramFiles", "ProgramFiles(x86)")) if os.path.isfile(p)), None)
+
+
 def needs(t):
     """install what winget can; say what only its maker offers"""
     notes = []
     for n in t.get("needs", []):
         if n.startswith("winget:"):
             wid = n[len("winget:"):]
-            listed = hidden.run(["winget", "list", "--id", wid, "-e"], capture_output=True, text=True)
-            if wid.lower() not in (listed.stdout or "").lower():
-                quiet = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quiet_install.py")
-                if os.name == "nt" and os.path.isfile(quiet):       # 0.110.0: no Yes click when its task is set up,
-                    hidden.run([sys.executable, quiet, "run", "winget:" + wid])   # and never a wait for ever
-                else:
-                    run(["winget", "install", "--id", wid, "-e", "--accept-package-agreements",
-                         "--accept-source-agreements", "--silent", "--version", safe_get.need("winget", wid)["version"]])
+            if not winget_has(wid):
+                winget_install(wid)
                 notes.append(f"installed {wid}")
         else:
             notes.append(f"needs {n}")
@@ -198,8 +299,28 @@ def get(name):
     kind = t["kind"]
     if kind == "link":
         mark(name, "link only")
-        return [f"{t['label']}: {GH}{t['repo']} ({t.get('after', '')})"] + notes
-    if kind in ("setup", "zip"):
+        return [f"{t['label']}: {link(t)} ({t.get('after', '')})"] + notes
+    if kind == "winget":
+        want = safe_get.winget(t["winget"])            # refuses by itself when the listed version turned bad
+        if not want:
+            raise RuntimeError("it is not on our list of tried downloads")
+        if not winget_has(t["winget"], want):
+            winget_install(t["winget"])
+            if not winget_has(t["winget"], want):
+                raise RuntimeError(f"version {want} did not install (Windows may be waiting for a Yes click, or the "
+                                   "program is open: close it and try again)")
+            notes.append(f"installed {t['winget']} {want}")
+        mark(name, want)
+    elif kind == "7z":
+        f = safe_get.url_file(t["url"], os.path.join(root(), name, "downloads"))
+        exe = seven_zip()
+        if not exe:
+            raise RuntimeError("7-Zip is needed to unpack it and is not on this PC")
+        out = os.path.join(root(), name, t["version"])
+        run([exe, "x", "-y", "-o" + out, f])
+        notes.append(f"unpacked to {out}")
+        mark(name, t["version"])
+    elif kind in ("setup", "zip"):
         safe_get.need("release", t["repo"], t["label"])
         rel = latest(t["repo"])
         if not rel:
@@ -238,6 +359,11 @@ def newer():
     out = []
     for name, t in TOOLS.items():
         have = got(name)
+        if have and t["kind"] in ("winget", "7z"):          # the version our list holds, never whatever is newest
+            want = safe_get.winget(t["winget"]) if t["kind"] == "winget" else t["version"]
+            if want and want != have:
+                out.append(f"{t['label']}: {have} -> {want} ({link(t)})")
+            continue
         if not have or t["kind"] not in ("setup", "zip"):
             continue
         rel = latest(t["repo"])
@@ -247,7 +373,7 @@ def newer():
 
 
 def rows():
-    return [{"name": n, "label": t["label"], "maker": t["maker"], "link": GH + t["repo"], "what": t["what"],
+    return [{"name": n, "label": t["label"], "maker": t["maker"], "link": link(t), "what": t["what"],
              "on": is_on(n), "got": got(n)} for n, t in TOOLS.items()]
 
 

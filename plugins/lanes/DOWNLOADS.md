@@ -2,7 +2,7 @@
 
 *This page is made from Lanes' own list of tried downloads by a tool (`tools/safe_page.py`), never by hand. Lanes is made by one person, Tefa, who is not a programmer, together with Claude. We are not a security company.*
 
-Lanes never fetches "the newest" of anything. Every one of the 86 downloads below is locked to the exact version that was tried, and a different file is refused.
+Lanes never fetches "the newest" of anything. Every one of the 91 downloads below is locked to the exact version that was tried, and a different file is refused.
 
 ## What happens to a download before it is installed
 
@@ -27,6 +27,8 @@ We asked about 70 virus scanners about every ready-made file. A few of them name
 
 - **DL-004** elliotttate/UEVR-RenderDoc-Capture v1.0.1: Bkav: W32.Malware.C68244E9. 
 - **DL-006** elliotttate/OpenXR-Simulator v1.7.1: Elastic: malicious (moderate confidence). 
+- **DL-091** https://bo3b.s3.us-east-1.amazonaws.com/geo-11/geo-11_v0.7.15.7z : VBA32: BScope.Backdoor.IRCBot. 
+- **DL-094** sdli1995/dlssg_for_sm86 0.4.3-bugfix2: Bkav: W32.Malware.A48B9250. 
 
 **Our own apps. These install as usual:** we wrote them, their source is public in the repositories named, and the download is built from it. We do not pay for a maker's certificate, which is what would quieten these guesses.
 
@@ -90,6 +92,11 @@ We asked about 70 virus scanners about every ready-made file. A few of them name
 | DL-087 | [facebookresearch/dinov2](https://github.com/facebookresearch/dinov2) | the code of a model TRELLIS 1 uses to look at the picture | state `7764ea0f91` | 2026-12-26 | the picture-reading model's code that TRELLIS 1 loads; read and scanned on 2026-12-26 | not done: built or put together on your PC from locked parts | not asked: no single file to ask about |
 | DL-088 | [dinov2_vitl14_reg4_pretrain.pth](https://dl.fbaipublicfiles.com/dinov2/dinov2_vitl14/dinov2_vitl14_reg4_pretrain.pth) | the model TRELLIS 1 uses to look at the picture | fingerprint `36e4deffba...` | 2026-12-26 | the picture-reading model TRELLIS 1 loads (Meta's DINOv2); fetched and looked into on 2026-12-26 | not started: an AI model file, looked into for hidden orders instead | not asked yet |
 | DL-089 | [u2net.onnx](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx) | a model that cuts the thing in a picture free of its background, for TRELLIS 1 | fingerprint `8d10d2f3bb...` | 2026-12-26 | the background cutter's model TRELLIS 1 uses for a picture with no see-through background; fetched and scanned on 2026-12-26 | not started: an AI model file, looked into for hidden orders instead | not asked yet |
+| DL-090 | `beeradmoore.dlss-swapper` (winget) | DLSS Swapper, swaps a game's DLSS file for a newer or older one; only when you tick it | 1.2.8.0 | 2026-12-27 | checked; the Build PC runs 1.2.7.0, the version before | 2026-12-27: ended by itself (code 0); started 4 programs; looked up 0 internet names, tried 0 addresses; left 774 files (322 that can run) | not asked: no single file to ask about |
+| DL-091 | [geo-11_v0.7.15.7z](https://bo3b.s3.us-east-1.amazonaws.com/geo-11/geo-11_v0.7.15.7z) | geo-11, the stereo 3D driver for Direct3D 11 games; only when you tick it | fingerprint `198532e12c...` | 2026-12-27 | checked, not used in a game yet | 2026-12-27: ended by itself (code 4551); started 3 programs; looked up 0 internet names, tried 0 addresses; left 3 files (0 that can run) | **1 of 74 name it** (VBA32), asked 2026-12-27 |
+| DL-092 | [ClarkCheekyKent/CheekyFoveatedDLSS](https://github.com/ClarkCheekyKent/CheekyFoveatedDLSS) | Cheeky Foveated DLSS, sharp in the middle and coarser at the edges for Unreal games in VR; at your own risk, only when you tick it | v0.7.0 | 2026-12-27 | checked; ran beside our Silent Hill 2 VR mod on the Build PC 2026-12-27, no gain there | 2026-12-27: ended by itself (code 4551); started 4 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run) | none of 73, asked 2026-12-27 |
+| DL-093 | [tig3rmast3r/OFXR-Bridge](https://github.com/tig3rmast3r/OFXR-Bridge) | OFXR-Bridge, frame generation for PC VR; at your own risk, only when you tick it | v0.5.1 | 2026-12-27 | checked; worked beside our Silent Hill 2 VR mod on the Build PC 2026-12-27 (45 frames drawn, 90 shown, on the pretend headset) | 2026-12-27: ended by itself (code -1073741515); started 5 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run) | none of 72, asked 2026-12-27 |
+| DL-094 | [sdli1995/dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86) | dlssg_for_sm86, NVIDIA's frame generation on older cards; at your own risk, only when you tick it | 0.4.3-bugfix2 | 2026-12-27 | checked, not installed or used by us | 2026-12-27: still running after 90 s; started 6 programs; looked up 0 internet names, tried 0 addresses; left 4 files (0 that can run) | **1 of 74 name it** (Bkav), asked 2026-12-27 |
 
 ## The AI makers (pictures, 3D models, voices, sounds), only when you choose them
 

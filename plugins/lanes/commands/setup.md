@@ -361,7 +361,7 @@ extras in §0.6.2 already asked them; then skip this without a word). Run
 `python "${CLAUDE_PLUGIN_ROOT}/tools/outside.py" list --json` and offer them with **one multi-select question**
 (AskUserQuestion, `multiSelect: true`, at most four options a question, so split into two or three questions),
 each option the tool's label, its description and its link (from the list). Say first, in one line, that each one
-comes from its maker's GitHub and that nothing is switched on in games by downloading, except where its description
+comes from its maker's own page (GitHub for most) and that nothing is switched on in games by downloading, except where its description
 says otherwise. For every ticked one: `features.py on outside_<name>`, then `outside.py get <name>` and show its
 lines (an installer may open: say to click through it). Unticked: `features.py off outside_<name>`. Then
 `offers.py made outside-tools <yes|no>`. `docs/PROTOCOL.md` section 39.

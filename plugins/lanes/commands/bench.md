@@ -41,7 +41,7 @@ The tool is `python "${CLAUDE_PLUGIN_ROOT}/tools/vrbench/vrbench.py"`, below `vr
 
 ## Before a run
 
-- The game runs **windowed** and is confirmed (the window rule, `/lanes:menu`). Its music is muted.
+- The game runs **windowed** and is confirmed (the window rule, `/lanes:menu`).
 - Its routes and `KNOWN.md` are read (`/lanes:menu`, PROTOCOL §22).
 - `vrbench start <project>` before the launch, `vrbench stop` after the game has closed.
 - ⚠️ **Until the background-input part lands, the menus and flat stages need the game's window in front**:

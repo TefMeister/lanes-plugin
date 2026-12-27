@@ -1402,8 +1402,8 @@ in developer settings, to check for it as one of the first things before modding
 everything basically so i wouldn't be required to play through the game and unlock them first before modding."*
 Offered once (section 25, `unlock-all`); `unlock_all = yes` in lanes.conf switches it on (`tools/unlock.py`).
 
-When it is on, unlocking everything is one of the first jobs on a new game, right after the game runs windowed with
-its music muted and its screen effects off:
+When it is on, unlocking everything is one of the first jobs on a new game, right after the game runs windowed, in the
+background (`/lm` step 3b, section 51) and with its screen effects off:
 - **`/pd`, no game running:** search the game's files for a route: a developer or debug mode, cheat and console
   commands (with the exact weapon and item names they take), a config or ini setting, a command-line switch, a
   registry value, a bonus or unlock file, the save format, or a script hook the mod already uses (REFramework Lua,
@@ -1678,6 +1678,25 @@ as optional downloads with the links and descriptions and use all of them, as i 
 - **Left out, and why:** a screen observer that needs a large local AI model (State-o-matiC does that job here); an
   Unreal asset reader for projects with source (we mod shipped games); Steam Frame and Steam Link VR settings (not
   the headsets in use); the Mac apps and console recompilations (nothing to do with this work).
+- **Two more ways of getting one (0.143.0, 2026-12-27)**, asked for by the maintainer: *"please add dlss swapper and
+  Geo11 to the list of trusted tools and as optional installs in Lanes setup and update, but as always before addimg
+  them, we need to make sure the versions that Lanes offers are actually secure to download"*. **DLSS Swapper** (by
+  beeradmoore) is a program from Windows' catalogue (`kind: winget`): installed at exactly the version on our list,
+  through the no-click installer, and an install that did not take is said, never noted as got. **geo-11** (by
+  davegl1234 and bo3b) has no GitHub page: one archive from its makers' own web address (`kind: 7z`), locked by
+  fingerprint, unpacked into the outside tools folder and never copied into a game by Lanes; its extra links to the
+  makers' page (`link`). Its makers publish no source, no signature and no fingerprint, and its description says so:
+  what our list can promise is "the very file their page linked on the day we looked, and Windows' own scanner found
+  nothing". One of 74 online scanners gives it a general label, so the door lets it in only on the person's own yes
+  (§61), and its description says that too (`scanner_note`, now also for a single file from a web address).
+  Both carry `"recommended": False`: setup's recommended way leaves them out, a tick in the question gets them.
+- **Three more, at the person's own risk (0.143.0, 2026-12-27)**: the maintainer, after all three came out yellow at
+  the door: *"add them at own risk"*. **Cheeky Foveated DLSS** (ClarkCheekyKent), **OFXR-Bridge** (tig3rmast3r) and
+  **dlssg_for_sm86** (sdli1995) are release zips (`kind: zip`) at the version and fingerprint on our list, unpacked
+  and never switched on; each description starts with "at your own risk" and says what is weak about its proof (a
+  test certificate and a PC-wide OpenXR layer; closed parts and NVIDIA's own files, so it is fetched from its maker
+  and never handed on; a scanner's label, which makes the door wait for the person's own yes). A maker's installer
+  that wants administrator rights is never run by Lanes: the person runs it. All three carry `"recommended": False`.
 - A new tool is one entry in `TOOLS` in outside.py; its extra, setup question and update check follow from that.
 
 ## 40. Our own apps and libraries, as optional downloads (0.93.0, 2026-10-27)

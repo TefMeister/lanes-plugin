@@ -126,6 +126,19 @@ Nine tools by elliotttate: **OpenXR OBS Mirror**, **xrFPS**, **OpenXR CAS**, **P
 window**: recording the headset view, frame rate in the headset, sharpening, frame-by-frame graphics inspection,
 Unity and Unreal helpers.
 
+Two more, each got only when you tick it: **DLSS Swapper** by beeradmoore (swaps a game's DLSS file for a newer or
+older one) and **geo-11** by davegl1234 and bo3b (the stereo 3D driver for Direct3D 11 games; its makers publish no
+source and no signature, so it is locked to the exact file their own page linked on the day we looked, and it
+comes in only on your own yes: one of 74 online virus scanners gives it a general label).
+
+Three more, **at your own risk**, each got only when you tick it and never switched on by Lanes: **Cheeky Foveated
+DLSS** by ClarkCheekyKent (DLSS sharp in the middle and coarser at the edges, for Unreal games in VR; its files carry
+the maker's own test certificate and its installer, yours to run, puts an OpenXR layer on the whole PC),
+**OFXR-Bridge** by tig3rmast3r (frame generation for PC VR, a small program beside the clock) and
+**dlssg_for_sm86** by sdli1995 (NVIDIA's frame generation on older cards; not signed, with closed parts nobody can
+read, single-player games only, and it comes in only on your own yes: one of 74 online virus scanners gives it a
+general label).
+
 ### 9. Free local AI makers (on your own graphics card)
 
 - **ComfyUI + FLUX.1 schnell: pictures from text:** concept art and reference pictures in seconds.
@@ -471,7 +484,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.142.0`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.143.0`, public, in daily use |
 
 ## Modding games?
 

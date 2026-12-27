@@ -9,7 +9,9 @@ typed, so the words can be looked up.
     python said.py --word force       the same for one whole word, whatever stands around it
 
 "Cannot tell" (no log of this window: another app, a test, a very old Claude Code) never stops anything by itself; each
-tool says what it does then. What a skill, a summary, a notification or a program put into the talk does not count as typed.
+tool says what it does then. What a skill, a summary, a notification, another window or a program put into the talk does
+not count as typed. A typed line is one the log marks as the person's: `origin.kind` "human", or (F-712, 0.143.0) no
+`origin` and `turnOrigin` "human", the mark newer Claude Code versions write.
 Tests and tools without a window of their own: LANES_SAID_LOG names the log to read.
 """
 import glob
@@ -49,10 +51,13 @@ def typed(path):
             if isinstance(result, dict) and isinstance(result.get("answers"), dict):     # ticked or typed in a question
                 out += [str(v) for v in result["answers"].values()]
             origin = d.get("origin")
-            if not isinstance(origin, dict):
-                continue
-            marked = True
-            if origin.get("kind") != "human":
+            if isinstance(origin, dict):
+                marked = True
+                if origin.get("kind") != "human":
+                    continue
+            elif d.get("turnOrigin") == "human":    # F-712 (0.143.0): newer Claude Code marks a typed line this way,
+                marked = True                       # with no origin block; a peer or a notification still carries one
+            else:
                 continue
             c = (d.get("message") or {}).get("content")
             out.append(c if isinstance(c, str) else " ".join(

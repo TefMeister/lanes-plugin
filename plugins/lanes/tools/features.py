@@ -75,7 +75,7 @@ SETS = {
              "note": "The other things we built for flat-to-VR work, each from its page on TefMeister's GitHub. "
                      "Each one is useful on its own."},
     "outside": {"title": "Other people's tools", "together": False,
-                "note": "Downloads from other makers that help flat-to-VR work, each from its maker's GitHub. "
+                "note": "Downloads from other makers that help flat-to-VR work, each from its maker's own page. "
                         "Each one is useful on its own."},
     "makers": {"title": "Free local AI makers", "together": False,
                "note": "Pictures, 3D models, voices and sound effects made on your own graphics card: no sign-in, "
@@ -344,13 +344,13 @@ import ours  # noqa: E402
 import makers  # noqa: E402
 
 
-def scanner_note(repo, theirs=False):
+def scanner_note(repo, theirs=False, kind="release"):
     """Said beside a tool in the installer when virus scanners name its download (the maintainer, 2026-12-26: "clearly
     state on github and Lanes installer, that these can be flagged as not secure and for what reasons"). Read from the
     list of tried downloads (safe_scanners.py wrote it there), so it is never said from memory. '' = nobody names it."""
     try:
         import safe_list
-        e = safe_list.find("release", repo)
+        e = safe_list.find(kind, repo)      # a release by its GitHub home, a single file by its web address
         named = safe_list.flagged_by(e)
         of = ((e or {}).get("scanners") or {}).get("of", 0)
     except Exception:  # noqa: BLE001  the list is not readable: say nothing rather than something untrue
@@ -371,8 +371,12 @@ for _name, _t in ours.TOOLS.items():
                                           "what": _t["what"] + scanner_note(_t["repo"]), "link": ours.GH + _t["repo"]}
 for _name, _t in outside.TOOLS.items():
     FEATURES[outside.feature_name(_name)] = {"label": f"{_t['label']} (by {_t['maker']})", "set": "outside",
-                                             "ask_on_update": True, "what": _t["what"] + scanner_note(_t["repo"], True),
-                                             "link": outside.GH + _t["repo"]}
+                                             "ask_on_update": True,
+                                             "what": _t["what"] + (scanner_note(_t["url"], True, "url") if _t.get("url")
+                                                                   else scanner_note(_t.get("repo", ""), True)),
+                                             "link": outside.link(_t)}
+    if not _t.get("recommended", True):         # got only when its own box is ticked (0.143.0)
+        FEATURES[outside.feature_name(_name)]["recommended"] = False
 # Free local AI makers (0.136.0), the same way: described, warned about and linked from tools/makers.py's list.
 for _name, _t in makers.TOOLS.items():
     FEATURES[makers.feature_name(_name)] = {"label": f"{_t['label']} (by {_t['makers']})", "set": "makers",

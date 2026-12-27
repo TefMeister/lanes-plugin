@@ -307,6 +307,12 @@ import setup_run  # noqa: E402
 for t in list(ours.TOOLS.values()) + list(outside.TOOLS.values()):
     if t["kind"] == "link":
         continue                        # only its page is named, nothing is fetched
+    if t["kind"] in ("winget", "7z"):   # 0.143.0: a catalogue program, an archive from its maker's own address
+        src = t["winget"] if t["kind"] == "winget" else t["url"]
+        e = L.find("winget" if t["kind"] == "winget" else "url", src)
+        check(bool(e) and (t["kind"] == "7z" or bool(e.get("pc_wide"))) and (t["kind"] == "winget" or bool(e.get("sha256"))),
+              "%s is on the list, with what its way of getting it needs" % src.rsplit("/", 1)[-1])
+        continue
     k = "release" if t["kind"] in ("app", "setup", "zip") else "git"
     e = L.find(k, t["repo"])
     check(bool(e) and (k == "git" or not t.get("asset") or any(n.endswith(t["asset"]) for n in e["files"])),
