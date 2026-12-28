@@ -262,9 +262,9 @@ def winget_install(wid):
         return
     quiet = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quiet_install.py")
     if os.name == "nt" and os.path.isfile(quiet):       # no Yes click when its task is set up, and never a wait for ever
-        hidden.run([sys.executable, quiet, "run", "winget:" + wid])
+        hidden.run([sys.executable, quiet, "run", "winget:" + wid] + (["--upgrade"] if winget_has(wid) else []))
     else:
-        run(["winget", "install", "--id", wid, "-e", "--accept-package-agreements",
+        run(["winget", "upgrade" if winget_has(wid) else "install", "--id", wid, "-e", "--accept-package-agreements",
              "--accept-source-agreements", "--silent", "--version", safe_get.need("winget", wid)["version"]])
 
 

@@ -1,5 +1,5 @@
 ---
-description: "(GitHub update) The weekly tool check: what we rely on that has a newer version, installed only on your tick."
+description: "(GitHub update) The regular tool check (weekly or monthly, as you set it): what we rely on that has a newer version, installed only on your tick."
 ---
 
 `/gu` — **keep everything we rely on fresh.** `/gs` only checks; `/gu` checks the things that may need updating

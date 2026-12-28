@@ -190,6 +190,25 @@ check(rc == 0 and "CLOSED" in read("FAULTS.md").split("## FIXED")[1], "gone clos
 rc, out = f(["fixed", "F-999", "x"])
 check(rc == 1, "an unknown number is refused")
 
+# 4a. F-694: a game's fault first written, then fixed, takes its board row off too; F-702: a fix that did not hold
+_c = open(conf, encoding="utf-8").read()
+rc, out = f(["fixed", "F-007", "worn, b015"])
+check(rc == 0 and "FAULT F-007" not in read("status", "game-x.md") and "worn, b015" in read("status", "closed", "game-x.md"),
+      "a game's fault that was written first and is fixed now takes its board row off (F-694)")
+rc, out = f(["reopen", "F-007", "the slide sticks again in b016"])
+_open = read("FAULTS.md").split("## FIXED")[0]
+check(rc == 0 and "- `F-007` game-x · 🔁 open again %s: the slide sticks again in b016" % NEW in _open
+      and "`F-007`" not in read("FAULTS.md").split("## FIXED")[1], "reopen takes a closed fault out of FIXED, same number (F-702)")
+check("FAULT F-007: still there: the slide sticks again in b016" in read("status", "game-x.md"), "... back on its game's board")
+rc, out = f(["reopen", "F-007", "again"])
+check(rc == 1 and "open already" in out, "... and an open one is not opened twice")
+rc, out = f(["reopen", "F-006", "the line is wrong after a restart"])
+_queue = read("FAULTS.md").split("### 🟡")[0]
+check(rc == 0 and "`F-006` lanes · 🔁 open again" in _queue and "🟡 written" not in _queue,
+      "a written Lanes fix that did not hold goes back to the fix queue")
+rc, out = f(["fixed", "F-006", "seen right after a restart"])
+check(rc == 0 and f(["reopen", "F-999", "x"])[0] == 1, "it closes as usual, and an unknown number is refused")
+
 # 4b. a row that says it is not fixed is never closed by the check (one was, on the real list, 2026-12-10)
 sys.path.insert(0, TOOLS)
 import faults as FMOD  # noqa: E402

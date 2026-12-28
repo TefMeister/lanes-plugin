@@ -60,10 +60,10 @@ SETS = {
     "everyday": {"title": "Everyday helpers", "together": False,
                  "note": "Small things for every session. Each one works on its own."},
     "tools": {"title": "Keeping your tools up to date", "together": True,
-              "note": "The reminder brings the weekly tool check round, and the test builds make sure "
+              "note": "The reminder brings the regular tool check round, and the test builds make sure "
                       "an update it installs does not break what you build."},
-    "checkup": {"title": "The weekly check-up", "together": True,
-                "note": "Every game run's logs are kept on shelves, and the weekly check-up reads them together "
+    "checkup": {"title": "The regular check-up", "together": True,
+                "note": "Every game run's logs are kept on shelves, and the regular check-up reads them together "
                         "with the research, tool and tidiness checks."},
     "vr": {"title": "For VR mods", "together": True,
            "note": "One keeps the headset picture down to the gameplay, the other reports when that "
@@ -116,7 +116,8 @@ FEATURES = {
     "project_guard": {"label": "One window per game", "set": "everyday",
                       "what": "only one Claude window at a time changes a game's files; a second one is stopped with "
                               "one line until the first is done, and saying \"take over <game>\" hands it over; "
-                              "the game's page in your notes and its saved prompt too",
+                              "the game's page in your notes and its saved prompt too; and no window uses a time limit "
+                              "that could end another window's game",
                       "link": GH + "hooks/project-guard.py"},
     "rest_reminder": {"label": "Rest reminder", "set": "everyday", "recommended": False,
                       "what": "once a session, past the rest time you set (midnight unless you change it), Claude "
@@ -153,9 +154,9 @@ FEATURES = {
                          "what": "keeps a copy of every conversation on this PC after Claude Code's own 30-day "
                                  "clean-up (about 1 GB a month of disk)",
                          "link": PROTO_LINK + "21-keep-conversations-short-an-earlier-summary-that-loses-nothing-0630-2026-10-13"},
-    "gu_nudge": {"label": "Weekly tool reminder", "set": "tools",
-                 "what": "one line at the start of a session when the weekly check for newer versions of your tools "
-                         "is due",
+    "gu_nudge": {"label": "Tool check reminder", "set": "tools",
+                 "what": "one line at the start of a session when the regular check for newer versions of your tools "
+                         "is due (once a week, or once a month if you set that)",
                  "link": PROTO_LINK + "23-the-weekly-tool-check-lanesgu-0670-2026-10-14"},
     "auto_update": {"label": "Lanes updates itself", "set": "tools", "ask_on_update": True,
                     "what": "a new Lanes version installs by itself in the background, never while a game or a test "
@@ -229,22 +230,22 @@ FEATURES = {
                   "link": GH + "tools/livecheck.py"},
     "gold_digger": {"label": "Keep every run's logs", "set": "checkup",
                     "what": "after every game run its logs and fault reports are kept on labelled shelves (camera, "
-                            "guns, jitter, menus and so on) in your transfer folder, never deleted, and read once a "
-                            "week for anything new",
+                            "guns, jitter, menus and so on) in your transfer folder, never deleted, and read "
+                            "at each regular check-up for anything new",
                     "one_pc": "after every game run its logs and fault reports are kept on labelled shelves (camera, "
-                              "guns, jitter, menus and so on) in a folder on this PC, never deleted, and read once a "
-                              "week for anything new",
+                              "guns, jitter, menus and so on) in a folder on this PC, never deleted, and read at "
+                              "each regular check-up for anything new",
                     "link": GH + "commands/gd.md"},
-    "fullscan": {"label": "Weekly check-up reminder", "set": "checkup",
-                 "what": "one line at the start of a session when the weekly check-up (the logs, research, tool "
-                         "versions, tidiness, then save) is due",
+    "fullscan": {"label": "Check-up reminder", "set": "checkup",
+                 "what": "one line at the start of a session when the regular check-up (the logs, research, tool "
+                         "versions, tidiness, then save) is due (once a week, or once a month if you set that)",
                  "link": GH + "commands/fullscan.md"},
     # lanes-next 2026-11-05: the clash guard took over "fullscan_guard" (the full scan's lock was its first piece).
     "clash_guard": {"label": "No clashes", "set": "everyday",
-                    "what": "things that must not run at the same time (two weekly check-ups, two Lanes installs, two "
+                    "what": "things that must not run at the same time (two check-ups, two Lanes installs, two "
                             "recordings, a second game beside a running one) are kept apart on both your PCs: the "
                             "second is stopped with one line saying what is running where",
-                    "one_pc": "things that must not run at the same time (two weekly check-ups, two Lanes installs, "
+                    "one_pc": "things that must not run at the same time (two check-ups, two Lanes installs, "
                               "two recordings, a second game beside a running one) are kept apart: the second is "
                               "stopped with one line saying what is running",
                     "link": GH + "docs/CLASHES.md"},
@@ -279,18 +280,18 @@ FEATURES = {
                                "no other window is busy and everything is on GitHub, then switches off by itself; it "
                                "never forces",
                        "link": GH + "tools/switch_off.py"},
-    "scan_priority": {"label": "The weekly check-up goes first", "set": "checkup",
-                      "what": "which goes first, the check-up or your work? On: while the weekly check-up runs, the "
+    "scan_priority": {"label": "The check-up goes first", "set": "checkup",
+                      "what": "which goes first, the check-up or your work? On: while the check-up runs, the "
                               "other Claude windows on this PC finish their step, save and wait, and carry on when it "
                               "is done. Off: your work goes first, and windows wait only while the check-up is "
                               "installing something",
                       "link": PROTO_LINK + "48-the-full-scan-goes-first-01100-2026-11-11"},
     "netcheck": {"label": "Network safety check", "set": "checkup",
-                 "what": "once a week, without changing anything, checks this PC's firewall, antivirus, remote "
+                 "what": "at each regular check-up, without changing anything, checks this PC's firewall, antivirus, remote "
                          "logins and Windows updates, and says what changed since last week",
                  "link": GH + "tools/netcheck.py"},
     "spacecheck": {"label": "Forgotten space finder", "set": "checkup",
-                   "what": "once a week, lists what takes space on your drives in three groups (safe to clear, "
+                   "what": "at each regular check-up, lists what takes space on your drives in three groups (safe to clear, "
                            "probably safe, yours to decide); it never deletes anything",
                    "link": GH + "tools/spacecheck.py"},
     "quiet_installs": {"label": "Installs with no Yes click", "set": "tools", "ask_on_update": True,
@@ -303,11 +304,11 @@ FEATURES = {
                           "are noted quietly and kept with the other run logs",
                   "link": PROTO_LINK + "44-the-always-on-collector-lanes-next-2026-11-04"},
     "code_health": {"label": "Code health", "set": "checkup",
-                    "what": "once a week, your own helper programs are read through again and tidied only where it "
+                    "what": "at each regular check-up, your own helper programs are read through again and tidied only where it "
                             "cannot change how they work, after a working copy is saved",
                     "link": GH + "commands/ch.md"},
     "out_of_date": {"label": "Out of Date", "set": "checkup",
-                    "what": "once a week, checks that everything you published on GitHub is as new as the work "
+                    "what": "at each regular check-up, checks that everything you published on GitHub is as new as the work "
                             "behind it, and brings it level",
                     "link": GH + "commands/od.md"},
     "begone_ride": {"label": "VR fault reports", "set": "vr",

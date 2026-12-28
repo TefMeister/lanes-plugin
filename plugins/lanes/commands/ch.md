@@ -13,7 +13,7 @@ health and also add this slash command to the /fullscan function"*. PROTOCOL §3
 Argument: `$ARGUMENTS` — optional. A repo name (`/ch BeG0nE`) to look at only that one. Empty looks at every repo
 `ch.py repos` lists.
 
-**The habit:** it is part of the weekly `/fullscan`. Alone, whenever tools have had a busy week.
+**The habit:** it is part of the regular `/fullscan`. Alone, whenever tools have had a busy week.
 
 ## 0. Rules
 

@@ -391,8 +391,24 @@ Q.in_use = lambda pkg: []
 buf = _io.StringIO()
 with contextlib.redirect_stdout(buf):
     rc = Q.run(["winget:Some.UserApp", "--upgrade"])
+# F-715 (2026-12-27): DLSS Swapper: no update for one person's own copy; the listed version goes in over the old one
+tries = []
+
+
+def no_update(items, limit_min=0):
+    tries.extend(items)
+    return [dict(it, status="ran", exit=2316632080 if it["action"] == "upgrade" else 0) for it in items]
+
+
+Q.order, Q.run_direct = (lambda items, wait_min=0: ({"items": [dict(it, status="ran", exit=-1978335212) for it in items]}, "")), no_update
+over = _io.StringIO()
+with contextlib.redirect_stdout(over):
+    rc2 = Q.run(["winget:Some.UserApp", "--upgrade"])
 Q.ready, Q.order, Q.run_direct, Q.in_use = saved
 said = buf.getvalue()
+check(rc2 == 0 and [(x["action"], bool(x.get("force"))) for x in tries] == [("upgrade", False), ("install", True)]
+      and tries[1].get("version") == tries[0].get("version") and "over the old one" in over.getvalue(),
+      "F-715: no update for one person's copy: the listed version is installed over it (%s)" % tries)
 check(rc == 0 and [d["package"] for d in direct] == ["Some.UserApp"] and "ok   upgrade Some.UserApp" in said
       and "as the user" in said, "F-056: a user-scope program refused by the admin task is done again as the user")
 

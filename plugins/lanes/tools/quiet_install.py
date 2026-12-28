@@ -93,6 +93,9 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 WINGET_USER_SCOPE = {-1978335107, 2316632189}
 # asked for an upgrade, the task (which sees only programs installed for the whole PC) finds none: it is this person's own
 WINGET_NOT_HERE = {-1978335212, 2316632084}
+# F-715 (2026-12-27): an update of a program that says it is installed for this person only, whose maker offers no installer
+# for one person ("No applicable installer found", DLSS Swapper): the listed version is installed over the old one instead
+WINGET_NO_SUCH_INSTALLER = {-1978335216, 2316632080}
 WINGET_NOTHING_TO_DO = {-1978335189: "already up to date", -1978335135: "already installed",
                         2316632107: "already up to date", 2316632161: "already installed"}
 
@@ -545,7 +548,15 @@ def run(argv):
         answers = [a for a in answers if a not in again]
         mine += [{k: a[k] for k in ("action", "package", "version") if a.get(k)} for a in again]
     if mine:
-        answers += run_direct(mine, limit_min)
+        got = run_direct(mine, limit_min)
+        over = [a for a in got if a.get("action") == "upgrade" and a.get("status") == "ran" and a.get("exit") in WINGET_NO_SUCH_INSTALLER]
+        for a in over:
+            print("QUIET INSTALLS: %s: its maker offers no update for one person's own copy, so the listed version is installed "
+                  "over the old one (Windows may ask for a Yes click)." % a.get("package", "?"))
+        if over:
+            got = [a for a in got if a not in over] + run_direct(
+                [dict({k: a[k] for k in ("package", "version") if a.get(k)}, action="install", force=True) for a in over], limit_min)
+        answers += got
         how.append("%d as the user" % len(mine) if theirs else "the ordinary way")
     how = "; ".join(how) or "by the program itself"
     if own:

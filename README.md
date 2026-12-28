@@ -62,7 +62,7 @@ any of them later. This list grows with every Lanes version that adds something 
 
 ### 3. Keeping your tools up to date
 
-- **Weekly tool reminder:** one line when the weekly check for newer tools is due.
+- **Tool check reminder:** one line when the regular check for newer tools is due (once a week, or once a month if you set that).
 - **Lanes updates itself:** new versions install in the background, never during a game or a test, and only when
   they carry our signature.
 - **Two checks on every download:** exactly the version on our list, and nothing found by your virus scanner; anything
@@ -81,12 +81,12 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Installs with no Yes click:** one Windows Yes, once, so nothing waits for a click while you are away; only for
   programs on our signed list.
 
-### 4. The weekly check-up
+### 4. The regular check-up
 
 - **Live checker beside game runs:** says at once when a game shows an error, freezes or stops logging.
 - **Keep every run's logs:** every run's logs kept on labelled shelves and read for anything new.
-- **Weekly check-up reminder:** one line when the check-up is due.
-- **The weekly check-up goes first:** other windows save and wait while it runs.
+- **Check-up reminder:** one line when the check-up is due (once a week, or once a month if you set that).
+- **The check-up goes first:** other windows save and wait while it runs.
 - **Network safety check:** firewall, antivirus, remote logins and Windows updates checked, nothing changed.
 - **Forgotten space finder:** what fills your drives, in three groups; it never deletes.
 - **Every game run noted:** load, temperature, hangs and crashes of every run, kept quietly.
@@ -195,10 +195,10 @@ After that come the commands below, which you type in any session.
 | `/od` | Out of Date | Makes sure everything you published on GitHub is as new as the work behind it: rebuilds and publishes downloads older than their program, gives a tool with no download one, and brings descriptions, front pages and the tool and skills pages up to date. Runs before `/gu`. |
 | `/fixround` | Fix round | Works the Lanes fault queue: checks which faults are already fixed, fixes the rest with a test each, and releases them. Only you start it: until you do, every session start and end says how many Lanes faults wait. Faults in a game go straight onto that game's board as work instead. |
 | `/keeper` | Keeper | The Keeper's round. With the Keeper extra on, the session that builds never uploads: it saves its steps and hands them over. The Keeper (a helper session that is opened only while there is a job) uploads them, then brings the front page, the index and the downloads up to date and runs the regular check-ups. |
-| `/gu` | GitHub Update | The weekly tool check: brings your tools up to date both ways, flags new releases of outside tools and feeds lessons into the tools. |
+| `/gu` | GitHub Update | The regular tool check: brings your tools up to date both ways, flags new releases of outside tools and feeds lessons into the tools. |
 | `/gd` | Gold Digger | Reads the logs and reports every run leaves behind, shelf by shelf (camera, guns, jitter, menus...), and hands the few new facts to the notes. Every run's logs are kept on those shelves by themselves. |
 | `/ch` | Code health | Re-reads your own tools with the Inspector on and tidies only what cannot change how they work, after saving a working copy of everything to GitHub and a backup folder. |
-| `/fullscan` | Full Scan | The weekly check-up in one go: Gold Digger, research, Out of Date, the tool check, code health and the tidiness pass, then everything saved, with install questions left to the end. |
+| `/fullscan` | Full Scan | The regular check-up in one go: Gold Digger, research, Out of Date, the tool check, code health and the tidiness pass, then everything saved, with install questions left to the end. |
 | `/gates` | Gate Board | Shows the work board. |
 | `/gate-watch` | Gate Watch | Tells you when another session finishes something. |
 | `/ideas` | Ideas | Files the ideas you jotted down, onto the right project. |
@@ -280,7 +280,7 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
   running, so you know if Claude Code can be closed.
 - **Every session summary is kept,** dated, in its own folder per project, and pushed to a private repo
   if you have one. When a problem keeps coming back, sessions search the old summaries first.
-- **A weekly tool check, `/lanes:gu` (new in 0.67.0).** Brings everything you rely on up to date: newer
+- **A regular tool check, `/lanes:gu` (new in 0.67.0).** Brings everything you rely on up to date: newer
   versions of your own tools come down or go up, two copies of a tool are put back in step, outside tools with
   a new release are listed with what is new (installed only on your yes), and lessons noted while driving games
   go into the tools. Since 0.69.0 it also checks your public repos' descriptions and front pages, and rewrites
@@ -348,7 +348,7 @@ to learn any of it up front: the sessions follow it for you, and you can switch 
   marked as standing still or jumping on screen. Offered once.
 - **Out of Date, `/od` (0.94.0).** Finds what you published on GitHub that is older than the work behind it: a
   download older than its program, a tool with no download, a page or description behind, and brings each level.
-  The weekly full scan runs it before the tool check. Grip Zones joins the optional apps.
+  The full scan runs it before the tool check. Grip Zones joins the optional apps.
 - **More tools, each one optional (0.92.0 and 0.93.0).** Setup and the next update offer, with tick boxes,
   nine tools by other makers (a recorder for what the headset shows, a frame-rate graph inside the headset,
   connectors that take one frame of a game apart, and more) and our own apps and libraries: Window View (your
@@ -484,7 +484,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.143.0`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.143.1`, public, in daily use |
 
 ## Modding games?
 

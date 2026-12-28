@@ -144,6 +144,47 @@ check("a commit that names the page is refused",
       shell("GR", 'cd "%s" && git add status/visceral-re8-vr.md && git commit -m x' % BOARD.replace("\\", "/"))[0] == 2)
 check("a commit of something else on the board passes, also when it reads the page",
       shell("GR", 'cd "%s" && cat status/visceral-re8-vr.md; git add FAULTS.md && git commit -m x' % BOARD.replace("\\", "/"))[0] == 0)
+# F-659 (0.143.1): 2026-12-25, 20:54: a claimed game's board page was written from another window, by the shell
+GAME = os.path.join(ROOT, "visceral-re8-vr").replace("\\", "/")
+BRD = BOARD.replace("\\", "/")
+for what, cmd in [
+        ("a redirect into the claimed game's board page", 'echo "- row" >> "%s/status/visceral-re8-vr.md"' % BRD),
+        ("... behind a cd", 'cd %s && printf "x\\n" > next/visceral-re8-vr.md' % BRD),
+        ("sed -i on it", "sed -i 's/a/b/' %s/status/visceral-re8-vr.md" % BRD),
+        ("a copy over it", "cp /tmp/new.md %s/status/visceral-re8-vr.md" % BRD),
+        ("saving it with Lanes' own tool", 'python ~/tools/gitsave.py save %s -m "x" -- status/visceral-re8-vr.md' % BRD),
+        ("a copy into the game's folder", "cp build/a.dll %s/mod/a.dll" % GAME),
+        ("tee into it", "make 2>&1 | tee %s/log.txt" % GAME),
+        ("deleting in it", "rm -f %s/mod/a.dll" % GAME)]:
+    rc, out = shell("GR", cmd)
+    check("refused from another window: " + what, rc == 2 and "visceral-re8-vr" in out)
+    check("... and passes from the claiming one", shell("PD", cmd)[0] == 0)
+rc, out = run({"hook_event_name": "PreToolUse", "tool_name": "PowerShell", "session_id": "GR", "cwd": "C:/",
+               "tool_input": {"command": "Set-Content -Path '%s/status/visceral-re8-vr.md' -Value 'x'" % BRD}})
+check("refused from another window: PowerShell's Set-Content", rc == 2)
+for what, cmd in [
+        ("reading it", "cat %s/status/visceral-re8-vr.md | head -5; grep -n 'a > b' %s/mod/x.cpp 2>/dev/null" % (BRD, GAME)),
+        ("copying out of it", "cp %s/mod/a.dll ./a.dll" % GAME),
+        ("its text put somewhere else", "sed -n 1,5p %s/status/visceral-re8-vr.md > /tmp/x.txt" % BRD),
+        ("a copy of it on a scratch folder", "cp -r x C:/Temp/visceral-re8-vr/"),
+        ("another game's page", "echo x >> %s/status/the-darkness-vr.md" % BRD),
+        ("a new note in its inbox", "echo x > %s/modding-notes/inbox/2026-12-28-gr-shell.md" % GAME),
+        ("a commit message that mentions a write", "git commit -m 'sed -i > %s/status/visceral-re8-vr.md'" % BRD)]:
+    rc, out = shell("GR", cmd)
+    check("passes: " + what, rc == 0 and "PROJECT GUARD" not in out)
+inside = "python - <<'E'\nopen('%s/status/visceral-re8-vr.md', 'w').write('x')\nE" % BRD
+rc, out = shell("GR", inside)
+check("a program that writes from inside: let through, and told who holds the game", rc == 0 and "claimed by another window" in out)
+check("... once", "claimed" not in shell("GR", inside)[1])
+check("a shell write takes no hold", shell("GR", "echo x > D:/clones/the-darkness-vr/a.txt")[0] == 0 and edit("PD", DARK)[0] == 0)
+# F-660 (2026-12-25): a time limit that ran out in one window ended the game another window had started
+ENV["LANES_PG_ANY_OS"] = "1"
+for cmd in ("timeout 100 python x.py", "cd a && timeout -k 5 100 ./run.sh", "FOO=1 timeout $T make", 'bash -c "timeout 5 x"'):
+    rc, out = shell("GR", cmd)
+    check("refused: " + cmd, rc == 2 and "time limit" in out)
+for cmd in ("grep -rn 'timeout 5 cat' .", "python x.py --timeout 5", "cmd //c timeout /t 5", 'git commit -m "no timeout 5 any more"',
+            "curl --connect-timeout 5 http://x"):
+    check("passes: " + cmd, shell("GR", cmd)[0] == 0)
 note = os.path.join(INBOX, "2026-12-24-gr-new.md")
 check("a NEW inbox note is welcome", edit("GR", note)[0] == 0)
 with open(note, "w", encoding="utf-8") as f:

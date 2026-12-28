@@ -187,7 +187,7 @@ ROWS = {
     "hook:compact-hook.py": PER_SESSION, "hook:inspector-hook.py": PER_SESSION,
     "hook:pd-guard.py": free("is itself a guard (the /pd lock)"),
     "hook:git-queue.py": free("is itself a guard (one git write at a time on a PC)"),
-    "hook:project-guard.py": free("is itself a guard (one session writes into a game's files at a time)"),
+    "hook:project-guard.py": free("is itself a guard (one session writes into a game's files at a time; no `timeout` in Git Bash)"),
     "hook:lane-claim-guard.py": free("is itself a guard (the live claim)"),
     "hook:skill-lane-guard.py": free("is itself a guard (the same checks when a skill is started)"),
     "hook:update-hold-guard.py": free("is itself a guard (holds Lanes updates during a test)"),

@@ -87,6 +87,22 @@ def main():
     check(len(passes) == 2, "after a pass throws, the rider runs the next one")
     check(any("one pass failed, carrying on" in s for s in said), "the failed pass is written to the rider's log")
 
+    # F-692 (0.143.1): a long filing goes on beside the looking; the rider "stopped" for minutes when a game closed
+    import threading
+    go_on, order = threading.Event(), []
+    R.file_one = lambda *a, **k: order.append("filing") or go_on.wait(20) or "filed"
+    R.save_reports = lambda now, filed_now: order.append("saved")
+    r1 = os.path.join(logs, "long_run.ghl")
+    open(r1, "w").write("game=x\n")
+    announced, filed, began = set(), set(), __import__("time").time()
+    R.file_beside([(tool, r1, "x")], announced, filed, began)
+    R.file_beside([(tool, r1, "x")], announced, filed, began)
+    check(__import__("time").time() - began < 5 and R.filing(), "a filing that takes minutes does not hold the rider")
+    check(order == ["filing"], "... and the same log is not filed twice meanwhile")
+    go_on.set()
+    R._filing[0].join(20)
+    check(order == ["filing", "saved"] and not os.path.exists(r1) and not R.filing(), "it is put away and saved when it is done")
+
     # F-628 (0.141.1): when nobody can say whether a feature is on, the two that upload and delete count as off
     R.feature_on, asked = real_feature_on, []
 

@@ -16,7 +16,10 @@ called by lane-claim.sh): a /pd that had saved and released RE4 still blocked th
 
 Wired: PreToolUse Write|Edit|MultiEdit|NotebookEdit (via tool-guards.py), UserPromptSubmit (via prompt-guards.py,
 for "take over"), SessionEnd (hooks.json). Shell commands are read only for a `git commit` inside a held project
-(0.135.10, F-088): a build or copy is fuzzy to tell from text, a commit is not. Only with the extra `project_guard` on. Never fails closed.
+(0.135.10, F-088) and, since 0.143.1 (F-659), for a plain write into one: a redirect, tee, sed -i, cp, mv, rm, Set-Content and
+their kin, gitsave.py save. A program that writes from inside (Python) cannot be read for certain: there the window is only told who
+holds the game. A shell command never TAKES a hold. Also here (F-660): Git Bash's `timeout N`, which can end another window's game.
+Only with the extra `project_guard` on. Never fails closed.
 """
 import json
 import os
@@ -124,6 +127,11 @@ def release_session(sid):
     except OSError:
         return
     for n in names:
+        if n.startswith("told-%s-" % re.sub(r"\W", "", sid)[:12]):
+            try:
+                os.remove(os.path.join(HOLD_DIR, n))
+            except OSError:
+                pass
         h = read_hold(n[:-5]) if n.endswith(".json") else None
         if h and h.get("session") == sid:
             try:
@@ -238,8 +246,145 @@ def commit_dirs(command, cwd):
     return out
 
 
+# F-660 (2026-12-25): when Git Bash's `timeout 100 ...` ran out in the Lanes window, Village, started by the /lm window, ended in
+# the same second with Git Bash's stop signal: it ends every program whose PARENT number is in its family, and Windows gives
+# numbers out again.
+TIME_LIMIT = re.compile(r"(?:^|[;&|(\n]|\b(?:then|do|else|exec|sudo|env|time|nohup)\s)\s*(?:\w+=\S*\s+)*(?:\S*/)?timeout(?:\.exe)?"
+                        r"\s+(?:-\S+\s+(?:[A-Z]+\s+)?)*[\d$\"]")
+COPIES = ("cp", "mv", "copy", "move", "copy-item", "move-item", "cpi", "mi", "install")
+SETS = ("set-content", "add-content", "out-file", "new-item", "sc", "ac", "clear-content", "tee-object")
+REMOVES = ("rm", "del", "remove-item", "ri", "rmdir", "truncate", "touch", "mkdir")
+VALUE_FLAGS = ("-value", "-encoding", "-itemtype", "-type", "-m", "-t", "-e", "-s")     # their next word is no path
+NOWHERE = ("/dev/", "$null", "nul", "&")
+SCRATCH = re.compile(r"[\\/](?:te?mp|scratchpad)[\\/]", re.I)
+WRITES_INSIDE = re.compile(r"""["'][wax]b?\+?["']|write_text|write_bytes|\.write\(|writeFile|shutil\.|os\.(?:remove|replace|rename|unlink)""")
+
+
+def words_of(seg):
+    """[(word, is it an operator)] of one simple command; quotes hold a word together"""
+    out = []
+    for m in re.finditer(r"""(\d?>>?&?\d?)|((?:"[^"]*"|'[^']*'|[^\s"'>])+)""", seg):
+        out.append((m.group(1), True) if m.group(1) else (re.sub(r"[\"']", "", m.group(2)), False))
+    return out
+
+
+def written_to(command, cwd, powershell=False):
+    """the paths a shell command clearly writes, changes or takes away; what cannot be read for certain is left out"""
+    import cmd_text
+    here, out = cwd or "", []
+
+    def full(p):
+        return p if re.match(r"^([A-Za-z]:|/|\\\\|~|\$)", p) else os.path.join(here, p)
+    text = cmd_text.HERE_STRING.sub(" ", cmd_text.HEREDOC.sub(cmd_text._heredoc, command))
+    segs = [text[a:b] for a, b, _sep, _q in cmd_text._parts(text, powershell)]
+    for m in cmd_text.WRAPPED.finditer(text):               # bash -c "...", cmd /c "..."
+        inner = m.group(m.lastindex or 1) or ""
+        segs += [inner[a:b] for a, b, _sep, _q in cmd_text._parts(inner, powershell)]
+    for seg in segs:
+        m = CD_RE.match(seg)
+        if m:
+            here = full(m.group(1).strip("\"'"))
+            continue
+        words = words_of(seg)
+        for (w, op), (after, after_op) in zip(words, words[1:]):
+            if op and "&" not in w and not after_op and not after.lower().startswith(NOWHERE):
+                out.append(full(after))
+        plain, skip = [], False
+        for i, (w, op) in enumerate(words):
+            if op or skip or (i and words[i - 1][1]):
+                skip = False
+            elif w.startswith("-") and plain:
+                skip = w.lower() in VALUE_FLAGS
+                if w.startswith("-i") and os.path.basename(plain[0]) == "sed":
+                    plain[0] = "sed -i"
+            else:
+                plain.append(w)
+        while plain and re.match(r"\w+=|(?:sudo|env|command|then|do|else)$", plain[0]):
+            plain.pop(0)
+        name = os.path.basename(plain[0]).lower() if plain else ""
+        args = plain[1:]
+        if name in COPIES and len(args) > 1:
+            out += [full(x) for x in (args if name.startswith("m") else args[-1:])]
+        elif name == "sed -i":
+            out += [full(x) for x in args[1:]]
+        elif name in SETS:
+            out += [full(x) for x in args[:1]]
+        elif name == "tee" or name in REMOVES:
+            out += [full(x) for x in args]
+        elif any(x.endswith("gitsave.py") for x in plain) and "save" in plain:
+            repo = plain[plain.index("save") + 1:][:1]
+            at = [i for i, (w, op) in enumerate(words) if w == "--"]
+            paths = [w for w, op in words[at[0] + 1:] if not op] if at else [""]
+            out += [os.path.join(full(repo[0]), x) for x in paths] if repo else []
+    root = os.path.expanduser(conf("root") or "").replace("\\", "/").rstrip("/").lower()
+    return [p for p in out if not SCRATCH.search(p) or (root and p.replace("\\", "/").lower().startswith(root + "/"))]
+
+
+def held_by_other(project, sid):
+    h = read_hold(project)
+    return h if h and h.get("session") != sid and time.time() - h.get("last", 0) < HOLD_H * 3600 and not window_gone(h) else None
+
+
+def on_shell_write(command, cwd, sid, powershell):
+    """2 = a plain write into a game another window holds; a fuzzy one is let through, with a word about who holds it (F-659)"""
+    names = projects()
+    for path in written_to(command, cwd, powershell):
+        game = board_game(path)
+        h = claimed_by_other(game, sid) if game else None
+        if h:
+            return say_claimed(game, h)
+        project = None if game else project_of(path, names)
+        new_note = "inbox" in re.split(r"[\\/]+", path.lower())[:-1] and not os.path.exists(path)
+        h = held_by_other(project, sid) if project and not new_note else None
+        if h:
+            sys.stderr.write(
+                "PROJECT GUARD: another session on this PC is working on %s (since %s), and this command writes into its files. "
+                "Leave it to that session, put a note in a NEW file in its modding-notes/inbox, or ask the person: typing "
+                "\"take over %s\" hands it to this session.\n" % (project, h.get("since_iso", "?"), project))
+            return 2
+    if WRITES_INSIDE.search(command):
+        named = {m.group(2).lower() for m in BOARD_FILE.finditer(command)} | {
+            s.lower() for s in re.split(r"[\\/\s\"']+", command) if s.lower() in names}
+        for project in sorted(named):
+            h = claimed_by_other(project, sid)
+            if h and tell_once(project, sid, h):
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext":
+                      "PROJECT GUARD: %s is claimed by another window on this PC (%s, since %s). This command names it and writes "
+                      "files from inside a program, which the guard cannot read. If it changes that game's files, its board page or "
+                      "its saved prompt: do not go on with it, leave a NEW note in the game's modding-notes/inbox instead."
+                      % (project, h["claim"], h.get("since_iso", "?"))}}))
+                break
+    return 0
+
+
+def tell_once(project, sid, h):
+    """the word about who holds a game is said once per window and claim"""
+    note = os.path.join(HOLD_DIR, "told-%s-%s.txt" % (re.sub(r"\W", "", sid)[:12], project))
+    try:
+        if os.path.exists(note) and os.path.getmtime(note) >= h.get("since", 0):
+            return False
+        os.makedirs(HOLD_DIR, exist_ok=True)
+        with open(note, "w", encoding="utf-8") as f:
+            f.write(h.get("since_iso", ""))
+    except OSError:
+        pass
+    return True
+
+
 def on_shell(data, sid):
     tin = data.get("tool_input") or {}
+    command, powershell = tin.get("command") or "", data.get("tool_name") == "PowerShell"
+    if "timeout" in command and not powershell and (os.name == "nt" or os.environ.get("LANES_PG_ANY_OS")):
+        import cmd_text
+        if TIME_LIMIT.search(cmd_text.runs(command)):
+            sys.stderr.write(
+                "PROJECT GUARD: no `timeout N ...` in Git Bash on Windows: when it runs out it can end a program of another window "
+                "(on 2026-12-25 it ended a running game). Give the limit another way: this tool's own time limit, the command in "
+                "the background, or a limit inside Python (subprocess's timeout=).\n")
+            return 2
+    code = on_shell_write(command, data.get("cwd", ""), sid, powershell)
+    if code:
+        return code
     dirs = commit_dirs(tin.get("command", ""), data.get("cwd", ""))
     if not dirs:
         return 0

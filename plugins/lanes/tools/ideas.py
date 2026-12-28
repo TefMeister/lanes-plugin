@@ -444,27 +444,6 @@ def pull_ideas(ideas):
               "(an idea filed elsewhere since may be missing).")
 
 
-def take_out_killed(a, ctx):
-    """F-522 (2026-12-23): "Left- and right-handed profiles" was killed for every game on 2026-12-05, and the copies
-    already waiting in the projects were still offered. Their copy goes (the page keeps the idea), with a line in
-    decided.md so it is never copied again. {project: [titles]}"""
-    out = {}
-    for page, titles in _killed_by_page(ctx["ideas"]).items():
-        for stem, title in titles:
-            for f in sorted(ctx["root"].glob(f"*/{IDEAS_DIR}/{FRESH}/{stem}.md")):
-                repo = f.parents[2].name
-                if a.repos and repo not in a.repos:
-                    continue
-                if a.commit and repo not in out:
-                    pull_project(ctx["root"] / repo)
-                    if not f.is_file():
-                        continue
-                f.unlink()
-                note_decided(f.parents[1], [f"- {TODAY} killed `{stem}` - {title} (the ideas page says killed)"])
-                out.setdefault(repo, []).append(title)
-    return out
-
-
 def _killed_by_page(ideas):
     return {pf.stem: [(f"{pf.stem}--{slug(i['title'])}", i["title"]) for i in parse_page(pf) if i["killed"]]
             for pf in pages_dir(ideas).glob("*.md")} if pages_dir(ideas).is_dir() else {}
@@ -477,13 +456,67 @@ def note_decided(d, lines):
         f.write("\n".join(lines) + "\n")
 
 
+def left_unsaved(repo_path):
+    """an earlier filing was cut off here: its changes in the ideas folder stand in no saved step (F-677)"""
+    if not (repo_path / ".git").exists() or not (repo_path / IDEAS_DIR).is_dir():
+        return False
+    try:
+        r = hidden.run(["git", "-C", str(repo_path), "status", "--porcelain", "--", IDEAS_DIR], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=PULL_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def sync_one(a, repo_path, ideas_for_it, dead):
+    """One project's share of a sync, saved before the next project is touched. F-677 (2026-12-26): every project was
+    changed first and saved at the very end, so a run that was cut off left 25 projects with changes in no saved step.
+    F-522 (2026-12-23): the copy of an idea that is killed on its page goes, with a line in decided.md, so it is never
+    copied again. True when there was something to do."""
+    d, repo = repo_path / IDEAS_DIR, repo_path.name
+
+    def news():
+        known = known_ids(d)
+        return [x for x in ideas_for_it if x["stem"] not in known]
+
+    def killed():
+        return [f for f in sorted((d / FRESH).glob("*.md")) if f.stem in dead] if (d / FRESH).is_dir() else []
+
+    left = a.commit and left_unsaved(repo_path)
+    if not left and not news() and not killed():
+        return False
+    if a.commit:
+        pull_project(repo_path)          # 0.135.2 (F-071): what another PC filed meanwhile is known after this
+    new, gone = news(), killed()
+    for f in gone:
+        f.unlink()
+        note_decided(d, [f"- {TODAY} killed `{f.stem}` - {dead[f.stem]} (the ideas page says killed)"])
+    for x in new:
+        (d / FRESH).mkdir(parents=True, exist_ok=True)
+        if not (d / "README.md").is_file():
+            write(d / "README.md", README)
+        write(d / FRESH / f"{x['stem']}.md",
+              f"# {x['title']}\n\nOrder: {x['order']}\nFrom: the ideas repo, {x['where']}, copied {TODAY}\n"
+              + ("Shared: yes\n" if x["shared"] else "") + f"\n{x['body']}\n")
+    if new:
+        print(f"{repo}: {len(new)} new idea(s) -> ideas/fresh/", flush=True)
+    if gone:
+        print(f"{repo}: {len(gone)} killed idea(s) taken off its list: {'; '.join(dead[f.stem] for f in gone)}", flush=True)
+    if left:
+        print(f"{repo}: changes an earlier filing left unsaved are saved now", flush=True)
+    if a.commit and (new or gone or left):
+        git_commit(repo_path, "ideas: " + ", ".join(
+            ([f"{len(new)} fresh from the ideas repo"] if new else [])
+            + ([f"{len(gone)} killed idea(s) taken off the list"] if gone else [])
+            + (["what an earlier filing left unsaved"] if left else [])))
+    return bool(new or gone or left)
+
+
 def cmd_sync(a, ctx):
     ideas, root = ctx["ideas"], ctx["root"]
     pull_ideas(ideas)
     pdir, url = pages_dir(ideas), web_url(ideas)
-    wanted, changed, everyone = set(a.repos), {}, None
-    gone = take_out_killed(a, ctx)
-    levelled = set(gone)
+    wanted, todo, everyone = set(a.repos), {}, None
     for page_no, (page, targets) in enumerate(read_map(ideas).items()):
         pf = pdir / f"{page}.md"
         if not targets or not pf.is_file():
@@ -492,38 +525,25 @@ def cmd_sync(a, ctx):
         if shared:
             everyone = everyone if everyone is not None else every_active_project(ctx)
             targets = everyone
+        where = f"`{pf.parent.name}/{page}.md`" + (f" (<{url}/blob/main/{pf.parent.name}/{page}.md>)" if url else "")
         for n, idea in enumerate(parse_page(pf)):
             if idea["decided"]:
                 continue
-            stem = f"{page}--{slug(idea['title'])}"
+            one = {"stem": f"{page}--{slug(idea['title'])}", "title": idea["title"], "body": idea["body"],
+                   "order": page_no * 1000 + n, "where": where, "shared": shared}
             for repo in targets:
-                if (wanted and repo not in wanted) or not (root / repo).is_dir():
-                    continue
-                if a.commit and repo not in levelled:
-                    pull_project(root / repo)
-                    levelled.add(repo)
-                d = root / repo / IDEAS_DIR
-                if stem in known_ids(d):
-                    continue
-                (d / FRESH).mkdir(parents=True, exist_ok=True)
-                if not (d / "README.md").is_file():
-                    write(d / "README.md", README)
-                where = f"`{pf.parent.name}/{page}.md`" + (f" (<{url}/blob/main/{pf.parent.name}/{page}.md>)" if url else "")
-                write(d / FRESH / f"{stem}.md",
-                      f"# {idea['title']}\n\nOrder: {page_no * 1000 + n}\n"
-                      f"From: the ideas repo, {where}, copied {TODAY}\n"
-                      + ("Shared: yes\n" if shared else "") + f"\n{idea['body']}\n")
-                changed.setdefault(repo, []).append(idea["title"])
-    for repo, titles in changed.items():
-        print(f"{repo}: {len(titles)} new idea(s) -> ideas/fresh/")
-        if a.commit:
-            git_commit(root / repo, f"ideas: {len(titles)} fresh from the ideas repo")
-    for repo, titles in gone.items():
-        print(f"{repo}: {len(titles)} killed idea(s) taken off its list: {'; '.join(titles)}")
-        if a.commit and repo not in changed:
-            git_commit(root / repo, f"ideas: {len(titles)} killed idea(s) taken off the list")
-    if not changed and not gone:
+                todo.setdefault(repo, []).append(one)
+    dead = {stem: title for titles in _killed_by_page(ideas).values() for stem, title in titles}
+    has_dead = {f.parents[2].name for f in root.glob(f"*/{IDEAS_DIR}/{FRESH}/*.md") if f.stem in dead}
+    did = False
+    for repo in sorted(set(todo) | has_dead | wanted):
+        if (wanted and repo not in wanted) or not (root / repo).is_dir():
+            continue
+        did = sync_one(a, root / repo, todo.get(repo, []), dead) or did
+    if not did:
         print("ideas.py sync: nothing new")
+    elif not a.commit:
+        print("ideas.py sync: written, NOT saved: the same with --commit saves it")
 
 
 def cmd_list(a, ctx):
@@ -653,7 +673,9 @@ def main():
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import clash
-            clash.step("ideas")
+            # F-663: the lock is held while this runs, not to the end of the window: an /lm kept every other window from
+            # filing for three hours. A typed /lanes:ideas holds it for its whole round and gives it back itself.
+            clash.step("ideas", while_running=True)
         except ImportError:
             pass
     {"waiting": cmd_waiting, "issues": cmd_issues, "clear": cmd_clear, "sync": cmd_sync,

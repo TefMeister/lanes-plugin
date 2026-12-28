@@ -172,7 +172,9 @@ def status(as_json):
                       "latest": latest or None, "newer": is_newer(latest, have),
                       "registered": registered(kind) is not None, "folder": app_dir(kind)}
     rows["re"]["dotnet10_sdk"] = OFFLINE or dotnet10()
-    rows["games"] = load_games()
+    games = load_games()
+    gone = [g for g in list(games) if not still_there(games, g)]
+    rows["games"] = games
     if as_json:
         print(json.dumps(rows, indent=1))
         return 0
@@ -187,6 +189,8 @@ def status(as_json):
         say(line)
     if not rows["re"]["dotnet10_sdk"]:
         say("RE Engine MCP needs the .NET 10 SDK, which this PC does not have yet.")
+    for game in gone:
+        say(f"No longer in a game: {game} (its files are gone: the game was cleaned or installed again). Taken off the list.")
     for game, g in rows["games"].items():
         say(f"In a game: {g['kind']} plugin in {game} ({len(g['files'])} files"
             + (", dumper mode ON" if g.get("dumper") else "") + ").")
@@ -299,6 +303,19 @@ def load_games():
         return {}
 
 
+def still_there(games, key):
+    """F-698: is our plugin really in this game? The list alone said yes for a game that had been installed afresh. When
+    its files are gone, the entry goes too."""
+    g = games.get(key)
+    if not g:
+        return False
+    if any(os.path.isfile(p) for p in g.get("files", [])):
+        return True
+    del games[key]
+    save_games(games)
+    return False
+
+
 def save_games(games):
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(GAMES_FILE, "w", encoding="utf-8") as f:
@@ -314,7 +331,7 @@ def game_re(game_dir, mode):
     has_cs = os.path.isfile(os.path.join(game_dir, RE_CSHARP_MARK))
     games = load_games()
     if mode == "check":
-        held = key in games
+        held = still_there(games, key)
         say(f"REFramework: present. C# support (csharp-api.zip): {'present' if has_cs else 'MISSING'}. "
             f"RE Engine MCP plugin: {'in the game' if held else 'not in the game'}.")
         return 0
@@ -411,7 +428,7 @@ def game_uevr(exe, mode, dumper):
     games = load_games()
     if mode == "check":
         say(f"UEVR profile for {stem}: {'present' if os.path.isdir(os.path.dirname(plugdir)) else 'none yet'}. "
-            f"UEVR-MCP plugin: {'in place' if key in games else 'not in place'}.")
+            f"UEVR-MCP plugin: {'in place' if still_there(games, key) else 'not in place'}.")
         return 0
     if mode == "remove":
         return remove_listed(games, key)

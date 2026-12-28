@@ -24,7 +24,7 @@ out=$(bash "$HERE/../../hooks/talk-rule"); check "${#out}" 0 "the talk-rule hook
 "$PY" "$FE" is-on talk_rule; check $? 0 "on switches it on"
 out=$(bash "$HERE/../../hooks/talk-rule"); case "$out" in *TALK*) check 0 0 "";; *) check 1 0 "the hook speaks once it is on";; esac
 out=$("$PY" "$FE" ask --json); check $? 0 "a new install has setup questions"
-case "$out" in *update_safety*"Goes well with: Weekly tool reminder"*) check 0 0 "";; *) check 1 0 "update safety is asked, paired with the weekly reminder";; esac
+case "$out" in *update_safety*"Goes well with: Tool check reminder"*) check 0 0 "";; *) check 1 0 "update safety is asked, paired with the weekly reminder";; esac
 case "$out" in *"https://github.com/TefMeister/BeG0nE"*) check 0 0 "";; *) check 1 0 "every choice carries its read-more link";; esac
 "$PY" "$FE" is-on update_safety; check $? 1 "a new install starts with the test builds off"
 "$PY" "$FE" off all >/dev/null

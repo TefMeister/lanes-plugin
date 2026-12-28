@@ -76,6 +76,9 @@ check("... and the end says it closed first, then crashed on the way out",
       any(l.startswith("DONE: closed, then crashed on the way out") for l in quit_))
 play = run([(3, {"has_window": True}), (20, {"has_window": True, "dialogs": [(9, "Windows crash reporter", "x")]})])
 check("a crash box while the window is still there stays a FAIL", any(l.startswith("DIALOG FAIL pid 9") for l in play))
+on_off = run([(t, {"hung": t % 2 == 0, "busy": True}) for t in range(3, 60)])
+check("F-669: a window that goes quiet and answers in turn while the game works: one line in the whole run",
+      [l.split(":")[0] for l in on_off if l.startswith("HUNG")] == ["HUNG note"])
 short = run([(3, {"hung": True}), (6, {"hung": False})])
 check("a 3-second stall (loading) is not a hang", not any(l.startswith("HUNG") for l in short))
 nolog = run([(3, {"log_ok": None})])

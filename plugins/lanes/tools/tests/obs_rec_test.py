@@ -219,8 +219,84 @@ fresh = Obs(sounds={"Desktop Audio": False, "Mic/Aux": False, R.SRC_AUDIO: False
 check(R.only_game_sound(fresh) == ["Desktop Audio", "Mic/Aux"] and not fresh.sounds[R.SRC_AUDIO], "a microphone and the desktop's sound are muted, the game's is not")
 check(R.only_game_sound(fresh) == [] and len(fresh.did) == 2, "... once")
 check("cannot be muted" in leaves(R.only_game_sound, Obs(sounds={"Mic/Aux": False}, stubborn=("Mic/Aux",))), "one that stays loud stops the recording")
-check(src.index("only_game_sound(cl)\n") < src.index("start_ms = start_recording(cl)\n    if sim"), "looked at before every recording starts")
+check(src.index("only_game_sound(cl)\n") < src.index("return folder, MIRROR_LABEL") and src.index(
+      "= point_all(cl") < src.index("start_ms = start_recording(cl)\n            break"), "looked at before every recording starts")
 check(R.apply_options(["start", "g.exe", "begone", "--by", "rider"]) == ["start", "g.exe", "begone"] and R.STARTED_BY == "rider", "the rider says that it asked")
+
+# ----- 0.143.1 (F-675): an OBS that refuses to record is closed, its box with it, and started afresh once -----
+R.STARTED_BY = "hand"
+
+
+class Refuses(Obs):
+    def start_record(self):
+        self.did.append("start")
+
+
+R.START_CHECKS, R.obs_running, R.REC_ROOT = 2, (lambda: True), T
+R.ensure_setup = lambda cl, state: None
+R.point_all = lambda cl, exe, label, project, cls, also: (T, also)
+R.start_guard = lambda: ran.append(["guard"])
+R.start_sim_watch = lambda exe: None
+R.obs_pids = lambda: [4242]
+real_ensure = R.ensure_obs
+
+
+def with_obs(*lineup, ours=True):
+    """each start of OBS gives the next one of the line-up"""
+    line, given = list(lineup), []
+
+    def ensure(state):
+        given.append(line.pop(0))
+        state.update({"we_started_obs": True, "obs_pid": 4242} if ours else {})
+        R.connect = lambda: given[-1]
+        return given[-1]
+    R.ensure_obs = ensure
+    ran.clear()
+    return given
+
+
+R.save_state({})
+good = Obs()
+given = with_obs(Refuses(), good)
+check(leaves(R._start, "game.exe", "clip", "g") == "" and len(given) == 2 and good.recording, "the second, fresh OBS records")
+check(any("taskkill" in a[0] and "4242" in a for a in ran), "the one that refused is closed, and its box with it")
+R.save_state({})
+given = with_obs(Refuses(), Refuses(), Obs())
+said = leaves(R._start, "game.exe", "clip", "g")
+check(len(given) == 2 and "no box stays" in said and sum("taskkill" in a[0] for a in ran) == 2, "refused twice: closed, said, no third try (%s)" % said[-50:])
+R.save_state({})
+given = with_obs(Refuses(), Obs(), ours=False)
+said = leaves(R._start, "game.exe", "clip", "g")
+check(len(given) == 1 and "left alone" in said and not any("taskkill" in a[0] for a in ran), "an OBS opened by hand is not closed for it")
+
+# ----- 0.143.1 (F-670): a clip and the automatic working video never end each other -----
+R.game_running = lambda exe: True
+one = Obs()
+with_obs(one, one, one, one)
+R.save_state({})
+R.STARTED_BY = "rider"
+R._start("game.exe", "begone", "g")
+R.STARTED_BY = "hand"
+one.did.clear()
+R.cmd_stop(), R.cmd_done()
+check(not one.did and R.load_state()["recording"]["by"] == "rider", "`stop` and `done` by hand leave the working video on")
+R.apply_options(["--size", "3440x1440", "--mbps", "40"])
+R._start("game.exe", "sky", "g")
+rec = R.load_state()["recording"]
+check(one.did == ["stop", "start"] and rec["label"] == "sky" and rec["by"] == "hand", "a clip asked for takes over (%s)" % one.did)
+check(rec["again"] == ["--size", "3440x1440", "--fps", "60", "--mbps", "40"], "how it was asked for is kept for the guard's restart (%s)" % rec["again"])
+R.STARTED_BY = "rider"
+one.did.clear()
+R.cmd_stop(), R.cmd_done()
+check(not one.did and one.recording, "the rider does not end the clip")
+R.STARTED_BY = "hand"
+R.cmd_stop()
+rec = R.load_state()["recording"]
+check(one.did == ["stop", "start"] and rec["by"] == "rider" and rec["label"] == "begone", "after the clip the working video goes on")
+R.cmd_stop(whoever=True)
+check(not one.recording and "recording" not in R.load_state(), "the guard ends whatever runs when the game is gone")
+check('(rec.get("again") or [])' in src, "the guard starts it as it was asked for")
+R.VIDEO_W, R.VIDEO_H, R.REC_MBPS, R.STARTED_BY = 1280, 720, None, "hand"
 
 # 0.119.0: size, frame rate and a fixed bitrate (Developer PC 2026-11-20, the sky's grain lost at 720p with the presets)
 check(R.rate_settings() == [], "no --mbps: the preset stays")

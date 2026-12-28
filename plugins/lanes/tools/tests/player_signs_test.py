@@ -84,5 +84,14 @@ _s = P.judge(_cfg, "alive: frame 1, pawn none\nalive: frame 9, pawn yes, paused 
 check("F-361: the in-play line is found", _s["ready"] is True and "frame 9" in _s["ready_line"])
 check("F-361: not in play yet = False", P.judge(_cfg, "alive: frame 1, pawn none\n")["ready"] is False)
 check("F-361: no ready line in player.json = None", P.judge({"health": "x (\\d+)"}, "x 5\n")["ready"] is None)
+# F-686 (0.143.1): a watch armed again on a game in play finds the line that came before it
+with open(log, "w", encoding="utf-8") as f:
+    f.write("alive: frame 1, pawn none\nalive: frame 9, pawn yes\n" + "x" * 50 + "\n")
+    was = f.tell()
+    f.write("alive: frame 99, pawn yes\n")
+_cfg["log"] = log
+check("F-686: the in-play line before the watch began is found", "frame 9," in P.ready_before(_cfg, was))
+check("F-686: none before it, none given", P.ready_before(_cfg, 10) == "" and P.ready_before({"log": log}, was) == ""
+      and P.ready_before(dict(_cfg, log=log + ".no"), was) == "")
 print("\n%s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

@@ -89,9 +89,13 @@ def step(state, obs, now):
     if obs.get("hung") and obs.get("busy"):
         # 0.134.0 (FAULTS 2026-12-10): Silent Hill 2 under UEVR: the flat window went quiet while the game drew every
         # frame; "HUNG FAIL" came over and over. Working = not hung; said once, as a note.
+        # F-669 (0.143.1): once per RUN. With "answers again" after it, the pair came every few seconds, and each line
+        # wakes the session.
         state["hung_since"] = None
-        say("hung", "busy", "HUNG note: the game's window does not answer, but the game is working (normal under a VR "
-                            "layer or during a heavy load); not counted as a hang")
+        say("hung-note", "busy", "HUNG note: the game's window does not answer, but the game is working (normal under a VR "
+                                 "layer or during a heavy load); not counted as a hang, and not said again")
+        if said.get("hung") == "FAIL":
+            say("hung", "ok", "HUNG ok: the game is working again")
     elif obs.get("hung"):
         state["hung_since"] = state["hung_since"] or now
         if now - state["hung_since"] >= HUNG_S:
@@ -99,7 +103,7 @@ def step(state, obs, now):
                 % HUNG_S)
     else:
         state["hung_since"] = None
-        if said.get("hung") in ("FAIL", "busy"):
+        if said.get("hung") == "FAIL":
             say("hung", "ok", "HUNG ok: the game's window answers again")
     for key, ok, fail_line in (
             ("rider", obs.get("rider_ok"), "RIDER FAIL: the BeG0nE rider is not running, so this run's logs and "
@@ -460,6 +464,12 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         if player_cfg:
             player_at = player_signs.read(player_cfg)["size"]     # only what is written from now on counts
             emit("PLAYER ok: watching the player's health (%s)" % os.path.basename(player_signs.log_path(player_cfg)))
+            # F-686: armed again on a game that is in play already, it called the game stuck: the "in play" line stood in
+            # the log before this watch began
+            line = player_signs.ready_before(player_cfg, player_at) if older else ""
+            if line:
+                state["ready"] = True
+                emit('READY ok: the game was in play already (its log: "%s")' % line[-90:])
     except Exception:  # noqa: BLE001
         player_cfg = None
     gone_at = None

@@ -368,8 +368,21 @@ if "--virus" in sys.argv:
     c, why = refused(G.take, "maker/tool", "tool.zip", into)
     check(c == "RED" and nothing_left(), "a download with it inside is refused, even with the right fingerprint: " + why)
 
-G.rmtree(W)
 import safe_checks as SC  # noqa: E402
+# F-709: a file named the Git Bash way (/d/...) was "taken away by the antivirus"; one that is not there is only not there
+one_dir = tempfile.mkdtemp(prefix="lanes-look-")
+with open(os.path.join(one_dir, "a.txt"), "w", encoding="utf-8") as f:
+    f.write("x")
+color, lines, key = G.look("file:" + os.path.join(one_dir, "not-here.zip"))
+check(color == G.YELLOW and key is None and "no such file" in lines[-1] and "antivirus" not in " ".join(lines),
+      "a file that is not there: said so, the scanner is not blamed (%s)" % lines[-1][:60])
+if os.name == "nt":
+    bash_way = "/" + one_dir[0].lower() + one_dir[2:].replace("\\", "/") + "/a.txt"
+    color, lines, key = G.look("file:" + bash_way)
+    check(key == "sha256:" + sha(b"x"), "a file named the Git Bash way is found")
+    check(SC.windows_path("/usr/share/x") == "/usr/share/x" and SC.windows_path("D:/a") == "D:/a", "... other paths stay as they are")
+G.rmtree(one_dir)
+G.rmtree(W)
 if os.name == "nt":
     one_dir = tempfile.mkdtemp(prefix="lanes-sig-")
     with open(os.path.join(one_dir, "a.exe"), "wb") as f:

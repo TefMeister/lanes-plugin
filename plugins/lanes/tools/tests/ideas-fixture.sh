@@ -151,6 +151,29 @@ has "proj-b: 1 killed idea(s) taken off its list: Shared thing" "$out" "sync tak
 has 'killed `all--shared-thing`' "$(cat "$R/proj-b/ideas/decided.md")" "with a line in decided.md"
 has "nothing new" "$(run sync)" "a second sync has nothing to do"
 
+echo "a filing that was cut off (0.143.1, F-677)"
+for x in one two; do
+  mkdir -p "$R/proj-$x"; g -C "$R/proj-$x" init -q; printf '# %s\n' "$x" > "$R/proj-$x/README.md"
+  mkdir -p "$R/proj-$x/ideas/fresh"; printf '# Old\n\nx\n' > "$R/proj-$x/ideas/fresh/x--old.md"
+  g -C "$R/proj-$x" add -A; g -C "$R/proj-$x" commit -q -m first
+  printf '# proj-%s\n\nOPEN (2026-01-01): none\n' "$x" > "$B/status/proj-$x.md"
+done
+printf 'x\tproj-one proj-two\n' >> "$I/repos.tsv"
+printf '# x\n\n### Old\n`[killed]` `[not judged]`\nx\n\n### Brand new\n`[raw]` `[not judged]`\ny\n' > "$I/pages/x.md"
+rm "$R/proj-one/ideas/fresh/x--old.md"; printf -- '- killed `x--old`, killed `x--brand-new`\n' > "$R/proj-one/ideas/decided.md"
+printf 'display_name = Tester\nideas_skip = proj-frozen\n' > "$T/lanes-cut.conf"
+sync_cut() { LANES_CONFIG="$T/lanes-cut.conf" LANES_IDEAS_NO_PULL=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid \
+  GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid "$PY" "$TOOL" --ideas "$I" --root "$R" sync --commit proj-one proj-two 2>&1; }
+out=$(sync_cut)
+has "proj-one: changes an earlier filing left unsaved are saved now" "$out" "what a cut-off filing left is saved by the next one"
+[ -z "$(git -C "$R/proj-one" status --porcelain)" ] && ok "... nothing of it is left loose" || fail "... nothing of it is left loose"
+has "proj-two: 1 new idea(s)" "$out" "another project gets its new idea"
+has "proj-two: 1 killed idea(s)" "$out" "... and loses the killed one"
+[ "$(git -C "$R/proj-two" log --oneline | wc -l)" = 2 ] && [ -z "$(git -C "$R/proj-two" status --porcelain)" ] \
+  && ok "... in one saved step" || fail "... in one saved step ($(git -C "$R/proj-two" status --porcelain))"
+has "nothing new" "$(sync_cut)" "after that there is nothing to do"
+has "NOT saved" "$(printf '\n### Third\n`[raw]` `[not judged]`\nz\n' >> "$I/pages/x.md"; run sync proj-two)" "without --commit it says that nothing is saved"
+
 echo "sync --commit brings the project copy level first (0.135.2, F-071: an add/add clash left a copy mid-rebase)"
 g init -q --bare "$T/proj-m-remote.git"; g -C "$T/proj-m-remote.git" symbolic-ref HEAD refs/heads/main
 mkdir -p "$R/proj-m"; g -C "$R/proj-m" init -q; printf '# m\n' > "$R/proj-m/README.md"

@@ -44,6 +44,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools"))
 import hidden  # noqa: E402  the one way Lanes starts a program: never a black window (0.125.1)
@@ -286,8 +287,8 @@ def start_recording(head, game, vr_exes=()):
 
 def stop_recording():
     try:
-        ok, line = rec("stop")
-        rec("done")
+        ok, line = rec("stop", "--by", "rider")     # only its own video, never a clip the person asked for (F-670)
+        rec("done", "--by", "rider")
         say("recording stopped: " + line)
     except Exception as e:
         say(f"could not stop the recording: {e}")
@@ -363,6 +364,31 @@ def put_away(p, tries=MOVE_TRIES, wait_s=MOVE_WAIT_S):
     return False
 
 
+# F-692 (0.143.1): on 2026-12-26 a game closed after 1 h 45 min and the next one started 5 s later. Filing a log that long
+# takes minutes, and the rider did nothing else meanwhile: no sign of life, no card, no video for the new game, and the
+# checker called it dead. Filing and uploading go on beside the looking now, one at a time.
+_filing = [None]
+
+
+def filing():
+    return bool(_filing[0] and _filing[0].is_alive())
+
+
+def file_beside(ended, announced, filed, now):
+    """start filing what ended (and saving the reports) in the background; what ends meanwhile is taken by a later pass"""
+    if filing() or not (ended or save_due(now)):
+        return
+
+    def work():
+        try:
+            file_ended(ended, announced, filed)
+            save_reports(now, bool(ended))
+        except Exception as e:      # the rider rides on, whatever happens in here
+            say(f"filing failed, carrying on: {type(e).__name__}: {e}")
+    _filing[0] = threading.Thread(target=work, name="filing", daemon=True)
+    _filing[0].start()
+
+
 def file_ended(ended, announced, filed):
     """file each finished recording once, then put it away. `filed` holds the ones filed but not yet moved (the game
     held them), so a later pass only retries the move and never files the same recording twice."""
@@ -383,10 +409,14 @@ def file_ended(ended, announced, filed):
 _last_save = [0.0]
 
 
+def save_due(now):
+    return now - _last_save[0] >= SAVE_RETRY_S
+
+
 def save_reports(now, filed_now):
     """put the filed reports on GitHub, when `begone_autosave` is on (0.101.0): right after a filing, and every
     SAVE_RETRY_S in case an earlier try found git busy or no network. Silent when there is nothing new."""
-    if not filed_now and now - _last_save[0] < SAVE_RETRY_S:
+    if not filed_now and not save_due(now):
         return
     _last_save[0] = now
     if not feature_on("begone_autosave"):
@@ -495,12 +525,11 @@ def one_pass(last_proc_look, steam, loaded, rec_on, last_tidy, announced, filed)
     if rec_on and not live:
         stop_recording(); rec_on = False    # the session is over: stopped first, so the filing can cut it
     collecting = collect(now, loaded)
-    if not rec_on and not live and not ended and not collecting and now - last_tidy >= TIDY_EVERY_S:
+    if not rec_on and not live and not ended and not collecting and not filing() and now - last_tidy >= TIDY_EVERY_S:
         tidy_videos(); last_tidy = now
-    file_ended(ended, announced, filed)
-    save_reports(now, bool(ended))
+    file_beside(ended, announced, filed, now)
     write_state(vr=bool(live or steam or loaded), recording=live, steamvr=steam, vr_dll_in=loaded,
-                collecting=collecting, code=HERE)
+                collecting=collecting, filing=filing(), code=HERE)
     return last_proc_look, steam, loaded, rec_on, last_tidy
 
 
@@ -617,6 +646,8 @@ def status():
         print("VR now:", "YES" if st.get("vr") else "no", "| recording:", st.get("recording") or "none",
               "| SteamVR:", "up" if st.get("steamvr") else "down", "| at", st.get("at"))
         print("collecting:", ", ".join(st.get("collecting") or []) or "nothing")
+        if st.get("filing"):
+            print("filing the reports of a run that ended (a long run takes minutes)")
     except (OSError, ValueError):
         print("no state yet")
     print("starts with Windows:", "yes" if os.path.exists(STARTUP_LNK) or os.path.exists(STARTUP_CMD) else "no")

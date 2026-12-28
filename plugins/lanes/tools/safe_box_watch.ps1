@@ -50,14 +50,27 @@ try {
     $watchers.names = ($LASTEXITCODE -eq 0)
 
     Step 'recorders on'
+    # F-714: this throwaway Windows blocks a program without a signature it knows (Smart App Control, code 4551), and then the
+    # trial shows nothing. Switched off IN HERE only, the way Microsoft's page "App Control for Business" says.
+    $policy = 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy'
+    $control = 'was off'
+    try {
+        if ([int](Get-ItemProperty $policy -ErrorAction Stop).VerifiedAndReputablePolicyState -ne 0) {
+            Set-ItemProperty $policy -Name VerifiedAndReputablePolicyState -Value 0 -Type DWord -ErrorAction Stop
+            '' | & "$env:WINDIR\System32\CiTool.exe" -r -json | Out-Null
+            $control = $(if ($LASTEXITCODE -eq 0) { 'switched off' } else { 'still on' })
+        }
+    } catch { $control = 'not there' }
+    Step "app control: $control"
     Start-Sleep -Seconds ([int]$job.settle)       # let the fresh Windows finish its own start-up noise
     Snap 'before'
     Step 'first look done'
     $start = Get-Date
     $ran = @{ command = $job.run; started = $false; ended = $false; code = $null; error = '' }
     if ($job.run) {
+        $how = @('/d') + $(if ($job.late) { '/v:on' }) + @('/c', $job.run)
         try {
-            $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/d', '/c', $job.run -WorkingDirectory 'C:\box\in' -PassThru -WindowStyle Hidden
+            $p = Start-Process -FilePath 'cmd.exe' -ArgumentList $how -WorkingDirectory 'C:\box\in' -PassThru -WindowStyle Hidden
             $ran.started = $true
             if ($p.WaitForExit([int]$job.seconds * 1000)) { $ran.ended = $true; $ran.code = $p.ExitCode }
             else { Start-Sleep -Seconds 1 }
@@ -85,7 +98,7 @@ try {
             $x = [xml]$_.ToXml(); $d = @{}; foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
             if ($d.Direction -eq '%%14593') { "$($d.DestAddress):$($d.DestPort)|$($d.Application)" } } | Sort-Object -Unique)
     } catch { }
-    @{ ran = $ran; watchers = $watchers; events = $ev; windows = [Environment]::OSVersion.Version.ToString() } |
+    @{ ran = $ran; app_control = $control; watchers = $watchers; events = $ev; windows = [Environment]::OSVersion.Version.ToString() } |
         ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $out 'run.json') -Encoding UTF8
 } catch {
     Note 'error.txt' "$_"

@@ -8,6 +8,10 @@ r"""obs-rec.py - record ONLY a game's window (and only its sound) during a test,
                                                                 smooths fine grain away; 0.119.0)
     python obs-rec.py stop                                      stop; prints the file it wrote
     python obs-rec.py done                                      put your own OBS profile back; close OBS if we opened it
+                                                                (a clip and the automatic working video, `--by rider`,
+                                                                never stop each other: a clip asked for while the working
+                                                                video runs takes over, and that one goes on after its
+                                                                `stop`; 0.143.1)
     python obs-rec.py status
     python obs-rec.py check                                     is the game window showing a picture? PICTURE / BLACK
     python obs-rec.py repoint <exe>                             point the capture at that window again, still recording
@@ -154,6 +158,10 @@ def apply_options(a):
         out.append(k)
         i += 1
     return out
+class NotRecording(SystemExit):
+    """OBS took the start and is not recording (its box: "Failed to start recording: Starting the output failed")"""
+
+
 CONNECT_TRIES, CONNECT_GAP_S = 40, 0.5
 STARTED_BY = "hand"          # who asked for the recording: "rider" for the automatic ones, which video_tidy takes off again (F-635)
 START_CHECKS, START_CHECK_GAP_S = 10, 0.5   # up to 5 s for the recording to really begin
@@ -528,17 +536,60 @@ def _start(exe, label, project, cls=None, also=None):
     # Only while OBS is really up: a "recording" left in the state by a PC that was switched off does not count.
     cur = state.get("recording")
     if cur and obs_running():
-        print(f"CLASH GUARD: OBS is already recording {cur.get('exe', '?')} ({cur.get('label', '?')}, since "
-              f"{cur.get('since', '?')}), so a second recording does not start. Stop that one first: obs-rec.py stop")
-        sys.exit(1)
-    cl = ensure_obs(state)
-    wait_ready(cl)
-    busy = in_use(cl)          # 0.141.1 (F-633): it used to stop the person's own recording and switch their scenes
-    if busy:
-        print(f"OBS is {busy} something that was started by hand, so nothing is recorded here and it is left alone")
-        sys.exit(1)
-    ensure_setup(cl, state)
-    save_state(state)   # so `done` can put the user's own setup back even if the start fails below
+        if not of_the_rider(cur) or STARTED_BY == "rider":
+            print(f"CLASH GUARD: OBS is already recording {cur.get('exe', '?')} ({cur.get('label', '?')}, since "
+                  f"{cur.get('since', '?')}), so a second recording does not start. Stop that one first: obs-rec.py stop")
+            sys.exit(1)
+        # F-670 (2026-12-26): a clip the person asked for was refused, and the `stop` after it ended the automatic working
+        # video and reported that as the clip. The clip goes first now; the working video goes on after it.
+        print("the automatic working video makes room for this clip and goes on after its `stop`")
+        end_recording(connect(), state)
+        state["resume"] = {k: cur.get(k) for k in ("exe", "label", "project")}
+        save_state(state)
+    elif state.pop("resume", None):
+        save_state(state)
+    for last in (False, True):
+        cl = ensure_obs(state)
+        wait_ready(cl)
+        busy = in_use(cl)      # 0.141.1 (F-633): it used to stop the person's own recording and switch their scenes
+        if busy:
+            print(f"OBS is {busy} something that was started by hand, so nothing is recorded here and it is left alone")
+            sys.exit(1)
+        ensure_setup(cl, state)
+        save_state(state)   # so `done` can put the user's own setup back even if the start fails below
+        folder, second = point_all(cl, exe, label, project, cls, also)
+        try:
+            start_ms = start_recording(cl)
+            break
+        except NotRecording as e:
+            # F-675 (2026-12-26): an OBS open since the morning refused nine starts in a row, each with a box on the
+            # person's screen; a fresh one recorded at once. Ours is closed, box and all, and started once more.
+            ours = close_ours(state)
+            if last or not ours:
+                sys.exit(f"{e}" + ("; it was closed, so no box stays on the screen" if ours else
+                                   "; it was opened by hand, so it is left alone: answer its box"))
+            print("OBS refused to record: it is started afresh, once")
+            time.sleep(2)
+    again = ["--size", f"{VIDEO_W}x{VIDEO_H}", "--fps", str(FPS)] + (["--mbps", f"{REC_MBPS:g}"] if REC_MBPS else []) + (
+        ["--class", cls] if cls else []) + (["--also", also] if also else [])     # how the guard starts it once more
+    also = second
+    state["recording"] = {"exe": exe, "label": label, "folder": folder, "also": also, "since": time.strftime("%H:%M:%S"),
+                          "project": project, "start_ms": start_ms, "by": STARTED_BY, "again": again}
+    save_state(state)
+    print(f"RECORDING {exe}{' + ' + also if also else ''} -> {folder} ({label})")
+    start_guard()
+    if not also:
+        start_sim_watch(exe)
+        print(f"  watching for the OpenXR Simulator preview (up to {SIM_WAIT_S // 60} min): it is added by itself if it opens")
+
+
+def of_the_rider(rec):
+    """is this the automatic working video (BeG0nE's rider started it), not a clip somebody asked for?"""
+    return (rec or {}).get("by") == "rider"
+
+
+def point_all(cl, exe, label, project, cls, also):
+    """the folder and what is filmed: the game's window, its sound alone, and the second window; (folder, second's name)"""
     folder = os.path.join(REC_ROOT, project)
     os.makedirs(folder, exist_ok=True)
     cl.set_profile_parameter("SimpleOutput", "FilePath", folder)
@@ -551,17 +602,7 @@ def _start(exe, label, project, cls=None, also=None):
         point_second(cl, window_spec(*split_target(also), sim=None) if also else sim, folder, label)
     muted = only_game_sound(cl)
     if muted: print("  muted, so only the game is heard: " + ", ".join(muted))
-    start_ms = start_recording(cl)
-    if sim: also = SIM_LABEL
-    if mirror: also = MIRROR_LABEL
-    state["recording"] = {"exe": exe, "label": label, "folder": folder, "also": also, "since": time.strftime("%H:%M:%S"),
-                          "project": project, "start_ms": start_ms, "by": STARTED_BY}
-    save_state(state)
-    print(f"RECORDING {exe}{' + ' + also if also else ''} -> {folder} ({label})")
-    start_guard()
-    if not also:
-        start_sim_watch(exe)
-        print(f"  watching for the OpenXR Simulator preview (up to {SIM_WAIT_S // 60} min): it is added by itself if it opens")
+    return folder, MIRROR_LABEL if mirror else SIM_LABEL if sim else also
 
 def record_start_ms(cl):
     """when this recording's first frame was, on the PC's clock (ms since 1970): now, less how long OBS has run it"""
@@ -578,7 +619,7 @@ def start_recording(cl):
     for _ in range(START_CHECKS):   # OBS can accept the request and never start (seen 2026-10-08 during a driver update)
         time.sleep(START_CHECK_GAP_S)
         if cl.get_record_status().output_active: return record_start_ms(cl)
-    sys.exit("OBS took the start request but is NOT recording: restart OBS (or the PC after a driver update) and retry")
+    raise NotRecording("OBS took the start request but is NOT recording: restart OBS (or the PC after a driver update) and retry")
 
 # ---- The OpenXR Simulator's preview, recorded by itself (asked for by the maintainer, 2026-10-16). The preview opens
 # only once the game's headset session starts, often well after the recording began, so `start` leaves a quiet
@@ -669,7 +710,7 @@ def guard_stopped_it(since_ms):
         return None
 
 def drop_recording_state():
-    state = load_state(); state.pop("recording", None); save_state(state)
+    state = load_state(); state.pop("recording", None); state.pop("resume", None); save_state(state)
 
 def cmd_guard():
     hidden.ensure_console()             # 0.125.1
@@ -685,7 +726,7 @@ def cmd_guard():
             gone = 0 if game_running(rec["exe"]) else gone + 1
             if gone >= GUARD_GAME_GONE:
                 try:
-                    cmd_stop()
+                    cmd_stop(whoever=True)
                 except BaseException:   # noqa: BLE001 - OBS may be gone too; the state still goes
                     pass
                 drop_recording_state()
@@ -708,7 +749,7 @@ def cmd_guard():
         if game_open:
             state = load_state(); state.pop("recording", None); save_state(state)
             r = hidden.run([sys.executable, os.path.abspath(__file__), "start", rec["exe"], rec["label"],
-                                "--game", rec.get("project", ""), "--by", rec.get("by") or "hand"], capture_output=True, text=True, timeout=GUARD_RESTART_S)
+                                "--game", rec.get("project", ""), "--by", rec.get("by") or "hand"] + (rec.get("again") or []), capture_output=True, text=True, timeout=GUARD_RESTART_S)
             log_break(rec, why, r.returncode == 0)
         else:
             state = load_state(); state.pop("recording", None); save_state(state)
@@ -769,26 +810,54 @@ def write_sidecars(path, rec, stop_ms=None):
             pass
     return second
 
-def cmd_stop():
+def not_ours_to_stop(rec):
+    """F-670: why this `stop` or `done` leaves the running recording alone, or "" """
+    if not rec or of_the_rider(rec) == (STARTED_BY == "rider"):
+        return ""
+    if of_the_rider(rec):
+        return (f"no clip is recording: only the automatic working video is ({rec.get('exe', '?')}, since "
+                f"{rec.get('since', '?')}), and it goes on; it ends with the game")
+    return f"a clip somebody asked for is recording ({rec.get('exe', '?')}, since {rec.get('since', '?')}), so it goes on"
+
+
+def end_recording(cl, state):
+    """stop what we record, keep its file and what stands beside it; the state goes back without it"""
+    stop_ms = int(time.time() * 1000)
+    path = cl.stop_record().output_path
+    rec = state.pop("recording", {}); save_state(state)
+    print(f"SAVED {path}")
+    second = write_sidecars(path, rec, stop_ms)
+    if rec.get("also"):
+        print(f"SAVED {second}" if second else "SECOND FILE MISSING")
+
+
+def cmd_stop(whoever=False):
+    global STARTED_BY
     state = load_state()
+    theirs = "" if whoever or not obs_running() else not_ours_to_stop(state.get("recording"))
+    if theirs:
+        print(theirs); return
     cl = connect()
     if not cl.get_record_status().output_active:
         state.pop("recording", None); save_state(state)   # 0.126.0 (issue #17): asked to stop, so no guard restarts it
         print("not recording"); return
     if not state.get("recording"):
         print("OBS is recording something that was not started here, so it is left alone (stop it in OBS)"); return
-    stop_ms = int(time.time() * 1000)
-    path = cl.stop_record().output_path
-    rec = state.pop("recording", {}); save_state(state)
-    print(f"SAVED {path}")
-    if rec.get("also"):
-        second = write_sidecars(path, rec, stop_ms)
-        print(f"SAVED {second}" if second else "SECOND FILE MISSING")
-    else:
-        write_sidecars(path, rec, stop_ms)
+    end_recording(cl, state)
+    back = None if whoever else state.pop("resume", None)
+    save_state(state)
+    if back and back.get("exe") and game_running(back["exe"]):
+        STARTED_BY = "rider"
+        try:
+            cmd_start(back["exe"], back.get("label") or "begone", back.get("project") or "")
+        except SystemExit as e:
+            print(f"the automatic working video could not go on: {e}")
 
 def cmd_done():
     state = load_state()
+    theirs = not_ours_to_stop(state.get("recording")) if obs_running() else ""
+    if theirs:
+        print(theirs); return
     if obs_running():
         cl = connect()
         if not state.get("recording") and in_use(cl):

@@ -370,6 +370,9 @@ put your OBS profile back. (An automatic recorder for any fullscreen game, `obs-
 retired in 0.105.0; automatic recording ended on 2026-10-16.) It checks the picture
 every 10 s while recording and reconnect to the window after 30 s of black, so a capture that missed the window at start-up
 does not run on black for the whole session. Since 0.72.0 `start` also records the OpenXR Simulator's preview window as a second file (`<label>_second_...`), adding it by itself when it opens later; `sim <exe>` says whether it is up.
+Since 0.143.1 a clip somebody asks for and the automatic working video (§25) never end each other: the clip takes over, the working
+video goes on after the clip's `stop`, and `stop` or `done` leaves alone what the other one started. An OBS that takes the start and
+does not record (its box "Failed to start recording") is closed, box and all, when Lanes opened it, and started afresh once.
 
 **One more fixed icon (0.50.0, 2026-10-08): the tick that ends a hold.**
 
@@ -1823,7 +1826,7 @@ session remembered to, and the next launch wrote over it; a run nobody was watch
   that is the next row); Menu-o-matiC routes.
 - **The session-start BeG0nE line** names the collector's runs since the last look. The weekly `/lanes:gd` reads the
   `runs` shelf like any other.
-- On or off: `collector` (set "The weekly check-up", beside Gold Digger).
+- On or off: `collector` (set "The regular check-up", beside Gold Digger).
 
 ## 45. The clash guard: what must not run at the same time (lanes-next, 2026-11-05)
 
@@ -1900,6 +1903,8 @@ words; twelve had faded. This version turns the ones that matter most into check
   waiting ideas, the update check) were cut off by their own time limits in the crowd of start-up hooks (the
   reminders in 16 of 16 recent starts on the dev PC). They now run one after another in `start-bundle.py slow`, with
   every `start_part = <command>` line from lanes.conf after them, so a PC's own start-up scripts can join the queue.
+  **Nobody waits for them (0.143.1):** a check whose last result is less than a day old shows that one at once, with its age, and
+  makes a fresh one in the background (`briefcache.py`); only with nothing recent kept does a window wait.
 - **The Inspector in the headline.** When every repo is on GitHub but this session left Inspector notes unanswered, the
   close-out box says **NOT SAVED · N INSPECTOR NOTES UNANSWERED** (the board still records SAVED: the work is there).
 - **Code health runs the two forgotten checkers** (`rule-reach-scan.py`, `inbox-correction-scan.py`), when lanes.conf
@@ -2407,7 +2412,10 @@ what none of that can promise. This section adds to §59; nothing there is taken
   download's folder is shared read-only; a watcher inside notes every program that starts, every internet name asked for, what is
   set to start with Windows, every new planned task, service, driver and firewall rule, and every file left behind. It runs as Windows itself (System) with
   no desktop: the way Lanes' no-click installer runs an install. One at a time; a Sandbox the person has open is never touched:
-  the run is refused until it is closed.
+  the run is refused until it is closed. It opens only with 6 GB of
+  memory free, 9 GB beside a running game, waiting ten minutes for that at most (0.143.1). The
+  fresh Windows inside blocks programs without a signature it knows (Smart App Control, code 4551), which left such a trial empty:
+  that is switched off inside, the way Microsoft's page "App Control for Business" says, and a block is reported as a block.
 - **Which downloads need a run:** a ready-made program from a GitHub release, from a plain web address, or from Windows' catalogue
   (for those the installer is fetched without installing, compared with the catalogue's fingerprint, scanned here, then installed
   inside the Sandbox). Not needed: files that are only numbers and cannot run (.safetensors), and what is built or put together on

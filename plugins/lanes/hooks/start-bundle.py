@@ -38,6 +38,7 @@ SLOW_TOTAL_BUDGET_S = 300  # the slow group runs in the background since 0.107.0
 # up to SLOW_WAIT_S for its text, and otherwise hands the session the last kept text with its age. Measured on the dev
 # PC 2026-11-10: the group takes 38 s alone, and in a real start-up it never came back inside its 120 s, so the
 # reminders ("11 jobs wait for this PC") reached no session at all.
+# 0.143.1 (F-730): the wait is only for a PC with nothing recent kept; otherwise the last text comes at once.
 SLOW_WAIT_S = 60
 SLOW_MAX_AGE_H = 24
 
@@ -117,7 +118,7 @@ def main():
 
 
 def slow_from_cache():
-    """`slow`: the slow group's text, fresh when it comes in time, else the last kept one (briefcache.py --wait-s)"""
+    """`slow`: the slow group's last text with its age; a wait only when nothing recent is kept (briefcache.py --wait-s)"""
     tool = os.path.join(os.path.dirname(HERE), "tools", "briefcache.py")
     try:
         wait_s = float(os.environ.get("LANES_BRIEF_WAIT_S") or SLOW_WAIT_S)

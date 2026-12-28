@@ -35,6 +35,10 @@
 # unrelated lane's work gets swept into someone else's commit.
 set -uo pipefail
 
+# what is piped in, at most 5 s: bash's own limit, never Git Bash's `timeout` (F-660: when that ran out it once ended
+# another window's game)
+piped_text() { local t=""; IFS= read -r -d '' -t 5 t || true; printf '%s' "${t%$'\n'}"; }
+
 usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # ---- where is the board? -------------------------------------------------------------
@@ -235,7 +239,7 @@ case "$MODE" in
     body="${4:-}"
     # 0.135.1 (F-108): run from a background shell, stdin is open but never ends, and a bare `cat` waited for minutes;
     # the body comes as a 4th argument, else from piped input for at most 5 s
-    if [ -z "$body" ] && [ ! -t 0 ]; then body="$(timeout 5 cat 2>/dev/null)"; fi
+    if [ -z "$body" ] && [ ! -t 0 ]; then body="$(piped_text)"; fi
     {
       echo "# $title"
       echo

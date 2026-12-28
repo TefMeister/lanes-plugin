@@ -400,6 +400,44 @@ def push_direct(pid):
     return 1
 
 
+def there_by_now(repo, d):
+    """F-697: is everything this refused hand-over carried on GitHub by now? True for the same steps, and for the same
+    changes under other numbers: a rebase gives a step a new number, so looking for the number alone never found it."""
+    tip, theirs = str(d.get("tip") or ""), "refs/remotes/origin/" + str(d.get("branch") or "")
+    if not tip or not git(["rev-parse", "-q", "--verify", theirs], repo)[0]:
+        return False
+    if git(["merge-base", "--is-ancestor", tip, theirs], repo)[0]:
+        return True
+    ok, out = git(["cherry", theirs, tip], repo)                    # "-" = the same change is there, "+" = it is not
+    if not ok or any(not l.startswith("- ") for l in out.splitlines()):
+        return False
+    ok, merges = git(["rev-list", "--count", "--merges", "%s..%s" % (theirs, tip)], repo)
+    return ok and merges == "0"                                     # `cherry` passes a merge over in silence
+
+
+def refused_now(f):
+    """the refused hand-overs that still need somebody. One whose work reached GitHub another way (pulled, rebased and
+    pushed by its own window) is answered "on GitHub" and put away: Village's stood there for two days (F-697)."""
+    out = []
+    for _, r in labels(f["receipts"]):
+        label_path = os.path.join(f["outbox"], str(r.get("id")) + ".json")
+        if r.get("status") != REFUSED or not os.path.isfile(label_path):
+            continue
+        d = read_json(label_path) or r
+        places = [p for p in [d.get("path")] + [os.path.join(x, str(d.get("repo"))) for x in [root()] + lane_roots()] if p]
+        repo = next((p for p in places if os.path.isdir(os.path.join(p, ".git"))
+                     and git(["cat-file", "-e", str(d.get("tip")) + "^{commit}"], p)[0]), "")
+        if repo and not there_by_now(repo, d):
+            git(["fetch", "-q", "--no-write-fetch-head", "origin"], repo)
+        if repo and there_by_now(repo, d):
+            done(f, label_path, label_path[:-5] + ".bundle")
+            write_json(os.path.join(f["receipts"], d["id"] + ".json"),
+                       dict(r, status=ON_GITHUB, why="it got there another way", when=time.strftime("%Y-%m-%d %H:%M:%S")))
+            continue
+        out.append(r)
+    return out
+
+
 def send(names):
     f = folders()
     note = ""
@@ -420,6 +458,7 @@ def send(names):
 
 def status():
     f = folders()
+    refused_now(f)
     me = conf().get("machine_name", "")
     lines = []
     for _, d in labels(f["outbox"]):
@@ -460,6 +499,7 @@ def let_go():
 
 def light():
     f = folders()
+    refused_now(f)
     sent = {(d.get("repo"), d.get("tip")): d for _, d in labels(f["outbox"])}
     refused, waiting, unsent, loose = [], [], [], []
     skip = {x.strip() for x in conf().get("parcel_skip", "").split(",") if x.strip()}

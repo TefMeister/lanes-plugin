@@ -725,6 +725,9 @@ def look(what):
             key = "winget:%s@%s" % (rest.lower(), m.group(1))
         elif kind == "file":
             age = None
+            rest = C.windows_path(rest)
+            if not os.path.exists(rest):
+                raise Refused(YELLOW, rest, "there is no such file on this PC, so nothing was looked at. Check where it is")
             key = "sha256:" + sha_of(rest) if os.path.isfile(rest) else None
             lines += check_two(rest, os.path.basename(rest.rstrip("/\\")), sha=key[7:] if key else None)
         else:

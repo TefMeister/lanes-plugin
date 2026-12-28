@@ -80,6 +80,15 @@ def waiting_check():
     out = show("slow", SHORT_WAIT_S, "import time; time.sleep(%d); print('slow result')" % SLOW_S)
     check("this is its last result" in out and "slow result" in out,
           "the next time it is too slow, the kept result is shown, marked as the last one")
+    time.sleep(SLOW_S + 3)
+    began = time.time()        # F-730: a window waited the whole limit although a result of minutes ago was kept
+    out = show("slow", LONG_WAIT_S, "import time; time.sleep(%d); print('slow result')" % SLOW_S)
+    took = time.time() - began
+    check("this is its last result" in out and took < min(SLOW_S, LONG_WAIT_S),
+          "with a recent result kept, the long wait is not sat out (%.1f s)" % took)
+    os.utime(kept, (time.time() - 30 * 3600,) * 2)
+    out = show("slow", LONG_WAIT_S, "import time; time.sleep(%d); print('newer result')" % SLOW_S)
+    check(out in ("newer result", "slow result"), "with only an old one kept, it waits for the fresh one (%s)" % out[:60])
     time.sleep(SLOW_S + 3)     # let the last background run end before the temp folder goes
 
 

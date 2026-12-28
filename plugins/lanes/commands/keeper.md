@@ -43,7 +43,7 @@ do it, tell the person in one line where it stood and what it wanted, and do not
      published one older than the program now on GitHub? Say so (or run `/lanes:od` when that extra is on).
    - **Refused hand-overs:** nothing to do here but mention them in the report.
    - **Regular jobs due:** run each (it names the exact command), then `keeper.py done <job>`. A long one (the
-     weekly check-up) may be left for the person to start: then it stays due and the other side keeps reminding.
+     full check-up) may be left for the person to start: then it stays due and the other side keeps reminding.
    - **Faults (5) and piles (6)** (0.135.0, PROTOCOL §55): the round has already checked the written fixes by evidence
      and counted the piles. Put the 🛠️ Lanes reminder and each pile over its limit in the report, one line each.
      **Never start the fix round yourself** (`/lanes:fixround` is the person's); a game's or tool's fault you meet goes

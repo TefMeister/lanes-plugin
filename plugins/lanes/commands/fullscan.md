@@ -1,5 +1,5 @@
 ---
-description: "(Full scan) The weekly check-up in one go: Gold Digger, research, Out of Date, tool check, code health, tidiness, network safety, forgotten space, save."
+description: "(Full scan) The regular check-up in one go (weekly or monthly, as you set it): Gold Digger, research, Out of Date, tool check, code health, tidiness, network safety, forgotten space, save."
 ---
 
 `/fullscan` — **everything checked and brought up to date, in one go.** Asked for by the maintainer, 2026-10-26:
@@ -44,7 +44,7 @@ do it, tell the person in one line where it stood and what it wanted, and do not
 - **Run each part by following its own command**, through the Skill tool: the person's own short command when this
   PC has one (`/gd`, `/gr`, `/sr`, `/od`, `/gu`, `/ch`, `/gs`, `/sp`), otherwise the plugin's (`lanes:gd`, `lanes:gr`,
   `lanes:sr`, `lanes:od`, `lanes:gu`, `lanes:ch`, `lanes:gs`). A part that is not set up on this PC is skipped with one line saying so.
-- **Questions wait until the end.** No part stops to ask mid-run; the weekly tool check's tick-box install question
+- **Questions wait until the end.** No part stops to ask mid-run; the tool check's tick-box install question
   is asked last (step 7), so the person can leave the PC for the whole run.
 - **A part that fails is reported and the run carries on** with the next part. It never retries in a loop.
 - Between parts, one plain line saying which part is starting, so a person glancing at the screen knows where it is.

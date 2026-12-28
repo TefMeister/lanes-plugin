@@ -1383,8 +1383,8 @@
     }
    },
    "sandbox": {
-    "date": "2026-12-27",
-    "words": "ended by itself (code 4551); started 3 programs; looked up 0 internet names, tried 0 addresses; left 3 files (0 that can run)",
+    "date": "2026-12-28",
+    "words": "ended by itself (code -1073741515); started 6 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run)",
     "run": "cd geo-11_v0.7.15\\x64 & ..\\cmd_Decompiler\\cmd_Decompiler.exe & regsvr32 /s d3d11.dll & \"..\\loader\\x64\\3DMigoto Loader.exe\"",
     "seconds": 90,
     "files": [
@@ -1411,8 +1411,8 @@
     }
    },
    "sandbox": {
-    "date": "2026-12-27",
-    "words": "ended by itself (code 4551); started 4 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run)",
+    "date": "2026-12-28",
+    "words": "ended by itself (code 0); started 5 programs; looked up 0 internet names, tried 0 addresses; left 28 files (2 that can run)",
     "run": "CheekyFoveatedDLSS-0.7.0-UEVR-TEST-SIGNED\\OpenXR\\CheekyOpenXRSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
     "seconds": 90,
     "files": [

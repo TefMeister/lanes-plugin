@@ -130,6 +130,29 @@ try:
 except SystemExit:
     refused = True
 check(refused and not any(c[0] in ("start", "stop") for c in calls), "with somebody else's Sandbox open nothing is started and nothing is stopped")
+fake_wsb.other, fake_wsb.start = False, (True, {"Id": "ours"})
+real_free, waits = B.free_gb, []
+B.free_gb, B.MEMORY_WAIT_S, B.MEMORY_LOOK_S = (lambda: waits.append(1) or 2.0), 0.2, 0.1
+del calls[:]
+try:
+    B.go(run, 1)
+    refused = ""
+except SystemExit as e:
+    refused = str(e)
+check("2.0 GB of memory is free" in refused and len(waits) > 1 and not any(c[0] == "start" for c in calls),
+      "F-707: too little free memory: it waits, then opens nothing and says why")
+B.free_gb, real_game = (lambda: 7.0), B.game_running
+B.game_running = lambda: True
+try:
+    B.room_for_it()
+    beside = "opened"
+except SystemExit:
+    beside = "waited"
+B.game_running = lambda: False
+check(beside == "waited" and B.room_for_it() is None, "F-707: 7 GB is enough with nothing running, not beside a game")
+B.game_running = real_game
+check(real_free() is None or real_free() > 0, "F-707: this PC's free memory can be read")
+B.free_gb = lambda: 12.0
 fake_wsb.other, fake_wsb.start = False, (False, "no")
 del calls[:]
 check(B.go(run, 1) is False and said(run)[0] == 2 and not any(c[0] == "stop" for c in calls), "a Sandbox that did not start is a failed run")
@@ -139,6 +162,17 @@ B.go(run, 1)
 check(["stop", "--id", "ours"] in calls and [c for c in calls if c[0] == "exec"][0][-1] == "System",
       "the watcher runs as Windows itself, and our own Sandbox is closed by its number afterwards")
 B.wsb, B.wsb_exe, B.SANDBOX_EXE = real
+
+B.free_gb = real_free
+# --- F-714: the command as it was typed, and a block said as a block
+check(B.as_meant("setup.exe C:/Program Files/Git/VERYSILENT /NORESTART") == "setup.exe /VERYSILENT /NORESTART", "Git Bash's folder is taken off a switch")
+check(B.as_meant("C:/Program Files/Git/S") == "/S" and B.as_meant('"C:\\Git Tools\\a.exe" /S') == '"C:\\Git Tools\\a.exe" /S', "... and off nothing else")
+check(B.as_meant("cd x64 & regsvr32 /s %CD%\\a.dll") == "cd x64 & regsvr32 /s !CD!\\a.dll" and B.as_meant("a %cd%\\b") == "a %cd%\\b",
+      "%CD% behind a cd names the new folder")
+late = B.prepare("", "cd x & a %CD%", 1)
+check(json.load(open(os.path.join(late, "kit", "job.json")))["late"] is True, "... and the watcher is told")
+check("was not allowed to start" in B.how_it_went({"ended": True, "code": 4551}, {}) and
+      B.how_it_went({"ended": True, "code": 0}, {}) == "ended by itself (code 0)", "a program Windows blocked did not 'end by itself'")
 
 # --- the rule for the list: a ready-made download needs a run about the very files it lists
 import safe_list as L  # noqa: E402

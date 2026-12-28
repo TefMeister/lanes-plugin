@@ -134,6 +134,25 @@ def read(cfg, start=0):
     return sign
 
 
+def ready_before(cfg, end=None):
+    """the first "in play" line of this log up to byte `end`, or "" (F-686); read line by line, a log can be big"""
+    if not cfg.get("ready"):
+        return ""
+    want, at = re.compile(cfg["ready"]), 0
+    try:
+        with open(log_path(cfg), "rb") as f:
+            for raw in f:
+                at += len(raw)
+                if end is not None and at > end:
+                    break
+                line = raw.decode("utf-8", errors="replace")
+                if want.search(line):
+                    return line.strip()
+    except OSError:
+        pass
+    return ""
+
+
 def main(argv):
     if len(argv) == 2 and argv[0] == "show":
         cfg = find(project=argv[1]) or find(game=argv[1])

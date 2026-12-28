@@ -10,11 +10,10 @@ Run 5 it was cut off in every fresh window (3 of 3) and sessions started with no
     python briefcache.py refresh <name> -- <command...>    run <command> now and keep its output (what show starts)
 
     python briefcache.py show <name> --wait-s=N [--own] -- <command...>      (0.107.0)
-        the same, but waits up to N seconds for the fresh result and prints THAT when it arrives in time (no "from the
-        last check" line); only when it does not, the last result is printed with its age. For checks a session
-        should see fresh when the PC allows it (the save light, the reminders that read GitHub): on a busy start-up
-        they were cut off by their time limit and the session saw nothing at all (dev PC, 2026-11-10: the save light
-        ran past 90 s and the "11 jobs wait for this PC" reminder never arrived, though both take 20-40 s alone).
+        for a check whose result a session cannot do without (the save light, the reminders that read GitHub): with
+        nothing recent kept it waits up to N seconds for the fresh result. With a recent one kept it gives the fresh one
+        KEPT_WAIT_S and then prints the kept one with its age (0.143.1, F-730: waiting the whole N first made every new
+        window 32 to 61 s slow on 2026-12-28, and a person sat through it each time).
         --own: this window always starts its own run (for a check that also records something for this session).
 
 Kept in the Lanes state folder as brief-<name>.txt. A result older than --max-age-h (default 24) is not shown.
@@ -98,13 +97,18 @@ def stale_text(text):
     return "\n".join(l for l in text.splitlines() if not l.startswith(FRESH_ONLY))
 
 
+KEPT_WAIT_S = 2.0               # F-730: with a recent result kept, the fresh one gets only this long
+
+
 def show_waiting(name, cmd, max_age_h, wait_s, own):
-    """the fresh result when it arrives within wait_s, else the last one with its age (see the module text)"""
+    """the fresh result when it arrives within the wait, else the last one with its age (see the module text)"""
     p = path_of(name)
     try:
         before = os.path.getmtime(p)
     except OSError:
         before = 0.0
+    if before and time.time() - before <= max_age_h * 3600 and os.path.getsize(p) > 1:
+        wait_s = min(wait_s, KEPT_WAIT_S)
     try:
         began = start_refresh(name, cmd, own)
     except Exception:  # noqa: BLE001
@@ -129,8 +133,8 @@ def show_waiting(name, cmd, max_age_h, wait_s, own):
     if fresh and text:
         print(text)
     elif text and age is not None and age <= max_age_h * 3600:
-        print("(this check was still running after %d s, so this is its last result, from %s; the fresh one is kept "
-              "for the next session)" % (wait_s, age_words(age)))
+        print("(this is its last result, from %s; a fresh one is made in the background, for the next session)"
+              % age_words(age))
         print(stale_text(text))
     else:
         print("(this check was still running after %d s and no recent result is kept; it finishes in the background "

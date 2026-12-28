@@ -17,6 +17,8 @@ on the board.
     python faults.py gone F-NNN "<why>"                      closed without a fix (the build is gone, not wanted)
     python faults.py wait F-NNN "<what it waits for>"        stays in the queue, marked: needs the game, the headset or
                                                              the person (0.135.2); the fix round passes it by
+    python faults.py reopen F-NNN "<what was seen>"          a written or closed fault that is still there: back to the
+                                                             fix queue, or onto its game's board, same number (0.143.1)
     python faults.py note F-NNN "<what was decided>"         adds a dated line (the person's answer) and ends the wait,
                                                              so the next fix round takes it (0.135.5)
     python faults.py list [queue|written|games|outside]      the open rows
@@ -251,7 +253,7 @@ def move(b, fid, args, how, to):
         label = "fixed" if to == "fixed" else "closed"
     store(b, book)
     touched = [path_of(b)]
-    if to != "written" and k == "games":
+    if to != "written" and k in ("games", "written"):         # F-694: a fix written first left the board row standing
         touched += board_row_off(b, owner(row), fid, "%s: %s" % (label, how))
     save(b, touched, "Fault %s %s: %s" % (fid, label, how[:70]), args)
     print("faults: %s %s%s" % (fid, label, ", its row is off the board too" if len(touched) > 1 else ""))
@@ -279,6 +281,41 @@ def board_row_off(b, project, fid, how):
     closed[at:at] = ["- ✅ %s %s (by faults.py): \"%s\". The row: %s" % (date.today().isoformat(), fid, how, r.full) for r in mine]
     FID.write(cpath, closed)
     return [path, cpath]
+
+
+def cmd_reopen(b, fid, what, args):
+    """F-702 (2026-12-27): a fix that did not hold could only be a new row, so one fault got two numbers and the old one
+    closed by itself after two weeks. The same number goes back to where it is worked, with what was seen."""
+    book = load(b)
+    k, i = book.find(fid)
+    if k in ("queue", "games", "outside"):
+        print("faults: %s is open already" % fid)
+        return 1
+    if k == "written":
+        row = book.rows["written"].pop(i)
+    else:
+        at = next((n for n, l in enumerate(book.fixed) if re.match(r"^- (?:FIXED|CLOSED) .*?`%s` \S+ · " % fid, l)), None)
+        if at is None:
+            print("faults: no row %s" % fid)
+            return 1
+        row = "- " + book.fixed.pop(at)[2:]
+        row = "- " + row[row.index("`%s`" % fid):]
+    who = owner(row)
+    body = WAIT_RE.sub("", ROW_RE.sub("", row)).replace("🟡 written ", "an earlier fix, ", 1)
+    line = "- `%s` %s · 🔁 open again %s: %s · %s" % (fid, who, date.today().isoformat(), what.strip(), body)
+    group = "outside" if who == "outside" else "games" if os.path.isfile(FID.status_path(b, who)) else "queue"
+    touched = [path_of(b)]
+    if group == "games":
+        on = FID.open_block(FID.read(FID.status_path(b, who)) or [])[1]
+        if not any(re.search(r"FAULT %s\b" % re.escape(fid), r.full) for r in on):
+            board_row(b, who, fid, "still there: " + what.strip(), args)
+            touched += [FID.status_path(b, who), os.path.join(b, "feature-ids.md")]
+    book.rows[group].insert(0, line)
+    store(b, book)
+    save(b, [p for p in touched if os.path.isfile(p)], "Fault %s open again: %s" % (fid, what[:70]), args)
+    print("faults: %s is open again (%s)" % (fid, "on its board" if group == "games" else "in the fix queue"
+                                              if group == "queue" else "not ours"))
+    return 0
 
 
 def cmd_wait(b, fid, what, args):
@@ -368,13 +405,17 @@ def cmd_check(b, args):
         print("  waits for a run  %s" % short(r, 120))
     if close and due:
         stamp = date.today().isoformat()
+        off = []
         for r in due:
+            m = ROW_RE.match(r)
+            if m:                                             # F-694: its row on the game's board goes with it
+                off += board_row_off(b, m.group(2), m.group(1), "checked by evidence")
             book.rows["written"].remove(r)
             book.add_fixed("- FIXED %s (checked by evidence: no sign of it for %d days after the fix of %s; a fault "
                            "that comes back is a new row naming this one) %s" % (stamp, CHECK_DAYS, written_on(r), r[2:]))
         store(b, book)
-        save(b, [path_of(b)], "Faults: %d written fix(es) checked by evidence (%d days, no sign)" % (len(due), CHECK_DAYS),
-             args)
+        save(b, [path_of(b)] + sorted(set(off)), "Faults: %d written fix(es) checked by evidence (%d days, no sign)" % (
+            len(due), CHECK_DAYS), args)
     print("faults: %d written fix(es) %s" % (len(due), "checked and moved to FIXED" if close else "due for the check")
           + ("; %d wait for a run (not closed by silence)" % len(runs) if runs else ""))
     return 0
@@ -487,6 +528,8 @@ def main(argv):
         return FID.in_turn(b, args, lambda: cmd_note(b, pos[1], pos[2], args))
     if cmd == "wait" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return FID.in_turn(b, args, lambda: cmd_wait(b, pos[1], pos[2], args))
+    if cmd == "reopen" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
+        return FID.in_turn(b, args, lambda: cmd_reopen(b, pos[1], pos[2], args))
     if cmd in ("written", "fixed", "gone") and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return FID.in_turn(b, args, lambda: move(b, pos[1], args, pos[2], cmd))
     print(__doc__)

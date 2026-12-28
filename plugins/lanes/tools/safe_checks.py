@@ -162,6 +162,12 @@ def scan_amsi(path):
         return UNKNOWN, "the antivirus on this PC could not be asked"
 
 
+def windows_path(path):
+    """F-709: Git Bash writes D:\\x as /d/x, which Windows programs read as a folder "d" on the current drive"""
+    m = re.match(r"^/(?:mnt/|cygdrive/)?([A-Za-z])(/.*)?$", path or "") if os.name == "nt" else None
+    return m.group(1).upper() + ":" + (m.group(2) or "/") if m else path
+
+
 def scan(path):
     f = fake()
     if f is not None:

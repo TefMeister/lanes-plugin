@@ -322,10 +322,9 @@ def cmd_brief():
         except Exception:  # noqa: BLE001
             pass
         f = P.folders()
-        for _, r in P.labels(f["receipts"]):
-            if r.get("status") == P.REFUSED and os.path.isfile(os.path.join(f["outbox"], r["id"] + ".json")):
-                lines.append("A HAND-OVER WAS REFUSED: %s: %s. Put it right (usually pull, then `parcel.py send` "
-                             "again); never force it." % (r["repo"], r.get("why", "?")))
+        for r in P.refused_now(f):
+            lines.append("A HAND-OVER WAS REFUSED: %s: %s. Put it right (usually pull, then `parcel.py send` "
+                         "again); never force it." % (r["repo"], r.get("why", "?")))
     if lines:
         print("KEEPER (lanes, %s):\n  " % ("one PC" if mode() == "this_pc" else "two PCs") + "\n  ".join(lines))
     return 0
@@ -538,8 +537,7 @@ def cmd_round(mark):
         # 0.126.0 (issue #15): an account with no profile page and no INDEX.json has nothing to refresh; say so
         print("   No front page on this account (no `frontpage =` in lanes.conf with a README.md or INDEX.json beside "
               "it): nothing to refresh there. Check the uploads, then mark the round.")
-    refused = [r for _, r in P.labels(f["receipts"]) if r.get("status") == P.REFUSED
-               and os.path.isfile(os.path.join(f["outbox"], r["id"] + ".json"))]
+    refused = P.refused_now(f)
     print("\n3. Refused hand-overs still waiting for the session that builds (%d):" % len(refused))
     for r in refused:
         print("   - %s: %s" % (r["repo"], r.get("why", "?")))

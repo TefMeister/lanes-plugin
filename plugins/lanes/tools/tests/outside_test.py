@@ -105,6 +105,19 @@ def main():
         except RuntimeError as e:
             check("did not install" in str(e) and not outside.got("dlss_swapper"),
                   "an install that did not take is said, not noted as got")
+        asked, real_run, real_has = [], outside.hidden.run, outside.winget_has
+        os.environ.pop("LANES_OUTSIDE_FAKE")
+        try:
+            outside.hidden.run = lambda cmd, **k: asked.append(cmd)
+            for there in (True, False):
+                outside.winget_has = lambda w, version="": there
+                if os.name == "nt":
+                    outside.winget_install(wid)
+        finally:
+            outside.hidden.run, outside.winget_has = real_run, real_has
+            os.environ["LANES_OUTSIDE_FAKE"] = fake
+        check(os.name != "nt" or ("--upgrade" in asked[0] and "--upgrade" not in asked[1]),
+              "F-715: one that is there at an older version is asked for as an update")
         pc(**{"winget:" + wid: "1.2.7.0"})
         lines = outside.get("dlss_swapper")
         check(outside.got("dlss_swapper") == "1.2.8.0" and json.load(open(fake))["winget:" + wid] == "1.2.8.0",

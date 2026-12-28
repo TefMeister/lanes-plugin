@@ -68,6 +68,14 @@ case "$out" in *"RE Engine MCP: installed"*"Not registered"*) check 0 0 "";; *) 
 [ -e "$P/plugins/uevr_mcp.dll" ] || [ -e "$P/dumper_mode" ]; check $? 1 "remove takes both out"
 "$PY" "$EM" game uevr "$T/bad;name.exe" >/dev/null; check $? 1 "an odd program name is refused"
 
+# F-698: a game installed afresh lost our plugin with everything else; the list must not go on saying it is there
+"$PY" "$EM" game re "$G" >/dev/null; "$PY" "$EM" game re "$G" --check | grep -q "plugin: in the game"; check $? 0 "check: in the game"
+rm -rf "$G/reframework/plugins/source"; mkdir -p "$G/reframework/plugins/source"
+"$PY" "$EM" game re "$G" --check | grep -q "not in the game"; check $? 0 "a wiped game folder: check says it is not in the game"
+"$PY" "$EM" game uevr "$T/Other-Win64-Shipping.exe" >/dev/null; rm -rf "$T/appdata/UnrealVRMod/Other-Win64-Shipping"
+"$PY" "$EM" status | grep -qi "No longer in a game: .*other-win64"; check $? 0 "status says a plugin is gone, once"
+"$PY" "$EM" status | grep -qi "other-win64"; check $? 1 "... and has taken it off the list"
+
 # "a newer one is out" only when it really is (Workshop PC 2026-11-21: v1.0.0 called newer than v1.0.0 + a commit)
 nv() { "$PY" -c "import importlib.util as u,sys; s=u.spec_from_file_location('em', sys.argv[1]); m=u.module_from_spec(s); s.loader.exec_module(m); print(m.is_newer(sys.argv[2], sys.argv[3]))" "$EM" "$1" "$2"; }
 check "$(nv v1.0.0 'v1.0.0 + 8cf1053 (breadcrumb throttle)')" False "the same release plus a commit is not older"
