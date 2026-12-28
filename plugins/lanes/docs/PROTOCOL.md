@@ -1700,6 +1700,9 @@ as optional downloads with the links and descriptions and use all of them, as i 
   test certificate and a PC-wide OpenXR layer; closed parts and NVIDIA's own files, so it is fetched from its maker
   and never handed on; a scanner's label, which makes the door wait for the person's own yes). A maker's installer
   that wants administrator rights is never run by Lanes: the person runs it. All three carry `"recommended": False`.
+  **How far a tool reaches is said first (0.143.2, 2026-12-28).** The maintainer: *"please do add description that it
+  plugs into every VR game"*. Cheeky's OpenXR layer goes in once for the whole PC and every OpenXR game loads it, so
+  its description opens with that, and says how to take it off; dlssg_for_sm86 is the opposite, one game at a time.
 - A new tool is one entry in `TOOLS` in outside.py; its extra, setup question and update check follow from that.
 
 ## 40. Our own apps and libraries, as optional downloads (0.93.0, 2026-10-27)

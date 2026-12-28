@@ -132,12 +132,12 @@ source and no signature, so it is locked to the exact file their own page linked
 comes in only on your own yes: one of 74 online virus scanners gives it a general label).
 
 Three more, **at your own risk**, each got only when you tick it and never switched on by Lanes: **Cheeky Foveated
-DLSS** by ClarkCheekyKent (DLSS sharp in the middle and coarser at the edges, for Unreal games in VR; its files carry
-the maker's own test certificate and its installer, yours to run, puts an OpenXR layer on the whole PC),
-**OFXR-Bridge** by tig3rmast3r (frame generation for PC VR, a small program beside the clock) and
-**dlssg_for_sm86** by sdli1995 (NVIDIA's frame generation on older cards; not signed, with closed parts nobody can
-read, single-player games only, and it comes in only on your own yes: one of 74 online virus scanners gives it a
-general label).
+DLSS** by ClarkCheekyKent (DLSS sharp in the middle and coarser at the edges, for Unreal games in VR; **a part of it
+plugs into every VR game on the PC**, it cannot be put in for one title only; its files carry the maker's own test
+certificate, and its installer is yours to run), **OFXR-Bridge** by tig3rmast3r (frame generation for PC VR, a small
+program beside the clock) and **dlssg_for_sm86** by sdli1995 (NVIDIA's frame generation on GeForce 20 and 30 cards,
+one game at a time; signed only with its maker's own certificate, with closed parts nobody can read, single-player
+games only, and it comes in only on your own yes: one of 74 online virus scanners gives it a general label).
 
 ### 9. Free local AI makers (on your own graphics card)
 
@@ -484,7 +484,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.143.1`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.143.2`, public, in daily use |
 
 ## Modding games?
 

@@ -115,13 +115,17 @@ TOOLS = {
                                       "OpenXR/CheekyOpenXRSetup.exe from its folder yourself (Windows asks for a Yes "
                                       "click, for the install and for the uninstall), then copy the plugins and "
                                       "scripts folders into the game's UEVR profile; its page says how",
-                             "what": "at your own risk. For Unreal games in VR through UEVR on an NVIDIA card: DLSS "
-                                     "draws the middle of each eye's picture sharp and the edges coarser, to win "
-                                     "frame rate. Good to know: its files carry the maker's own test certificate, "
-                                     "not one Windows knows, and it puts an OpenXR layer on the whole PC that every "
-                                     "VR game then passes through. A Windows with strict app control may refuse to "
-                                     "start its installer (ours did, in the test Windows). Tried beside our Silent "
-                                     "Hill 2 mod: it ran, with no gain there. The build for games that are VR already is on its page"},
+                             "what": "at your own risk. IT PLUGS INTO EVERY VR GAME ON THE PC, not into one title: a "
+                                     "part of it (an OpenXR layer) goes in once for the whole PC, and every VR game "
+                                     "that runs through OpenXR loads it from then on. The picture changes only in a "
+                                     "game you also copy its plugin into. To take it off every game again: Windows "
+                                     "Settings, Apps, Cheeky OpenXR Support. What it does: on an NVIDIA card with DLSS, "
+                                     "DLSS draws the middle of each eye's picture sharp and the edges coarser, to "
+                                     "win frame rate. This is the build for Unreal games in VR through UEVR; the one "
+                                     "for games with DLSS of their own is on its page. Good to know: its files carry "
+                                     "the maker's own test certificate, not one Windows knows, and a Windows with "
+                                     "strict app control may refuse to start its installer (ours did, in the test "
+                                     "Windows). Tried beside our Silent Hill 2 mod: it ran, with no gain there"},
     "ofxr_bridge": {"label": "OFXR-Bridge", "maker": "tig3rmast3r", "repo": "tig3rmast3r/OFXR-Bridge", "kind": "zip",
                     "asset": "-signed.zip", "recommended": False,
                     "after": "nothing is switched on: start OFXRBridgeTray.exe from its folder when you want it; its "
@@ -134,9 +138,10 @@ TOOLS = {
                        "kind": "zip", "asset": "-x64.zip", "recommended": False,
                        "after": "nothing is copied into a game: that is your step, per game, as its manual says. "
                                 "Single-player games only, never a game with anti-cheat (its maker's own warning)",
-                       "what": "at your own risk. NVIDIA's frame generation (DLSS-G) on graphics cards that do not "
-                               "have it (GeForce 900 to 30 series): a file you put beside one game's .exe. Good to "
-                               "know: it is not signed, it carries NVIDIA's own DLSS files and closed parts nobody "
+                       "what": "at your own risk. NVIDIA's frame generation (DLSS-G) on older graphics cards that do "
+                               "not have it (GeForce 20 and 30 series). It works in one game at a time: you put its "
+                               "files beside that game's .exe, and no other game is touched. Good to "
+                               "know: it is signed only with its maker's own certificate, not one Windows knows, it carries NVIDIA's own DLSS files and closed parts nobody "
                                "can read, so Lanes fetches it from its maker and never hands on a copy; one of 74 "
                                "online scanners gives it a general label, so it comes in only on your own yes. We "
                                "have not used it ourselves (our card has frame generation already). Single-player "

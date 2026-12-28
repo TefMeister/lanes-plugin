@@ -83,6 +83,9 @@ def main():
                   and outside.TOOLS[n]["kind"] == "zip" for n in own_risk)
               and not {"outside_" + n for n in own_risk} & set(features.recommended_names()),
               "the three own-risk tools say so first, are only unpacked, and are got only by their own tick")
+        cheeky, older = (outside.TOOLS[n]["what"].lower() for n in ("cheeky_foveated_dlss", "dlssg_for_sm86"))
+        check("plugs into every vr game" in cheeky and "take it off" in cheeky and "one game at a time" in older,
+              "Cheeky says it plugs into every VR game and how to take it off; the older-cards one is per game (0.143.2)")
         check(outside.installed_version("Name Id Version Available Source\n---\nDLSS Swapper beeradmoore.dlss-swapper "
                                         "1.2.7.0 1.2.8.0 winget", "beeradmoore.dlss-swapper") == "1.2.7.0",
               "the version on the PC is read, not the newer one on offer beside it")

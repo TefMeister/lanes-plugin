@@ -87,7 +87,8 @@ FOR = {
     "VAST-AI/SkinTokens": "the model that puts bones into a 3D model",
     "Qwen/Qwen3-0.6B": "a small language model one of the AI makers is built on",
     "ClarkCheekyKent/CheekyFoveatedDLSS": "Cheeky Foveated DLSS, sharp in the middle and coarser at the edges for "
-                                          "Unreal games in VR; at your own risk, only when you tick it",
+                                          "Unreal games in VR; a part of it plugs into every VR game on the PC; at your "
+                                          "own risk, only when you tick it",
     "tig3rmast3r/OFXR-Bridge": "OFXR-Bridge, frame generation for PC VR; at your own risk, only when you tick it",
     "sdli1995/dlssg_for_sm86": "dlssg_for_sm86, NVIDIA's frame generation on older cards; at your own risk, only "
                                "when you tick it",
