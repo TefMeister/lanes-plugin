@@ -308,9 +308,43 @@ check(rc == 1 and "setup again" in out, "a newer runner in the plugin: setup aga
 
 # ----- not set up: the ordinary way, and nothing hangs -----
 rc, out = qi(["run", "winget:Good.App", "winget:Slow.App", "--limit", "0.05"], env())
-check("ordinary way" in out and "ok   install Good.App" in out, "not set up: installs the ordinary way")
+fine = "ordinary way" in out and "ok   install Good.App" in out
+check(fine, "not set up: installs the ordinary way" + ("" if fine else " (it said: %s)" % out))
 check(rc == 1 and "SKIPPED" in out and "FOR THE PERSON" in out and "Slow.App" in out,
       "an install that would sit at a Yes click is stopped, skipped and listed for the person")
+
+# ----- the notes between the asker and the carrier: Windows refuses to replace a file somebody is reading, and to open one
+# somebody else has for itself (2026-12-28: the carrier fell over it, and an install that ran was called cut off) -----
+import ctypes  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+import quiet_carry as C  # noqa: E402
+note = os.path.join(T, "note.json")
+C.write(note, {"n": 1})
+
+
+def keep_open(share, seconds=0.7):
+    """has the note open for a moment, the way a reader (share 1) or a virus scanner (share 0) does"""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    h = k.CreateFileW(note, 0x80000000, share, None, 3, 0, None)
+    threading.Timer(seconds, lambda: k.CloseHandle(ctypes.c_void_p(h))).start()
+
+
+keep_open(share=1)
+try:
+    C.write(note, {"n": 2})
+    wrote = C.read(note)
+except OSError as e:
+    wrote = repr(e)
+check(wrote == {"n": 2}, "a note that is being read is written a moment later, never a reason to fall over (%s)" % (wrote,))
+time.sleep(0.8)
+keep_open(share=0)
+got = C.read(note)
+check(got is not None, "a note that cannot be opened for a moment is read a moment later, never taken for empty")
+time.sleep(0.8)
+check(C.read(os.path.join(T, "no such note.json")) is None, "a note that is not there is not waited for")
 
 # ----- F-656 (2026-12-25): the asking program ended in the middle of an install -----
 import quiet_carry as QC  # noqa: E402

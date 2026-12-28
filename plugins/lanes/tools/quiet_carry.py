@@ -32,6 +32,8 @@ import quiet_install as Q  # noqa: E402
 LOOK_S = 0.5                 # how often the answers and the limit are looked at
 MORE = 3                     # times the limit an install gets on top while Windows is at work on it
 START_S = 30                 # the carrier has to have written its first line by then
+OPEN_ELSEWHERE_S = 10        # a note another program has open (the other side, a virus scanner): tried again for this long
+AGAIN_S = 0.05
 BREAKAWAY = 0x01000000       # out of the job of whoever started us, where that is allowed
 SYNCHRONIZE, WAIT_TIMEOUT, ACCESS_DENIED = 0x00100000, 0x102, 5
 
@@ -40,16 +42,31 @@ def base():
     return os.path.join(Q.STATE_DIR, "quiet-direct")
 
 
+def when_free(do):
+    """Windows refuses to replace a file somebody is reading, and to open one a scanner has for itself, for a moment. Until
+    0.143.4 the carrier fell over that (an install that ran was called cut off) and an answer could be taken for empty."""
+    end = time.monotonic() + OPEN_ELSEWHERE_S
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(AGAIN_S)
+
+
 def write(path, data):
     with open(path + ".new", "w", encoding="utf-8") as f:
         json.dump(data, f)
-    os.replace(path + ".new", path)
+    when_free(lambda: os.replace(path + ".new", path))
 
 
 def read(path):
-    try:
+    def look():
         with open(path, encoding="utf-8") as f:
             return json.load(f)
+    try:
+        return when_free(look)
     except (OSError, ValueError):
         return None
 
@@ -174,7 +191,9 @@ def hand_over(items, limit_min):
         if not alive(folder) and time.monotonic() - begun > START_S and not os.path.exists(done):
             shutil.rmtree(folder, ignore_errors=True)
             return [dict(it, status="error", tail="the install was cut off; look with `winget list`") for it in items]
-    out = read(done) or []
+    out = read(done)
+    if out is None:                     # the folder stays: the next run says what became of them (`leftovers`)
+        return [dict(it, status="error", tail="its answer could not be read; look with `winget list`") for it in items]
     shutil.rmtree(folder, ignore_errors=True)
     return out
 
