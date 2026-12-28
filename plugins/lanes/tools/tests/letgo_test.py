@@ -88,5 +88,24 @@ code, out = run(t, state, ["silent-hill-2-remake-vr"])
 check("the last project of this window takes the game lock with it",
       "silent-hill-2-remake-vr.json" not in left(state)[1] and "live.lock" not in left(state)[0])
 
+# F-733 (2026-12-28): the close-out gave back the release lock while release.sh still ran behind the same window
+def program_lock(state, pid):
+    with open(os.path.join(state, "clash", "release.lock"), "w", encoding="utf-8") as f:
+        f.write("machine = PC1\nsince = 2026-12-28 12:00 +0200\njob = release\nproject = all\nsession = mine\n"
+                "window = 111\npid = %d\n" % pid)
+
+
+t, state = world()
+program_lock(state, os.getpid())
+code, out = run(t, state)
+check("a lock whose own program still runs stays, and it says why (F-733)",
+      "release.lock" in left(state)[0] and "still running" in out and "ideas.lock" not in left(state)[0])
+gone = subprocess.Popen([sys.executable, "-c", "pass"])
+gone.wait()
+t, state = world()
+program_lock(state, gone.pid)
+code, out = run(t, state)
+check("once that program has ended the lock is given back like any other", "release.lock" not in left(state)[0])
+
 print("\n%s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

@@ -14,8 +14,8 @@ and the next window's /lm was refused. A window that stays open after its work i
                                                 other projects stays, and the game lock too while there is such a hold
     python letgo.py --what                      only say what this window holds
 
-What stays: the game lock while a game of ours is still running (the run is not over), and anything another window
-holds. Nothing here touches the board on GitHub: a LIVE claim is given back by `lane-claim.sh release`, which calls
+What stays: the game lock while a game of ours is still running (the run is not over), a lock whose own program is
+still running (a release in the background, F-733), and anything another window holds. Nothing here touches the board on GitHub: a LIVE claim is given back by `lane-claim.sh release`, which calls
 this. Called by `lane-claim.sh release`, by the end-of-session lines (`parcel.py light`, `handover.py close`) and by
 /lanes:next. If the session works on, it takes its holds again the usual way (the first edit; the next /lm).
 "this window" = the session id Claude Code gives its tools (CLAUDE_CODE_SESSION_ID) or its window's process.
@@ -104,6 +104,9 @@ def letgo(projects=(), only_say=False):
             continue
         name, project = rec.get("job", ""), rec.get("project", clash.ALL)
         if wanted and project.lower() not in wanted and (name != GAME_JOB or project != clash.ALL or others):
+            continue
+        if rec.get("pid") and clash.program_runs(rec):      # F-733: a release still at work behind this window
+            kept.append("the lock '%s' stays: its program is still running and gives it back itself" % name)
             continue
         if name == GAME_JOB:
             running = game_running() if running is None else running

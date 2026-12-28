@@ -45,7 +45,7 @@ ok() { echo "  ok    $*"; }
 
 # The clash guard (tools/clash.py): one release at a time on either PC, and none while /ch tidies or /od publishes.
 if "$PY" "$REL/tools/features.py" is-on clash_guard; then
-  line=$("$PY" "$REL/tools/clash.py" take release) || stop "$line"
+  line=$("$PY" "$REL/tools/clash.py" take release "--shell-pid=$$") || stop "$line"
   trap '"$PY" "$REL/tools/clash.py" release release >/dev/null 2>&1' EXIT
 fi
 # every command, hook, tool and extra says whether it clashes with anything

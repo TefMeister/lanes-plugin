@@ -107,7 +107,8 @@ FEATURES = {
                       "link": GH + "hooks/straight-talk"},
     "reply_check": {"label": "Reply check", "set": "everyday",
                     "what": "when Claude forgets one of the lines it promised to put in a reply (for example the "
-                            "green tick that says you may close the game), it is made to add it straight away",
+                            "green tick that says you may close the game), or asks you to try a game's start file "
+                            "whose window it never measured, it is made to put that right straight away",
                     "link": GH + "hooks/reply-check.py"},
     "git_queue": {"label": "Saving in turn", "set": "everyday",
                   "what": "when several Claude windows work at once, they save to GitHub one after another, so one "

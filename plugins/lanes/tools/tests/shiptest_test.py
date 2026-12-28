@@ -203,6 +203,19 @@ with open(os.path.join(B, "feature-ids.md"), "a", encoding="utf-8", newline="\n"
 code = ("import sys; sys.path.insert(0, %r); import shiptest; print(shiptest.save_note(%r, ['game-x']))" % (TOOLS, B))
 rc, out = sh([sys.executable, "-c", code], env=ENV)
 check("game-x (1)" in out, "the save check names the game (%s)" % out[:160])
+# F-735 (2026-12-28, the Workshop): only this list was short, and the box's headline said "CLOSE WHAT WAS ANSWERED"
+code = ("import sys; sys.path.insert(0, %r); import featureid as F; F.recent_projects = lambda b, h=12: ['game-x']; "
+        "r = F.save_reasons(%r); print(F.save_headline(r)); print(F.save_words(r)[0]); "
+        "print(F.save_headline([('answered', ['a', 'b'], 3, '')])); print(F.save_headline([('no_id', ['a'], 1, ''), "
+        "('inbox', ['c'], 2, '')])); print(F.save_headline([('many', ['a'], 9, '')])); print(repr(F.save_headline([])))" % (TOOLS, B))
+rc, out = sh([sys.executable, "-c", code], env=ENV)
+said = (out.splitlines() + [""] * 6)[:6]
+check(said[0] == "1 FEATURE WITH NO LINE ON THE TEST LIST: WRITE IT, THEN END" and said[1] == "['game-x']",
+      "F-735: a short test list is named in the headline, not answered tests (%s)" % said[0])
+check(said[2] == "3 ANSWERED TESTS STILL OPEN: CLOSE THEM, THEN END", "F-735: answered tests are (%s)" % said[2])
+check(said[3] == "1 HEADSET TEST WITH NO ID, 2 OLD INBOX NOTES: SEE THE BOARDS ROW, THEN END",
+      "F-735: two reasons are both named (%s)" % said[3])
+check("9 HEADSET TESTS ON 1 BOARD" in said[4] and said[5] == "''", "F-735: too many tests on a board; nothing to do = no headline (%s)" % said[4:])
 rc, out = st("skip", "game-x", "all", "an app, not a mod")
 rc, out = st("missing", "game-x")
 check(rc == 0 and "No test list for this project: an app" in page(), "a project can be left without a list, with why")

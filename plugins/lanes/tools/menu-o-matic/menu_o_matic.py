@@ -76,12 +76,22 @@ KEY_SETTLE_S = 0.8           # after a key, before a "what changed" capture
 NOISE_GAP_S = 0.8            # between the two no-key captures that find self-moving parts
 
 
-def need_window(title):
+def needs_front(route):
+    """the route file says this game cannot run behind other windows ("backstage": false)"""
+    try:
+        return bool(route) and R.load(route).get("backstage", True) is False
+    except (OSError, ValueError):
+        return False
+
+
+def need_window(title, route=None):
     import mom_window as W
     hwnd = W.find_window(title)
     if not hwnd:
         say(event="error", error=W.missing(title))
         sys.exit(1)
+    if not needs_front(route) and W.single_step(hwnd):
+        return hwnd                       # each step brings the game up itself and hands the front back (F-739)
     if not W.focus(hwnd):
         say(event="error", error="the window could not be brought to the front; nothing was sent")
         sys.exit(1)
@@ -183,7 +193,7 @@ def cmd_look(a):
 
 def cmd_press(a):
     import mom_window as W
-    hwnd = need_window(a.window)
+    hwnd = need_window(a.window, a.route)
     noise = before = None
     if a.changed:
         noise = W.capture(hwnd)          # two captures with no key between them: whatever differs
@@ -214,7 +224,7 @@ def cmd_press(a):
 
 def cmd_click(a):
     import mom_window as W
-    hwnd = need_window(a.window)
+    hwnd = need_window(a.window, a.route)
     point = R.parse_point(a.point)
     W.click(hwnd, *point)
     if a.route:
@@ -226,7 +236,7 @@ def cmd_click(a):
 
 def cmd_wheel(a):
     import mom_window as W
-    hwnd = need_window(a.window)
+    hwnd = need_window(a.window, a.route)
     at = R.parse_point(a.at) if a.at else (0.5, 0.5)
     W.wheel(hwnd, a.clicks, *at)
     if a.route:

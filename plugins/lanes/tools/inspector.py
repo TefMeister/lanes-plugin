@@ -415,6 +415,22 @@ def blocking(rec, rels=None):
             if (rels is None or i["path"] in rels) and verdict_state(i["verdict"], i["kind"]) in BLOCKING_STATES]
 
 
+def look_again(repo, prefix, rec):
+    """The record, with every file that still holds back read once more. F-741 (2026-12-28): a note answered `fix now` and
+    fixed by a script stayed "still there" and held the upload, since only the Edit and Write tools make the Inspector
+    look; the gates now look for themselves before they refuse. A file that is gone takes its notes with it."""
+    rels = sorted({i["path"] for i in blocking(rec)})
+    gone = [r for r in rels if not os.path.isfile(os.path.join(repo, r))]
+    for k in [k for k, i in rec.items.items() if i["path"] in gone]:
+        rec.add_cleared(rec.items.pop(k))
+    if gone:
+        rec.save()
+    here = [os.path.join(repo, r) for r in rels if r not in gone]
+    if here:
+        check_files(here)
+    return Record(repo, prefix) if rels else rec
+
+
 def describe(item):
     tag = {"fixnow": "fix now, still there",
            "badfix": "fix now is not allowed for this kind: it could change behaviour, use fix later or keep",
@@ -557,6 +573,7 @@ def final_gate(root, names, carry=False):
                 # release on a quiet project was refused for a folder the gate had just made, in another lane's copy).
                 continue
             rec.save()  # file what was answered (to decided.md) before checking the folder is committed
+            rec = look_again(repo, prefix, rec)
             stop = blocking(rec)
             if stop and carry:
                 log_carry(repo, prefix, stop)
@@ -632,6 +649,7 @@ def push_gate(repo, carry=False, commits_first=False):
                 continue
         rec = Record(r, prefix)
         rec.save()  # file what was answered before looking
+        rec = look_again(r, prefix, rec)
         stop = blocking(rec)
         if stop and carry:
             log_carry(r, prefix, stop)

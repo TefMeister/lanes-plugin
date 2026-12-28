@@ -1145,9 +1145,10 @@ def close_box(conf, session):
     # answered but open, more than 8 tests, or a test with no ID is named, and the save is not done until it is tidy
     try:
         import featureid
-        tidy_need, tidy_line = featureid.save_check(board)
+        reasons = featureid.save_reasons(board)
+        tidy_line, tidy_head = featureid.save_words(reasons)[1], featureid.save_headline(reasons)
     except Exception:  # noqa: BLE001 - a check that cannot run never stops the box
-        tidy_need, tidy_line = [], ""
+        tidy_line, tidy_head = "", ""
     if tidy_line:
         lines.append("| 🧪 Boards | ⚠️ %s |" % tidy_line)
     try:        # 0.135.0: the Lanes fix round is never started by itself; the box reminds until it is done
@@ -1163,9 +1164,8 @@ def close_box(conf, session):
         # GitHub (the board still says SAVED), but the headline is the signal Tefa reads, so it says what is left.
         lines[0] = "| 🔦 **NOT SAVED** | **%s UNANSWERED: ANSWER THEM, THEN END** |" % plural(
             unanswered, "INSPECTOR NOTE", "INSPECTOR NOTES")
-    elif green and roots and tidy_need:
-        lines[0] = "| 🔦 **NOT SAVED** | **%s TO TIDY: CLOSE WHAT WAS ANSWERED, THEN END** |" % plural(
-            len(tidy_need), "HEADSET BOARD", "HEADSET BOARDS")
+    elif green and roots and tidy_head:
+        lines[0] = "| 🔦 **NOT SAVED** | **%s** |" % tidy_head
     step_done("Inspector and boards")
     has_board = bool(board) and os.path.isdir(board)
     fetched = fetch_board(board)[0] if has_board else False

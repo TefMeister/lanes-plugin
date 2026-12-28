@@ -75,7 +75,7 @@ OUTLINE = """# Hand-on: <the next job, in a few words>
 <what the finished job already did or ruled out, so the new session does not repeat it>
 
 ## Gate, model and the first step
-<GATE: / MODEL: lines, and the very first thing to do>
+<GATE: / MODEL: lines, and the very first thing to do; a question only this job needs is that first step, with what each answer changes>
 """
 
 

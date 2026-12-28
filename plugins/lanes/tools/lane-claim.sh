@@ -241,6 +241,7 @@ case "$CMD" in
     any=0
     while IFS= read -r f; do
       p=$(basename "$f" .md)
+      [ $# -eq 0 ] || [[ " $* " == *" $p "* ]] || continue     # list <project ...>: only those (F-738)
       line=$(claim_of_blob "$p")
       [ -n "$line" ] || continue
       any=1

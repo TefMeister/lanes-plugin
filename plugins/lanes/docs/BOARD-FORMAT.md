@@ -144,6 +144,9 @@ reports that nothing belongs to this machine.
 bash tools/gate-scan.sh --check /path/to/board
 ```
 
+A project's name works too (`gate-scan.sh --check village`; the part that makes it unique is enough): then only that
+project's block is looked at, on this PC's own board.
+
 Reports missing, malformed and stale blocks. It is the same parser the board itself uses — **two
 parsers for one grammar drift, and the drift is silent**: the board would show items the checker
 calls malformed, or pass a file the board renders wrongly.

@@ -5,6 +5,7 @@ several games: BitBlt from the SCREEN (never PrintWindow, which serves stale fra
 loading) and keyboard SCANCODES with the extended flag on arrow keys (without it, Down is numpad-2 and the game
 silently ignores it).
 """
+import atexit
 import ctypes
 import ctypes.wintypes as w
 import time
@@ -74,8 +75,30 @@ def _done(hwnd, mouse=False):
         B.move_away(hwnd)
     else:
         B.push_behind(hwnd)
-    B.hold(B.pid_of_window(hwnd), False)
-    B.give_front(_owner) if _owner else None   # your window gets the focus back straight away
+    if _owner:
+        B.give_front(_owner)                  # your window gets the focus back straight away ...
+    B.hold(B.pid_of_window(hwnd), False)      # ... and only then does the watcher look at this game again (F-739)
+
+
+def single_step(hwnd):
+    """F-739 (2026-12-28): one command on its own (press, click, hold, look ...) brought the game in front and left it
+    there: 5.5 minutes on top of the person's windows, since Backstage took it for their own click. With the extra on
+    and another window in front, a lone command now works as a route's step does: the front goes back after it.
+    True = the caller brings nothing to the front itself. A game you have in front yourself stays there."""
+    global BACKSTAGE, _owner
+    BACKSTAGE = False
+    fg = u.GetForegroundWindow()
+    if fg == hwnd or not _bs().is_on():
+        return False
+    BACKSTAGE, _owner = True, fg or None
+    atexit.register(_hand_back, hwnd)
+    return True
+
+
+def _hand_back(hwnd):
+    """at the command's end: a picture that needed the game in front left it there"""
+    if BACKSTAGE and _owner and u.GetForegroundWindow() == hwnd:
+        _done(hwnd, mouse=True)
 
 
 def make_dpi_aware():

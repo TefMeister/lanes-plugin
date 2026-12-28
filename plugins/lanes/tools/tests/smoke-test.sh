@@ -83,6 +83,23 @@ assert_contains "LIVE NOW" "$out" "a live claim is reported"
 assert_contains "demo-alpha" "$out" "the claim names the project holding it"
 assert_not_contains "unbound variable" "$out" "no unset-variable errors"
 
+echo "gate-scan --check <a project's name> (F-738, 2026-12-28: it read the name as a folder and said there is no board)"
+named=$(LANES_BOARD="$FIX" bash "$TOOLS/gate-scan.sh" --check demo-alpha 2>&1); named_rc=$?
+assert_contains "clean - demo-alpha" "$named" "a project's name checks that one board"
+[ "$named_rc" -eq 0 ] && ok "and exits 0" || fail "a clean project's name must exit 0 (rc=$named_rc)"
+named=$(LANES_BOARD="$FIX" bash "$TOOLS/gate-scan.sh" --check demo-alph 2>&1)
+assert_contains "clean - demo-alpha" "$named" "the start of one project's name is enough"
+named=$(LANES_BOARD="$FIX" bash "$TOOLS/gate-scan.sh" --check no-such-game 2>&1); named_rc=$?
+assert_contains "no project 'no-such-game'" "$named" "a name that is on no board says so"
+assert_not_contains "no board found" "$named" "... and does not blame the settings"
+[ "$named_rc" -eq 2 ] && ok "and exits 2" || fail "an unknown project must exit 2 (rc=$named_rc)"
+named=$(LANES_BOARD="$FIX" bash "$TOOLS/gate-scan.sh" --check "$FIX/not-here" 2>&1)
+assert_contains "no board at '$FIX/not-here'" "$named" "a path with no board names that path"
+[ -f "$FIX/.gate-snapshot" ] && snap_was=1 || snap_was=0
+named=$(LANES_BOARD="$FIX" bash "$TOOLS/gate-scan.sh" --watch demo-alpha 2>&1); named_rc=$?
+[ -f "$FIX/.gate-snapshot" ] && snap_now=1 || snap_now=0
+[ "$named_rc" -eq 2 ] && [ "$snap_was" = "$snap_now" ] && ok "--watch looks at the whole board only" || fail "--watch with one project must refuse (rc=$named_rc)"
+
 echo "gate-scan board"
 out=$(bash "$TOOLS/gate-scan.sh" "$FIX" 2>&1)
 assert_contains "demo-beta" "$out" "an idle project is listed as idle"
@@ -1104,7 +1121,7 @@ else
   fail "gu-fixture.sh failed"
 fi
 # 0.127.0: tests added with 0.126.0 and 0.127.0 (the Workshop's pull requests #20 and #26, and issue #25)
-for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py shiptest_test.py parcel_sides_test.py safe_get_test.py download_guard_test.py release_sign_test.py safe_hold_test.py safe_model_test.py cmd_text_test.py privacy_look_test.py handover_unread_test.py builds_restore_test.py blank_secrets_test.py mom_starts_test.py doorman_door_test.py last_doors_test.py said_test.py sure_or_not_test.py; do
+for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py shiptest_test.py parcel_sides_test.py safe_get_test.py download_guard_test.py release_sign_test.py safe_hold_test.py safe_model_test.py cmd_text_test.py privacy_look_test.py handover_unread_test.py builds_restore_test.py blank_secrets_test.py mom_starts_test.py doorman_door_test.py last_doors_test.py said_test.py sure_or_not_test.py reply_window_test.py; do
   if out=$(run_test "$t"); then ok "$(printf '%s\n' "$out" | tail -n 1)"
   else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
 done

@@ -10,6 +10,8 @@ should not be working at the same time to work at the same time".
 
     python clash.py check <job> [project]     exit 0 = free to start; 1 = something it clashes with is running (one line)
     python clash.py take <job> [project]      check, then hold it (on this PC, and on GitHub when it clashes across PCs)
+                                              --shell-pid=$$ (a Bash script): the lock is the script's own; the end
+                                              of the session leaves it alone while that script runs (F-733)
     python clash.py release <job> [project] [--stale]   give it back (this PC's own; --stale: the other PC's, once
                                               it is STALE_H old)
     python clash.py sweep                     give back this PC's GitHub locks whose window closed before its end steps
@@ -409,7 +411,7 @@ def age_h(t):
 
 def lock_text(rec):
     return ("# Written by the lanes plugin (tools/clash.py): something that must not run twice at once.\n"
-            + "".join("%s = %s\n" % (k, rec[k]) for k in ("machine", "since", "job", "project", "session", "window", "by")
+            + "".join("%s = %s\n" % (k, rec[k]) for k in ("machine", "since", "job", "project", "session", "window", "pid", "by")
                       if k in rec))
 
 
@@ -450,7 +452,7 @@ def window_gone(rec, me=""):
     w = str(rec.get("window", "")).strip()
     if not w.isdigit() or int(w) == 0:
         return False
-    if not (rec.get("where") == "this PC" or (me and rec.get("machine") == me)):
+    if not (rec.get("where") == "this PC" or (me and rec.get("machine") == me)) or program_runs(rec, me):
         return False
     live = live_windows()
     return live is not None and int(w) not in live
@@ -526,9 +528,31 @@ def dead_tool_lock(rec, me=""):
     """a program's lock whose program has ended. me (F-494, 0.137.6): also the GitHub copy of a lock THIS PC took: the
     end drops the file here first and GitHub after, and while the GitHub half lagged (2026-12-21 04:00) the ended
     `gd.py sifted` refused the same session's next two. Only this PC can tell whether its own program still runs."""
+    pid = program_of(rec)
+    return bool(pid) and on_this(rec, me) and not pid_alive(pid)
+
+
+def program_of(rec):
+    """the number of the program a lock lives with, or 0: a tool's own lock (session = tool-<n>), or one taken for a
+    script by a session (pid = <n>, F-733)"""
     m = re.match(r"^tool-(\d+)$", rec.get("session", ""))
-    here = rec.get("where") == "this PC" or (bool(me) and rec.get("machine") == me)
-    return bool(m) and here and not pid_alive(int(m.group(1)))
+    if m:
+        return int(m.group(1))
+    pid = str(rec.get("pid", "")).strip()
+    return int(pid) if pid.isdigit() else 0
+
+
+def on_this(rec, me=""):
+    return rec.get("where") == "this PC" or (bool(me) and rec.get("machine") == me)
+
+
+def program_runs(rec, me="", but=0):
+    """F-733 (2026-12-28): a lock taken for a script (`take release --shell-pid=$$`) whose script still runs. The
+    session's close-out gave back 'release' while release.sh was still at work behind the same window, so a second
+    release could have started beside it. Such a lock stays until that program ends, whatever its session or its window
+    does. but = a program that does not count: the one asking."""
+    pid = program_of(rec)
+    return bool(pid) and pid != but and on_this(rec, me) and pid_alive(pid)
 
 
 LIVE_LINE = re.compile(r"^LIVE:\s+/(?:lm|ms)\s+(\d{4}-\d\d-\d\d)\s+(\d\d:\d\d)\s+(.+?)\s*$", re.M)
@@ -588,7 +612,7 @@ def empty_live(c, rec):
         return False
 
 
-def blockers(c, name, project, session, remote, owner="", game="", continue_run=False):
+def blockers(c, name, project, session, remote, owner="", game="", continue_run=False, pid=0):
     """the held locks that stop `name` on `project` from starting now (stale ones and this session's own are skipped).
     owner (0.114.0): the session a tool runs for; that session's own locks (its game) do not stop its own tool.
     game (0.137.1): the game a tool with no project of its own (VR Bench's start) is switched on for."""
@@ -610,8 +634,9 @@ def blockers(c, name, project, session, remote, owner="", game="", continue_run=
         on_this_pc = rec["where"] == "this PC" or rec.get("machine") == me
         if s == PC and not on_this_pc:
             continue
-        if session and rec.get("session") == session:
-            continue    # this session's own lock: running its own parts, or starting it again
+        if session and rec.get("session") == session and not (rec.get("pid") and program_runs(rec, me, but=pid)):
+            continue    # this session's own lock: running its own parts, or starting it again (F-733: not while the
+            #             script it was taken for is still at work)
         if continue_run and rec["job"] == "live" and rec.get("by") == "fullauto" and on_this_pc:
             continue    # F-471 (0.137.2): a /fullauto run's hand-on window (/lanes:fullauto --continue) carries on
             #             the run that holds the game session; its own run's lock does not stop it
@@ -650,7 +675,7 @@ def say_blocked(c, name, project, recs):
             % (what, where, since, me_label, j["why"] if r["job"] == name else JOBS[name]["why"], STALE_H, how))
 
 
-def check(c, name, project=ALL, session="", fetch=True, owner="", game="", continue_run=False):
+def check(c, name, project=ALL, session="", fetch=True, owner="", game="", continue_run=False, pid=0):
     """(free_to_start, line)"""
     if name not in JOBS:
         return True, "CLASH GUARD: '%s' is not in the table; nothing to check." % name
@@ -664,14 +689,15 @@ def check(c, name, project=ALL, session="", fetch=True, owner="", game="", conti
             return False, ("CLASH GUARD: GitHub could not be reached, so it cannot be checked that %s is not running on "
                            "the other PC. Try again when GitHub answers." % j["label"])
         remote = remote_locks(b)
-    recs = blockers(c, name, project or ALL, session, remote, owner, game, continue_run)
+    recs = blockers(c, name, project or ALL, session, remote, owner, game, continue_run, pid)
     return (False, say_blocked(c, name, project, recs)) if recs else (True, "CLASH GUARD: %s is free to start." % j["label"])
 
 
-def take(c, name, project=ALL, session="", force=False, owner="", by="", game="", continue_run=False):
+def take(c, name, project=ALL, session="", force=False, owner="", by="", game="", continue_run=False, pid=0):
     """(ok, line). Holds it on this PC, and on GitHub when it clashes across PCs. force = the person said so.
     by = "collector": the lock of a game started by hand (F-339), which stops only a game session for another game.
-    by = "fullauto" + continue_run (F-471, 0.137.2): a /fullauto run's own hand-on window passes the run's lock."""
+    by = "fullauto" + continue_run (F-471, 0.137.2): a /fullauto run's own hand-on window passes the run's lock.
+    pid (F-733): the script the lock is taken for; it stays held for as long as that script runs."""
     if name not in JOBS:
         return False, "CLASH GUARD: unknown job '%s'. Known: %s" % (name, ", ".join(JOBS))
     if JOBS[name].get("by"):
@@ -683,11 +709,14 @@ def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""
             # The same session again, or its own command step (which carries the session's id since 0.103.0). A lock
             # taken with no session belongs to no session: it lets through only another call with no session (Run 5 B1:
             # it used to count as "this run" for every window on the PC).
-            if rec.get("session", "") == (session or ""):
+            if rec.get("session", "") == (session or "") and not (
+                    rec.get("pid") and (dead_tool_lock(rec) or program_runs(rec, but=pid))):
                 return True, "CLASH GUARD: %s is already held on this PC by this run." % JOBS[name]["label"]
     rec = {"machine": FL.me(c), "since": now_text(), "job": name, "project": project, "session": session or ""}
     if by:
         rec["by"] = by
+    if pid:
+        rec["pid"] = pid
     if session and not session.startswith("tool-"):
         w = own_window_pid()
         if w:
@@ -696,7 +725,8 @@ def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""
     local = os.path.join(LOCAL_DIR, k + ".lock")
     if reach(name) == EVERY and b:
         for _attempt in range(TAKE_ATTEMPTS):
-            ok, line = (True, "") if force else check(c, name, project, session, owner=owner, game=game, continue_run=continue_run)
+            ok, line = (True, "") if force else check(c, name, project, session, owner=owner, game=game,
+                                                      continue_run=continue_run, pid=pid)
             if not ok:
                 return False, line
             write_local(local, rec)   # here first: a GitHub lock of this PC with no file here counts as left over
@@ -707,7 +737,8 @@ def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""
             return False, "CLASH GUARD: could not put the lock on GitHub. Try again in a minute."
     else:
         if not force:
-            ok, line = check(c, name, project, session, fetch=False, owner=owner, game=game, continue_run=continue_run)
+            ok, line = check(c, name, project, session, fetch=False, owner=owner, game=game,
+                             continue_run=continue_run, pid=pid)
             if not ok:
                 return False, line
         write_local(local, rec)
@@ -842,10 +873,11 @@ def step(name, project=ALL, while_running=False):
 
 
 def release_session(c, session, local_only=False):
-    """everything one session held (its end: the SessionEnd hook, local_only; the GitHub half follows by sweep)"""
+    """everything one session held (its end: the SessionEnd hook, local_only; the GitHub half follows by sweep). A lock
+    whose script still runs stays: the script gives it back itself (F-733)"""
     out = []
     for rec in local_locks():
-        if session and rec.get("session") == session and rec["job"] in JOBS:
+        if session and rec.get("session") == session and rec["job"] in JOBS and not program_runs(rec):
             out.append(release(c, rec["job"], rec["project"], local_only=local_only)[1])
     return out
 
@@ -869,7 +901,8 @@ def sweep(c, fetch=True, ended=""):
     # 2026-11-07 left three on GitHub for three days, because its files were still on that PC and the sweep only
     # looked for GitHub locks WITHOUT a file. This PC's own run-out files go first, so their GitHub copies follow.
     for rec in local_locks():
-        if rec["job"] in JOBS and age_h(rec["when"]) >= JOBS[rec["job"]].get("stale_h", STALE_H):
+        if rec["job"] in JOBS and (age_h(rec["when"]) >= JOBS[rec["job"]].get("stale_h", STALE_H)
+                                   or (rec.get("pid") and dead_tool_lock(rec))):    # F-733: its script was cut off
             drop_local(os.path.join(LOCAL_DIR, key(rec["job"], rec["project"]) + ".lock"))
     here = {(r["job"], r["project"]) for r in local_locks()}
     young = []
@@ -1058,7 +1091,16 @@ def main(argv):
         if cmd == "check":
             ok, line = check(c, name, project, session)
         elif cmd == "take":
-            ok, line = take(c, name, project, session)
+            # --shell-pid=$$ (F-733): the Bash script this lock is for; it stays held until that script ends
+            shell = next((x[len("--shell-pid="):] for x in a if x.startswith("--shell-pid=")), "")
+            pid = 0
+            if shell.isdigit():
+                try:
+                    import gentle
+                    pid = gentle.windows_pid(shell)
+                except Exception:  # noqa: BLE001 - cannot tell: the lock is the session's, as before
+                    pid = 0
+            ok, line = take(c, name, project, session, pid=pid)
         else:
             ok, line = release(c, name, project, stale_ok="--stale" in a)
         print(line)

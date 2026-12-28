@@ -188,6 +188,31 @@ def main():
     on("pc1")
     C.release(c1, "gd")
 
+    # F-733 (2026-12-28): the lock of a release still at work in the background of its window was given back by the
+    # close-out, so a second release could have started beside it. Such a lock lives as long as its script.
+    on("pc1")
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        check(C.take(c1, "release", session="R1", pid=child.pid)[0], "a release's script takes the lock for itself")
+        check(not C.take(c1, "release", session="R1", pid=os.getpid())[0] and not C.take(c1, "release", session="R1")[0],
+              "F-733: while it runs, a second release is refused, from the same session too")
+        check(C.take(c1, "release", session="R1", pid=child.pid)[0], "F-733: ... the script itself may ask again")
+        C.release_session(c1, "R1", local_only=True)
+        check(any(r["job"] == "release" for r in C.local_locks()), "F-733: the session's end leaves the lock of a running script")
+        os.environ["LANES_CLASH_LIVE_WINDOWS"] = "333"
+        rec = dict([r for r in C.local_locks() if r["job"] == "release"][0], window="111")
+        check(not C.window_gone(rec), "F-733: ... and so does its window closing")
+    finally:
+        os.environ.pop("LANES_CLASH_LIVE_WINDOWS", None)
+        child.kill()
+        child.wait()
+    check(C.take(c1, "release", session="R2")[0], "F-733: a script that was cut off holds nothing")
+    C.release(c1, "release")
+    dead_rec = {"machine": "PC1", "since": C.now_text(), "job": "release", "project": "all", "session": "R1", "pid": child.pid}
+    C.write_local(os.path.join(C.LOCAL_DIR, "release.lock"), dead_rec)
+    C.sweep(c1)
+    check(not any(r["job"] == "release" for r in C.local_locks()), "F-733: ... and the sweep takes its file away")
+
     # a lock that ran out is taken away, not only ignored (0.107.0: three sat on GitHub for three days, their files
     # still on the PC that took them, so the sweep's "no file here" rule never matched)
     on("pc1")

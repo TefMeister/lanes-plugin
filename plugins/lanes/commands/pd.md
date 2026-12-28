@@ -22,7 +22,8 @@ do it, tell the person in one line where it stood and what it wanted, and do not
 anything that needs the app up.** Not "prefer not to" — never. Launching belongs to `/lm` and to
 nothing else.
 
-Concretely: no debugger, no attach, no injection, no launcher script, no "just to check". Building
+Concretely: no debugger, no attach, no injection, no launcher script, no "just to check". A start file you write here is
+therefore never offered to a person as ready: its row is a `[FLAT]` one that starts it and runs `windowcheck` first (F-734). Building
 is fine. Deploying a built artifact is fine (back up what you overwrite). **Running it is not.**
 
 This is the whole reason the lane exists: it is always safe to run while another session holds the

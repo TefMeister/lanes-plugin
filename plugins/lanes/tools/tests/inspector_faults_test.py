@@ -220,5 +220,51 @@ with open(os.path.join(root, "noted", "dev-archive", "inspector", "decided.md"),
 msg = I.final_gate(root, ["noted"])
 check(bool(msg) and "not committed" in msg, "a notes folder that exists and is not committed still holds the release")
 
+print("F-741 (2026-12-28): a note answered `fix now` and fixed by a script (no Edit tool) held the upload as 'still there'")
+up = tempfile.mkdtemp()
+bare, work = os.path.join(up, "remote.git"), os.path.join(up, "scripted")
+subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
+subprocess.run(["git", "clone", "-q", bare, work], check=True, capture_output=True)
+src = os.path.join(work, "dev-archive", "spheres.py")
+os.makedirs(os.path.dirname(src))
+
+
+def put(text):
+    with open(src, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def sh(*a):
+    return subprocess.run(["git", "-C", work] + list(a), check=True, capture_output=True)
+
+
+put("def f(a):\n    return a\n")
+for a in (("config", "user.email", "t@example.invalid"), ("config", "user.name", "t"), ("add", "-A"), ("commit", "-qm", "start"),
+          ("push", "-q", "-u", "origin", "HEAD")):
+    sh(*a)
+LOOSE = "def f(a):\n    if a > 37.25:\n        return a * 14.75\n    return a\n"
+put(LOOSE)
+I.check_files([src], session="S")
+rec = I.Record(work)
+notes = [i for i in rec.items.values() if i["kind"] == "LOOSE-NUMS"]
+check(len(notes) == 1, "(set-up) the loose numbers are noted")
+for i in rec.items.values():
+    i["verdict"] = "fix now"
+rec.save()
+sh("add", "-A"), sh("commit", "-qm", "notes")
+check("fix now, still there" in (I.push_gate(work) or ""), "a note that says fix now and is not fixed still holds the upload")
+put("LIMIT = 37.25  # metres\nGAIN = 14.75  # per metre\n\n\ndef f(a):\n    if a > LIMIT:\n        return a * GAIN\n    return a\n")
+msg = I.push_gate(work) or ""
+check("still there" not in msg, "F-741: fixed by a script, the upload looks at the code again and lets the note go (%s)" % msg[:90])
+check(not I.blocking(I.Record(work)), "F-741: ... and the note is cleared from the record")
+put(LOOSE)
+I.check_files([src], session="S")
+rec = I.Record(work)
+for i in rec.items.values():
+    i["verdict"] = "fix now"
+rec.save()
+os.remove(src)
+check("still there" not in (I.final_gate(up, ["scripted"]) or ""), "F-741: a file that is gone takes its notes with it (the session's end too)")
+
 print(f"inspector-faults-test: {N} checks, {FAILED} failed")
 sys.exit(1 if FAILED else 0)

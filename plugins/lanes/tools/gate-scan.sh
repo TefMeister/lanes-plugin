@@ -20,8 +20,9 @@
 # time, in <board>/.gate-snapshot on this PC (never committed), so the next look can say what changed.
 #
 # Usage: gate-scan.sh [--check|--watch|--brief|--mine|--next] [--tag PD|USER|FLAT|VR-CLAUDE|VR-USER]
-#                     [path-to-board]
+#                     [path-to-board | project]
 #
+#   <project>  a project's name in place of a path: only that one board (F-738). Not with --watch.
 #   --mine   only the work THIS machine can do (see machine-assignments.tsv)
 #   --next   the single next task for this machine - one thing at a time
 #   --tag    restrict --next to ONE gate, e.g. `--next --tag FLAT` for a bare /lm
@@ -104,6 +105,18 @@ done
 # clone reports this disk's past instead of the project's present, which is the
 # single failure this script exists to avoid.
 MEM="${1:-}"
+# F-738 (2026-12-28): featureid.py tidy and lane-claim.sh check take a project's name, so everybody gives one here too;
+# it was read as a folder and answered with "no board found". A plain word that is no board is a project's name.
+ONLY_PROJ=""
+if [ -n "$MEM" ] && [ ! -d "$MEM/status" ] && [[ "$MEM" =~ ^[A-Za-z0-9._-]+$ ]]; then ONLY_PROJ="$MEM"; MEM=""; fi
+if [ -n "$ONLY_PROJ" ] && [ "$MODE" = watch ]; then
+  echo "gate-scan: --watch looks at the whole board, not at one project ('$ONLY_PROJ')" >&2; exit 2
+fi
+if [ -n "$MEM" ] && [ ! -d "$MEM/status" ]; then
+  echo "gate-scan: no board at '$MEM' (a board is a git clone with a status/ folder). Give a board's path, a project's" >&2
+  echo "           name, or nothing at all for the board in lanes.conf." >&2
+  exit 2
+fi
 [ -n "$MEM" ] || MEM="${LANES_BOARD:-}"
 if [ -z "$MEM" ]; then
   for conf in "${LANES_CONFIG:-}" "$HOME/.claude/lanes.conf" "$HOME/.config/lanes/lanes.conf"; do
@@ -127,6 +140,18 @@ git -C "$MEM" fetch -q --no-write-fetch-head origin 2>/dev/null || FETCH_NOTE=" 
 
 REF=origin/main
 git -C "$MEM" rev-parse --verify -q "$REF" >/dev/null 2>&1 || REF=HEAD
+
+if [ -n "$ONLY_PROJ" ]; then
+  names=$(git -C "$MEM" ls-tree --name-only "$REF" status/ | grep -E '\.md$' | grep -v '_headlines-archive\.md' |
+          sed 's#^status/##; s#\.md$##')
+  near=$(printf '%s\n' "$names" | grep -iF -- "$ONLY_PROJ" || true)
+  if printf '%s\n' "$names" | grep -qxF -- "$ONLY_PROJ"; then :
+  elif [ "$(printf '%s' "$near" | grep -c .)" = 1 ]; then ONLY_PROJ="$near"
+  else
+    echo "gate-scan: no project '$ONLY_PROJ' on the board in $MEM$([ -n "$near" ] && printf ' (did you mean: %s?)' "$(printf '%s' "$near" | tr '\n' ' ' | sed 's/ $//')")" >&2
+    exit 2
+  fi
+fi
 
 TODAY=$(date +%F)
 
@@ -226,7 +251,7 @@ if [ ! -f "$CLAIM_TOOL" ]; then
 fi
 if [ -f "$CLAIM_TOOL" ]; then   # always true past the guard above; kept so this stays a
                                 # minimal diff from the original the lanes depend on
-  bash "$CLAIM_TOOL" list --no-fetch --repo "$MEM" 2>/dev/null | grep -E ' (FRESH|STALE|MALFORMED) ' > "$CLAIMS" || true
+  bash "$CLAIM_TOOL" list ${ONLY_PROJ:+"$ONLY_PROJ"} --no-fetch --repo "$MEM" 2>/dev/null | grep -E ' (FRESH|STALE|MALFORMED) ' > "$CLAIMS" || true
   grep -E ' MALFORMED ' "$CLAIMS" | awk '{printf "  %-28s malformed LIVE line - expected \"LIVE: /lane YYYY-MM-DD HH:MM machine\"\n", $1}' >> "$VIOL"
 fi
 claims_brief() {
@@ -240,6 +265,7 @@ git -C "$MEM" ls-tree --name-only "$REF" status/ |
   grep -E '\.md$' | grep -v '_headlines-archive\.md' |
 while IFS= read -r f; do
   proj=$(basename "$f" .md)
+  [ -z "$ONLY_PROJ" ] || [ "$proj" = "$ONLY_PROJ" ] || continue
   body=$(git -C "$MEM" show "$REF:$f" 2>/dev/null)
 
   # The date may carry a SAME-DAY SUFFIX - "OPEN (2026-09-03c):", "OPEN (2026-09-02, evening):".
@@ -396,7 +422,8 @@ if [ "$MODE" = check ]; then
     echo "  ($nviol violations)"
     exit 1
   fi
-  echo "  (clean - every project has a current, well-formed OPEN block)"
+  if [ -n "$ONLY_PROJ" ]; then echo "  (clean - $ONLY_PROJ has a current, well-formed OPEN block)"
+  else echo "  (clean - every project has a current, well-formed OPEN block)"; fi
   exit 0
 fi
 

@@ -17,7 +17,8 @@ to doing the next job). Never in the middle of a job, never to get away from a h
 3. **Write the prompt there** (the Write tool), every section of the outline in full: the job in the person's words
    (quoted), what is decided, what to read first by name, the builds and what is installed where (worn or not), what
    NOT to redo, the gate, the model and the first step. It is the new window's only memory of this one: long and exact
-   beats short. No `<...>` line of the outline may be left; `start` refuses a prompt that is short or unfilled.
+   beats short. **A question that only the next job needs is written in here as that job's first step**, with what each
+   answer changes, so the new window opens by asking it; it is never asked at the end of this session (F-746). No `<...>` line of the outline may be left; `start` refuses a prompt that is short or unfilled.
 4. `python "${CLAUDE_PLUGIN_ROOT}/tools/handon.py" start "<that file>" --name "<a short window name>"` opens the new
    window with a first message pointing at the prompt, and waits (up to three minutes) until it has started on it.
 4b. `python "${CLAUDE_PLUGIN_ROOT}/tools/letgo.py"`: this window gives back what it still holds on this PC (its game

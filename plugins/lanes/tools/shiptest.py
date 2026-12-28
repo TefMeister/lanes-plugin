@@ -221,19 +221,24 @@ def missing(b, project):
     return out
 
 
-def save_note(b, recent):
-    """for featureid.save_check: ([projects], "one line" or "") for the games a save touched. Never raises."""
+def save_need(b, recent):
+    """[(project, how many features have no line), ...] for the games a save touched. Never raises."""
     try:
         if not on():
-            return [], ""
+            return []
         need = [(p, len(missing(b, p))) for p in recent]
-        need = [(p, n) for p, n in need if n]
-        if not need:
-            return [], ""
-        return [p for p, _ in need], "test list before shipping: %s with no line (`shiptest.py missing %s`)" % (
-            ", ".join("%s (%d)" % x for x in need), " ".join(p for p, _ in need))
+        return [(p, n) for p, n in need if n]
     except Exception:  # noqa: BLE001 - a check that cannot run never stops a save
+        return []
+
+
+def save_note(b, recent, need=None):
+    """for featureid.save_reasons: ([projects], "one line" or "") for the games a save touched"""
+    need = save_need(b, recent) if need is None else need
+    if not need:
         return [], ""
+    return [p for p, _ in need], "test list before shipping: %s with no line (`shiptest.py missing %s`)" % (
+        ", ".join("%s (%d)" % x for x in need), " ".join(p for p, _ in need))
 
 
 def unticked(b, project):

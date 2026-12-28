@@ -34,6 +34,10 @@ PAD. Some games pause or complain when their pad disappears (The Darkness; Fallo
 only look for pads at start-up, so the pad is plugged in BEFORE the game starts and kept until the run ends. `pad send`
 writes one line to the pad's command file: a button (a b x y start back lb rb up down left right ls rs) = a 150 ms tap;
 `stick X Y SECONDS` / `rstick X Y SECONDS` hold a stick (-1..1); `lt` / `rt` pull a trigger; `quit` unplugs it.
+Every program sees the pretend pad, and the window in front answers it too: Windows Terminal opened empty tabs on A
+(F-744, 2026-12-28). So while a button or stick is down the front goes aside to a tiny window of the pad's own, and
+straight back after, or the moment you type or click (FrontAside). A script with a pad of its own does the same:
+`with backstage.FrontAside() as f: <press>; f.wait(0.15); <let go>`. Triggers work no window and need none of it.
 Needs the ViGEmBus driver and the Python package vgamepad (docs/TOOLS.md).
 """
 import argparse
@@ -54,6 +58,7 @@ OUT_DIR = os.path.join(STATE_DIR, "backstage")
 PAD_CMD = os.path.join(OUT_DIR, "pad_cmd.txt")
 PAD_LOG = os.path.join(OUT_DIR, "pad.log")
 PAD_PID = os.path.join(OUT_DIR, "pad.pid")
+OWN_INPUT = os.path.join(OUT_DIR, "own-input.txt")
 
 AWAY_GAP_PX = 200           # how far past the left edge of all screens a window is parked (off_screen)
 BEHIND, OFF_SCREEN = "behind", "off_screen"
@@ -69,6 +74,12 @@ DEFAULT_MAX_S = 6 * 3600    # a watcher never outlives a long session
 TAP_S = 0.15                # a pad button or a posted key is held this long
 PAD_PLUG_S = 2.0            # a freshly plugged pad is seen by a game after about this long
 PAD_POLL_S = 0.05
+# programs whose windows can be worked with a pad's buttons (Windows' own gamepad navigation), as far as we have seen
+PAD_APPS = ("windowsterminal.exe", "applicationframehost.exe", "systemsettings.exe", "explorer.exe")
+TYPING_GAP_MS = 1000        # the front goes aside only once you have not typed or clicked for this long ...
+TYPING_WAIT_S = 5.0         # ... and a button waits no longer than this for such a pause
+PAD_TITLE = "Lanes pretend pad"      # our tiny window the front goes aside to
+PAD_SETTLE_S = 0.05         # after a change of the front, and after letting go, before the front goes back
 
 EVENT_SYSTEM_FOREGROUND = 0x0003
 EVENT_OBJECT_SHOW = 0x8002
@@ -80,6 +91,7 @@ HWND_BOTTOM = 1
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 GW_OWNER, GW_HWNDPREV = 4, 3
 SWP_NOMOVE = 0x0002
+WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE = 0x00000080, 0x80000000, 0x10000000
 WM_KEYDOWN, WM_KEYUP, WM_CLOSE = 0x0100, 0x0101, 0x0010
 VK_MENU = 0x12
 KEYEVENTF_KEYUP = 0x0002
@@ -258,10 +270,39 @@ class LASTINPUTINFO(ctypes.Structure):
     _fields_ = [("cbSize", w.UINT), ("dwTime", w.DWORD)]
 
 
+def last_input_tick():
+    """when the last real or sent key, click or mouse move was (Windows' millisecond counter), or None"""
+    li = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+    return li.dwTime if u.GetLastInputInfo(ctypes.byref(li)) else None
+
+
+def note_own_input():
+    """F-739: another of our tools (Menu-o-matiC) has just sent a key: noted for the watcher, a program of its own"""
+    try:
+        os.makedirs(OUT_DIR, exist_ok=True)
+        with open(OWN_INPUT, "w", encoding="ascii") as f:
+            f.write(str(k32.GetTickCount()))
+    except OSError:
+        pass
+
+
+def noted_input_tick():
+    try:
+        with open(OWN_INPUT, encoding="ascii") as f:
+            return int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def nearest_own(last_input, *ticks):
+    """of the times our own tools sent input, the one nearest to the last input of all (0 = none)"""
+    return min((t for t in ticks if t), key=lambda t: abs(t - last_input), default=0)
+
+
 def you_chose(h):
     """user_chose() with this desktop's real readings, for the game's window h"""
-    li = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
-    if not u.GetLastInputInfo(ctypes.byref(li)):
+    last = last_input_tick()
+    if last is None:
         return False
     pt = w.POINT()
     u.GetCursorPos(ctypes.byref(pt))
@@ -274,7 +315,7 @@ def you_chose(h):
                            cls.value in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "XamlExplorerHostIslandWindow",
                                          "TaskListThumbnailWnd", "MultitaskingViewFrame", "ForegroundStaging"))
     alt = bool(u.GetAsyncKeyState(VK_MENU) & 0x8000)
-    return user_chose(k32.GetTickCount(), li.dwTime, _own_input_tick, on_it, alt)
+    return user_chose(k32.GetTickCount(), last, nearest_own(last, _own_input_tick, noted_input_tick()), on_it, alt)
 
 
 def hold_file(pid):
@@ -288,6 +329,7 @@ def hold(pid, on):
     if on:
         open(hold_file(pid), "w").close()
     else:
+        note_own_input()                                  # before the watcher looks again
         try:
             os.remove(hold_file(pid))
         except OSError:
@@ -387,6 +429,8 @@ class Watcher:
         pid = pid_of_window(h)
         exe = self.ours(pid)
         if not exe:
+            if title_of(h) == PAD_TITLE:                  # the front is aside for one pad press: still your window (F-744)
+                return
             self.owner = h                                # the window you are using now
             if self.picked:                               # you went back to your own windows: the game is ours again
                 self.picked.clear()
@@ -568,8 +612,97 @@ def pad_start():
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def pad_line(pad, words, buttons):
-    """Carry out one command line on the pad. Returns False for quit."""
+class Desk:
+    """what FrontAside asks of this desktop (the test has one of its own, without a desktop)"""
+    def __init__(self):
+        self.mine = None
+
+    def front(self): return u.GetForegroundWindow()
+    def exe(self, h): return exe_of_pid(pid_of_window(h))
+    def now(self): return time.time()
+    def last_input(self): return last_input_tick()
+
+    def idle_ms(self):
+        last = last_input_tick()
+        return TYPING_GAP_MS if last is None else (k32.GetTickCount() - last) & 0xFFFFFFFF
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+        self.answer()
+
+    def answer(self):
+        """our tiny window answers Windows' messages, so it never counts as hung"""
+        msg = w.MSG()
+        while self.mine and u.PeekMessageW(ctypes.byref(msg), self.mine, 0, 0, PM_REMOVE):
+            u.DispatchMessageW(ctypes.byref(msg))
+
+    def own_window(self):
+        """one pixel, past the edge of every screen, on no taskbar"""
+        if not self.mine or not u.IsWindow(self.mine):
+            u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                          ctypes.c_int, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+            u.CreateWindowExW.restype = w.HWND
+            left, top, _r, _b = screens()
+            self.mine = u.CreateWindowExW(WS_EX_TOOLWINDOW, "Static", PAD_TITLE, WS_POPUP | WS_VISIBLE,
+                                          left - AWAY_GAP_PX, top, 1, 1, None, None, None, None)
+        return self.mine
+
+    def give(self, h):
+        give_front(h)
+        self.sleep(PAD_SETTLE_S)
+        return self.front() == h
+
+
+class FrontAside:
+    """F-744 (2026-12-28): with your terminal in front, the pretend pad's A opened a new empty tab in it, three times.
+    Around a button or stick: when the window in front is one a pad works, the front goes to our own tiny window and back
+    after. Never while you type (it waits for a pause), and typing or clicking takes the front back at once."""
+    def __init__(self, desk=None):
+        self.desk, self.back, self.mark = desk or Desk(), None, None
+
+    def __enter__(self):
+        d = self.desk
+        if d.exe(d.front()) not in PAD_APPS:
+            return self
+        end = d.now() + TYPING_WAIT_S
+        while d.idle_ms() < TYPING_GAP_MS and d.now() < end:
+            d.sleep(PAD_POLL_S)
+        h = d.front()
+        if h and d.exe(h) in PAD_APPS:
+            if d.give(d.own_window()):
+                self.back = h
+            self.mark = d.last_input()
+        return self
+
+    def wait(self, seconds):
+        d, end = self.desk, self.desk.now() + seconds
+        while end - d.now() > 0:
+            d.sleep(min(PAD_POLL_S, end - d.now()))
+            if self.back and d.last_input() != self.mark:
+                self.release()
+
+    def release(self):
+        d, h, self.back = self.desk, self.back, None
+        if h and d.front() == d.own_window():             # else you have already gone to another window yourself
+            d.give(h)
+
+    def __exit__(self, *_exc):
+        if self.back:
+            self.wait(PAD_SETTLE_S)
+        self.release()
+        return False
+
+
+class Plain:
+    """no window to look after: only the waiting"""
+    def __enter__(self): return self
+    def __exit__(self, *_exc): return False
+    def wait(self, seconds): time.sleep(seconds)
+
+
+def pad_line(pad, words, buttons, aside=None):
+    """Carry out one command line on the pad. Returns False for quit. aside: a FrontAside for the buttons and sticks."""
+    aside = aside or Plain()
     if not words:
         return True
     cmd = words[0].lower()
@@ -578,8 +711,9 @@ def pad_line(pad, words, buttons):
     if cmd in ("stick", "rstick"):
         x, y, secs = float(words[1]), float(words[2]), float(words[3])
         move = pad.left_joystick_float if cmd == "stick" else pad.right_joystick_float
-        move(x, y); pad.update(); time.sleep(secs)
-        move(0.0, 0.0); pad.update()
+        with aside:
+            move(x, y); pad.update(); aside.wait(secs)
+            move(0.0, 0.0); pad.update()
     elif cmd in ("lt", "rt"):
         secs = float(words[1]) if len(words) > 1 else TAP_S
         pull = pad.left_trigger_float if cmd == "lt" else pad.right_trigger_float
@@ -587,8 +721,9 @@ def pad_line(pad, words, buttons):
         pull(0.0); pad.update()
     elif cmd in buttons:
         secs = float(words[1]) if len(words) > 1 else TAP_S
-        pad.press_button(buttons[cmd]); pad.update(); time.sleep(secs)
-        pad.release_button(buttons[cmd]); pad.update()
+        with aside:
+            pad.press_button(buttons[cmd]); pad.update(); aside.wait(secs)
+            pad.release_button(buttons[cmd]); pad.update()
     else:
         raise ValueError("unknown pad command: %s" % " ".join(words))
     return True
@@ -616,6 +751,7 @@ def pad_serve(cmd_file=PAD_CMD, pad=None, max_s=DEFAULT_MAX_S):
     log = open(PAD_LOG if cmd_file == PAD_CMD else cmd_file + ".log", "a", encoding="utf-8")
     pad.update()
     log.write("plugged in %s\n" % time.strftime("%H:%M:%S")); log.flush()
+    aside = FrontAside() if cmd_file == PAD_CMD and os.name == "nt" else None      # a test's pad leaves the desktop alone
     done, end = 0, time.time() + max_s
     while time.time() < end:
         try:
@@ -625,7 +761,7 @@ def pad_serve(cmd_file=PAD_CMD, pad=None, max_s=DEFAULT_MAX_S):
         for line in lines[done:]:
             done += 1
             try:
-                if not pad_line(pad, line.split(), import_buttons):
+                if not pad_line(pad, line.split(), import_buttons, aside):
                     log.write("quit\n"); log.close()
                     return
                 log.write("%s done\n" % line)

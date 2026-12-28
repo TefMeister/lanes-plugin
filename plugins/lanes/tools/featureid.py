@@ -635,16 +635,28 @@ def recent_projects(b, hours=12):
     return sorted(n for n in names if os.path.isfile(status_path(b, n)))
 
 
-def save_check(b=None, hours=12):
-    """for the close-out box and the light line (0.134.0): (games to tidy [names], one line to print or "").
-    Rebuilds the live list too. Never raises."""
+def save_reasons(b=None, hours=12):
+    """why a save is not done yet (0.134.0): [(kind, [projects], how many, the words for it), ...], empty = nothing to do.
+    Kinds: answered, no_id, many (the headset list), inbox, test_list. Rebuilds the live list too. Never raises."""
     try:
         b = b or board([])
         if not b or not is_on():
-            return [], ""
+            return []
         recent = recent_projects(b, hours)
-        need = [p for p in recent if tidy_notes(b, p)[0]]
+        notes = {p: tidy_notes(b, p)[0] for p in recent}
+        need = [p for p in recent if notes[p]]
         write_live(b, [], quiet=True)
+        out = []
+        if need:
+            words = "headset list: %d board(s) to tidy: %s (`featureid.py tidy %s`)" % (
+                len(need), ", ".join(need), " ".join(need))
+            for kind, mark in (("answered", "READS AS ANSWERED"), ("no_id", "NO ID"), ("many", " HEADSET TESTS (")):
+                hits = {p: [n for n in notes[p] if mark in n[:40]] for p in need}
+                hits = {p: n for p, n in hits.items() if n}
+                if hits:
+                    count = sum(int(n[0].split()[0]) if kind == "many" else len(n) for n in hits.values())
+                    out.append((kind, sorted(hits), count, words))
+                    words = ""        # one line for the headset list, however many reasons it has
         # 0.135.0: an inbox note older than a week in a repo this save worked on is drained before the save is done
         try:
             import piles
@@ -652,22 +664,55 @@ def save_check(b=None, hours=12):
         except Exception:  # noqa: BLE001
             old = {}
         drain = [p for p in recent if old.get(p)]
-        parts = []
-        if need:
-            parts.append("headset list: %d board(s) to tidy: %s (`featureid.py tidy %s`)" % (
-                len(need), ", ".join(need), " ".join(need)))
         if drain:
-            parts.append("inbox notes older than a week to drain: %s" % ", ".join("%s (%d)" % (p, old[p]) for p in drain))
+            out.append(("inbox", drain, sum(old[p] for p in drain), "inbox notes older than a week to drain: %s"
+                        % ", ".join("%s (%d)" % (p, old[p]) for p in drain)))
         # 0.139.0: a feature built or finished in this save has its line on the test list before shipping
         import shiptest
-        no_line, note = shiptest.save_note(b, recent)
-        if note:
-            parts.append(note)
-        if not parts:
-            return [], ""
-        return sorted(set(need + drain + no_line)), "; ".join(parts) + " - before this save is done"
+        short = shiptest.save_need(b, recent)
+        if short:
+            out.append(("test_list", [p for p, _ in short], sum(n for _, n in short), shiptest.save_note(b, recent, short)[1]))
+        return out
     except Exception:  # noqa: BLE001 - a check that cannot run never stops a save
+        return []
+
+
+def save_words(reasons):
+    """([projects], one line to print or "") from save_reasons()"""
+    parts = [words for _kind, _names, _n, words in reasons if words]
+    if not parts:
         return [], ""
+    return sorted({p for _kind, names, _n, _words in reasons for p in names}), "; ".join(parts) + " - before this save is done"
+
+
+def save_check(b=None, hours=12):
+    """for the close-out box and the light line (0.134.0): (games to tidy [names], one line to print or "")"""
+    return save_words(save_reasons(b, hours))
+
+
+# what each reason is called in the close-out box's headline, one and more of it, and what to do about it
+HEADLINE = {"answered": ("%d ANSWERED TEST STILL OPEN", "%d ANSWERED TESTS STILL OPEN", "CLOSE IT", "CLOSE THEM"),
+            "no_id": ("%d HEADSET TEST WITH NO ID", "%d HEADSET TESTS WITH NO ID", "GIVE IT ONE", "GIVE THEM ONE"),
+            "many": ("%d HEADSET TEST", "%d HEADSET TESTS", "", "CLOSE OR HOLD SOME"),
+            "inbox": ("%d OLD INBOX NOTE", "%d OLD INBOX NOTES", "WORK IT IN", "WORK THEM IN"),
+            "test_list": ("%d FEATURE WITH NO LINE ON THE TEST LIST", "%d FEATURES WITH NO LINE ON THE TEST LIST", "WRITE IT",
+                          "WRITE THEM")}
+
+
+def save_headline(reasons):
+    """F-735 (2026-12-28): the box said "HEADSET BOARD TO TIDY: CLOSE WHAT WAS ANSWERED" for every reason, also when only
+    the test list was short. The headline names what is really missing; '' = nothing."""
+    said, todo = [], ""
+    for kind, names, n, _words in reasons:
+        one, more, do_one, do_more = HEADLINE[kind]
+        text = (one if n == 1 else more) % n
+        if kind == "many":
+            text += " ON %d BOARD%s" % (len(names), "" if len(names) == 1 else "S")
+        said.append(text)
+        todo = do_one if n == 1 else do_more
+    if not said:
+        return ""
+    return "%s: %s, THEN END" % (", ".join(said), todo if len(said) == 1 else "SEE THE BOARDS ROW")
 
 
 def cmd_tidy(b, names, args):

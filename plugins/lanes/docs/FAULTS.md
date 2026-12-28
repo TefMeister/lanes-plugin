@@ -560,7 +560,8 @@ that if it *does* arrive later, there is a dated baseline saying when it did not
 - **`gate-scan.sh --check the-darkness-vr` said "no claude-memory clone found".** Cause: `--check` takes no
   project; its one argument is the path of the board clone, so a project name is read as a folder that does not
   exist. Used as `/lm` §10 writes it (`gate-scan.sh --check`, no argument) it works `[verified-live 2026-10-28, n=1]`.
-  The message could name the argument it did not find; a wording fix, not a fault.
+  The message could name the argument it did not find; a wording fix, not a fault. **Since 0.143.3 (F-738) a project's
+  name works**, and a name or folder it cannot find is said by name.
 
 ---
 

@@ -295,6 +295,18 @@ and the text, so the next step is read together with the instructions):
 Checked by `tools/tests/handover-fixture.sh` (red and green boxes, the pushed row with its count, the
 claim row both ways, the other PC's row, no path in the output, `UNKNOWN` with no setup).
 
+### A question for the NEXT job goes into its prompt, not at the end of this one (0.143.3, F-746, 2026-12-28)
+
+Tefa, 2026-12-28: *"can these questions be baked into the prompt for the next session ... rather than a session ending with
+it?"* A write-up that says "the prompt is saved, paste it" and asks something beside it leaves the person unsure whether
+the prompt still waits for the answer. So, at the end of a session, each open question is sorted first:
+- **It changes what THIS session still has to do** (a build to make now, a row to close): asked, on its own, before the
+  prompt is saved, and the reply says the prompt waits for it.
+- **Only the next job needs the answer:** written into the saved prompt as that job's FIRST step, with what each answer
+  changes. The next session opens by asking it. The write-up does not ask it, not even "in passing".
+
+A session therefore ends with either a question and no prompt yet, or a saved prompt and no question. Never both.
+
 ### Talk, don't file: a short answer is just a few plain lines (0.57.0, 2026-10-10)
 
 The headings, icons, numbers and boxes below are for **write-ups**: the end of a session, a test result, anything the
@@ -2083,6 +2095,22 @@ claude-memory `plans/2026-11-25-backstage-games-off-screen-plan.md` (Tefa's yes 
   screen or behind), which is said once per run; a mouse step brings the window to the top (and back on the screen in
   off_screen) for that step only. A game that cannot run off the screen says so with `"backstage": false` in its
   route, and is started the old way.
+- **One command on its own** (`press`, `click`, `hold`, `look` ... outside a route) works the same way since 0.143.3
+  (F-739): the game gets the front for the key only, and it goes back to the window you were using. A game you have in
+  front yourself stays there; a route that says `"backstage": false` keeps its game in front.
+- **The pretend pad and your terminal** (0.143.3, F-744): every program sees the pad, and Windows Terminal in front
+  answered its A with a new empty tab. While a button or stick is down the front goes aside to a one-pixel window of the
+  pad's own, then straight back; it waits for a pause in your typing first, and typing or clicking takes the front back at
+  once. `pad send` does this by itself; a script that plugs in a pad of its own wraps each press in
+  `backstage.FrontAside`. Handing the buttons to the game inside its own process (a mod's hook) needs none of it and is
+  the better way where a mod has one.
+- **A start file made in ANY session is measured before a person tries it** (0.143.3, F-734). `/lm`, `/ms`, `/lanes:menu`
+  and `/lanes:bench` always put a game in a 1280x720 window first; a start file or shortcut made in an ordinary session was
+  never looked at, and one opened its game full screen, 3440 wide, though its command line said windowed. So: start it
+  once, `menu_o_matic.py windowcheck "<window title>"` (it measures the window and the screen), use the game's own
+  resolution setting when a flag is ignored, then ask the person. A session that may not start the game says in the reply that
+  the window was not measured, and leaves it as a `[FLAT]` row. The reply check hands a reply back that asks a person to
+  try such a file unmeasured (once per file; off with the extra `reply_check`).
 - **Not yet:** VR and the OpenXR Simulator (whether the headset side needs the window in front); Move-o-matiC's
   mouse turns; the flash test over many games (Tefa, 2026-11-25: "run a good bunch of games and keep an eye what does
   what"), to be run when no other session needs a game.
@@ -2137,7 +2165,7 @@ written into rows while their tag stayed open, so a headset list of 339 tests he
   bottom); `unhold` puts them back. Nothing is closed by a hold. (3) **The tidy at every save:** the close-out box and
   the light line run `featureid.save_check()` on the boards changed in the last 12 hours: a test that reads as answered
   (ANSWERED, MOVED ON, REPLACED by, "WORN ... <person>: "...") but is still open, more than 8 headset tests on one game,
-  or a test with no ID is named (`🧪 Headset list`), and the box's headline says NOT SAVED until it is tidy
+  or a test with no ID is named (`🧪 Boards`), and the box's headline says NOT SAVED and what is missing until it is done
   (`featureid.py tidy <game>` shows what). (4) **The live list** `test-queue/headset-list.txt` is rebuilt by every
   close, hold and save, so it is never older than the last save.
 - **The session-start rule** (`hooks/featureid-rule`) tells every session the above.

@@ -58,7 +58,7 @@ def _after(a, hwnd, step):
 
 def cmd_hold(a):
     import mom_window as W
-    hwnd = M.need_window(a.window)
+    hwnd = M.need_window(a.window, a.route)
     keys = [k.strip().lower() for k in a.keys.split(",") if k.strip()]
     unknown = [k for k in keys if k not in W.KEYS]
     if unknown:
@@ -70,7 +70,7 @@ def cmd_hold(a):
 
 def cmd_turn(a):
     import mom_window as W
-    hwnd = M.need_window(a.window)
+    hwnd = M.need_window(a.window, a.route)
     dx, dy = (int(v) for v in a.by.split(","))
     W.turn(hwnd, dx, dy)
     _after(a, hwnd, {"turn": [dx, dy]})

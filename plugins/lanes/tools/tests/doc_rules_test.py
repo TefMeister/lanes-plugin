@@ -21,6 +21,13 @@ RULES = [
     ("F-090", "commands/lm.md", "Ask State-o-matiC before every batch of frame timing"),
     ("F-120", "docs/PROTOCOL.md", "A VR game's `states.json` names its heartbeat"),
     ("F-121", "commands/menu.md", "check it before believing a mod result"),
+    ("F-734", "docs/PROTOCOL.md", "made in ANY session"),
+    ("F-734", "hooks/tools-rule", "measure its window"),
+    ("F-734", "commands/pd.md", "windowcheck"),
+    ("F-744", "docs/PROTOCOL.md", "`backstage.FrontAside`"),
+    ("F-746", "docs/PROTOCOL.md", "A question for the NEXT job goes into its prompt"),
+    ("F-746", "commands/next.md", "never asked at the end of this session"),
+    ("F-746", "tools/handon.py", "a question only this job needs"),
     ("F-121", "docs/PROTOCOL.md", "**Launch** says which program build and which of our files a launch loads"),
 ]
 

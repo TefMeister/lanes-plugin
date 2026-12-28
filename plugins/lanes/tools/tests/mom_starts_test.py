@@ -20,6 +20,7 @@ import mom_run as M  # noqa: E402
 import mom_window as W  # noqa: E402
 
 fails = 0
+REAL = {n: getattr(W, n) for n in ("_ready", "_done", "_send", "in_front", "is_open", "KEY_MODE")}
 
 
 def check(ok, what):
@@ -121,6 +122,75 @@ check(W.wait_in_front(1, 0.1) == 0.0, "keys posted to the game's own window need
 check(W.control_key(True, True) == (True, True), "the recorder's key in the game's window: counted, and kept from the game")
 check(W.control_key(True, False) == (False, False), "End typed in another program while the game is open: left to that program")
 check(W.control_key(False, False) == (True, False), "no game open yet: Home starts the recording, and still works where it was typed")
+
+
+# F-739 (2026-12-28): `press` brought the game in front for the key and left it there, on top of the person's own windows
+import menu_o_matic as MM  # noqa: E402
+
+GAME, MINE = 501, 77
+steps = []
+
+
+class FakeU:
+    front = MINE
+
+    def GetForegroundWindow(self):
+        return FakeU.front
+
+
+class FakeBackstage:
+    OFF_SCREEN = "off_screen"
+    on = True
+
+    def is_on(self): return FakeBackstage.on
+    def place(self): return "behind"
+    def pid_of_window(self, h): return 1
+    def hold(self, pid, on): steps.append("hold " + ("on" if on else "off"))
+    def push_behind(self, h): steps.append("behind")
+
+    def give_front(self, h):
+        FakeU.front = h
+        steps.append("front %d" % h)
+        return True
+
+
+def fake_focus(h):
+    FakeU.front = h
+    steps.append("front %d" % h)
+    return True
+
+
+for n, v in REAL.items():          # the checks above put their own in
+    setattr(W, n, v)
+real = (W.u, W._bs, W.focus, W._send, W.find_window)
+W.u, W.focus, W.find_window = FakeU(), fake_focus, lambda t, *a, **k: GAME
+fake = FakeBackstage()
+W._bs = lambda: fake
+W._send = lambda scan, extended, up: steps.append("up" if up else "down")
+try:
+    h = MM.need_window("the game")
+    check(steps == [], "F-739: finding the window alone does not bring it in front (%s)" % steps)
+    W.tap("enter", h)
+    check(steps == ["hold on", "front 501", "down", "up", "behind", "front 77", "hold off"],
+          "F-739: one press: the game in front for the key, then the front back to your window (%s)" % steps)
+    steps.clear()
+    FakeU.front = GAME
+    W.tap("enter", MM.need_window("the game"))
+    check("behind" not in steps and FakeU.front == GAME, "F-739: a game you have in front yourself stays there (%s)" % steps)
+    steps.clear()
+    FakeU.front, keeps = MINE, os.path.join(T, "needs-front.json")
+    r = R.new_route("A Game", "the game", "x")
+    r["backstage"] = False
+    R.save(r, keeps)
+    W.tap("enter", MM.need_window("the game", keeps))
+    check("behind" not in steps and FakeU.front == GAME, "F-739: a game whose route says it needs the front keeps it (%s)" % steps)
+    steps.clear()
+    FakeU.front, FakeBackstage.on = MINE, False
+    W.tap("enter", MM.need_window("the game"))
+    check("behind" not in steps and FakeU.front == GAME, "F-739: Backstage switched off: the old way")
+finally:
+    W.u, W._bs, W.focus, W._send, W.find_window = real
+    W.BACKSTAGE = False
 
 print("mom_starts_test: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

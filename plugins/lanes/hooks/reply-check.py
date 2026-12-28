@@ -10,7 +10,9 @@ hands it back with one line saying what to add, so it is added in the same turn:
   3. the person is running the game for the session (an earlier reply said "keep it running"), and this reply means
      they may quit, close or restart it, with no ✅ line;
   4. the person is holding something for a test (an earlier reply asked them to hold the controllers, a pose ...),
-     and this reply neither frees them with ✅ nor says the hold goes on.
+     and this reply neither frees them with ✅ nor says the hold goes on;
+  5. this session made a start file or shortcut for a game, never measured the window it opens, and this reply asks the
+     person to try it (F-734: one opened its game full screen, 3440 wide). Said once per file.
 
 Never loops: when Claude Code says the stop hook is already active, nothing is handed back (the state is still
 updated). Off: the reply_check extra. Any error -> silent, exit 0. State: <state>/reply-state/<session id>.json.
@@ -105,6 +107,60 @@ def talk_rule_on():
         return True
 
 
+# F-734 (2026-12-28): the window-first rule stood only in the commands that drive a game
+START_FILE = re.compile(r"[^\\/\"'\n]*\.(?:bat|cmd|lnk)\b", re.I)
+STARTS_PROGRAM = re.compile(r"steam://(?:run|rungameid)/|\.exe\b", re.I)
+NOT_A_GAME = re.compile(r"\b(?:python\w*|pwsh|powershell|cmd|git|bash|node|cmake|ninja|msbuild|cl|link|blender|wt)\.exe\b", re.I)
+MAKES_LINK = re.compile(r"CreateShortcut\s*\(|(?:>|Out-File|Set-Content|Add-Content)[^\n|;]*\.(?:bat|cmd)\b", re.I)
+ASKS_TO_TRY = re.compile(r"\b(?:start|launch|open|run|play|try|double-click|click)\b[^.\n]{0,80}\b(?:game|shortcut|start file|headset|in vr)\b", re.I)
+SAYS_WINDOW = re.compile(r"\bnot (?:been )?measured\b|\bmay open full.?screen\b|\b\d{3,4}\s?[x×]\s?\d{3,4}\b", re.I)
+
+
+def unmeasured_start_files(path):
+    """the start files for a game this session made after its last window measurement, by name"""
+    made = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"tool_use"' not in line or not re.search(r"windowcheck|\.(?:bat|cmd|lnk)\b", line, re.I):
+                continue
+            try:
+                content = (json.loads(line).get("message") or {}).get("content") or []
+            except (ValueError, AttributeError):
+                continue
+            for c in content:
+                if not isinstance(c, dict) or c.get("type") != "tool_use":
+                    continue
+                inp = c.get("input") or {}
+                command = str(inp.get("command", ""))
+                if "windowcheck" in command:
+                    made = []
+                    continue
+                target = str(inp.get("file_path", ""))
+                body = command if command else str(inp.get("content") or inp.get("new_string") or "")
+                if not (START_FILE.search(target) if target else MAKES_LINK.search(command)):
+                    continue
+                if not STARTS_PROGRAM.search(NOT_A_GAME.sub(" ", body)):
+                    continue
+                name = START_FILE.search(target or command)
+                made.append(name.group(0).strip() if name else "a shortcut")
+    return list(dict.fromkeys(made))
+
+
+def window_finding(text, state, data):
+    """5. (finding or None); what was said is remembered in the state, so a file is named once"""
+    path = data.get("transcript_path") or ""
+    if not os.path.isfile(path) or not ASKS_TO_TRY.search(text) or SAYS_WINDOW.search(text):
+        return None
+    new = [n for n in unmeasured_start_files(path) if n not in state.get("window_said", [])]
+    if not new:
+        return None
+    state["window_said"] = state.get("window_said", []) + new
+    return ("This session made a start file for a game (%s) and this reply asks the person to try it, but the window it "
+            "opens was never measured. Start it once and run `menu_o_matic.py windowcheck \"<window title>\"` (1280x720; a "
+            "windowed flag on the command line is no proof), or say plainly that it is not measured and may open full "
+            "screen." % ", ".join(new[:3]))
+
+
 def findings(text, state, drives=False):
     out = []
     if "\U0001F526" in text and "\U0001F41A" not in text:
@@ -156,7 +212,13 @@ def main():
             state = json.load(f)
     except (OSError, ValueError):
         state = {}
-    found = [] if data.get("stop_hook_active") else findings(text, state, claude_drives(data))
+    found = []
+    if not data.get("stop_hook_active"):
+        found = findings(text, state, claude_drives(data))
+        try:
+            found += [x for x in (window_finding(text, state, data),) if x]
+        except Exception:  # noqa: BLE001 - this look into the talk never costs the other checks
+            pass
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:

@@ -161,6 +161,80 @@ def test_pad():
     check("the pad keeper carries out sent lines and stops on quit", "start 0.01 done" in log and "quit" in log, log)
 
 
+class FakeDesk:
+    """the desktop FrontAside asks, without one: which window is in front, and when somebody last typed"""
+    def __init__(self, exe, idle=60_000):
+        self.exes, self.at, self.t, self.idle, self.tick, self.log = {1: exe, 9: "python.exe"}, 1, 0.0, idle, 5, []
+
+    def front(self): return self.at
+    def exe(self, h): return self.exes.get(h)
+    def own_window(self): return 9
+    def now(self): return self.t
+    def idle_ms(self): return self.idle
+    def last_input(self): return self.tick
+
+    def sleep(self, s):
+        self.t += s
+        self.idle += int(s * 1000)
+
+    def give(self, h):
+        self.at = h
+        self.tick += 1
+        self.log.append("front %d" % h)
+        return True
+
+
+def test_front_aside():
+    print("a pad button is not pressed into your terminal (F-744, 2026-12-28: three empty tabs opened by themselves)")
+    p, d = FakePad(), FakeDesk("windowsterminal.exe")
+    p.calls = d.log
+    B.pad_line(p, ["a", "0.2"], p.BUTTONS, B.FrontAside(d))
+    check("with the terminal in front, the front goes aside before the button and comes back after it",
+          d.log.index("front 9") < d.log.index("press A") < d.log.index("release A") < d.log.index("front 1"), str(d.log))
+    d = FakeDesk("chrome.exe")
+    B.pad_line(FakePad(), ["a", "0.2"], p.BUTTONS, B.FrontAside(d))
+    check("a window that does nothing with a pad keeps the front", not d.log, str(d.log))
+    d = FakeDesk("windowsterminal.exe", idle=100)
+    B.pad_line(FakePad(), ["a", "0.1"], p.BUTTONS, B.FrontAside(d))
+    check("while you type, the button waits for a pause first", d.log == ["front 9", "front 1"] and d.t >= 0.9 + 0.1, "%s %.2f" % (d.log, d.t))
+    d = FakeDesk("windowsterminal.exe")
+    p = FakePad()
+    slept = d.sleep
+
+    def typing(s):
+        slept(s)
+        if d.t > 1.0 and d.at == 9:
+            d.tick += 1                                   # you start typing one second into a long hold
+    d.sleep = typing
+    B.pad_line(p, ["stick", "0", "1", "5"], p.BUTTONS, B.FrontAside(d))
+    check("typing during a long hold gets the front back at once, and the hold goes on",
+          d.log == ["front 9", "front 1"] and d.t >= 4.99 and p.calls[-2:] == ["left 0.0 0.0", "update"], "%s %.2f" % (d.log, d.t))
+    d = FakeDesk("windowsterminal.exe")
+    B.pad_line(FakePad(), ["lt", "0.01"], p.BUTTONS, B.FrontAside(d))
+    check("a trigger works no window, so the front stays", not d.log)
+
+
+def test_pad_window_is_not_yours():
+    print("the pad's own tiny window is never taken for the window you were using")
+    d = B.Desk()
+    w = B.Watcher(["no such game.exe"], None, os.path.join(TMP, "flash-pad.jsonl"))
+    w.owner = 4321
+    w.handle_focus(d.own_window(), time.time())
+    check("the watcher keeps your window in mind", w.owner == 4321, str(w.owner))
+    w.log.close()
+    B.u.DestroyWindow(d.mine)
+
+
+def test_own_input():
+    print("a key pressed by our own menu tool is not your click (F-739)")
+    B.hold(4242, True)
+    B.hold(4242, False)
+    now = B.k32.GetTickCount()
+    check("the end of a tool's step is noted for the watcher", abs(now - B.noted_input_tick()) < 2000, str(B.noted_input_tick()))
+    check("... and the input nearest to it is ours", B.nearest_own(1000, 990, 5) == 990 and B.nearest_own(1000, 0, 5) == 5
+          and B.nearest_own(1000, 0, 0) == 0)
+
+
 def test_you_chose():
     print("your click, or the game taking the front by itself")
     uc = B.user_chose
@@ -197,6 +271,9 @@ if __name__ == "__main__":
         sys.exit(0)
     test_report()
     test_you_chose()
+    test_front_aside()
+    test_pad_window_is_not_yours()
+    test_own_input()
     test_pad()
     test_watch(B.BEHIND)
     test_watch(B.OFF_SCREEN)
