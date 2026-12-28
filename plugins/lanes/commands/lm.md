@@ -202,7 +202,11 @@ Git was clean; the loss was semantic. The claim takes the judgement out of it.
 `lane-claim.sh` stops two sessions taking the same **job**. It does not stop two `/lm` sessions
 sharing one **keyboard** — two `/lm` on different projects both read `NONE` and both proceed.
 
-**Since 0.106.0 a lock enforces it** (the clash guard's `live` job): a second `/lm` or `/ms` on this PC, on any game, is refused with one line while one runs (`force` after the command starts it anyway). Several `/pd` beside it are fine: they never run the app. The check below still applies when the lock is off.
+**Since 0.106.0 a lock enforces it** (the clash guard's `live` job): a second `/lm` or `/ms` on this PC, on any game, does not start while one runs (`force` after the command starts it anyway). Several `/pd` beside it are fine: they never run the app. The check below still applies when the lock is off.
+**The hook says THE PC IS BUSY WITH ANOTHER GAME?** (0.144.0, extra `game_wait`, `docs/PROTOCOL.md` §62) Then this session waits
+and starts by itself: say in one line which window has the PC, start `python "${CLAUDE_PLUGIN_ROOT}/tools/game_wait.py" wait <project>`
+as a BACKGROUND command, do only what needs no game, and carry on here without asking when it ends with `FREE`. Never poll it, never
+touch the other window's game. With the extra off, the second one is refused with one line, as before.
 **Called off before a game started?** Give the lock back at once: `python "${CLAUDE_PLUGIN_ROOT}/tools/clash.py" release live all` (F-517: a
 `/lm` called off in the evening held every game until the next day).
 
@@ -405,6 +409,9 @@ or registry key before changing it.
   in order is a test of the tooling: it is how a restore script that undid only half of what the tests
   changed was caught, which would have made the baseline and the variant give identical results.
 - **Close it yourself** the moment it is no longer needed.
+- **Closed for the last time this session?** Say so at once, BEFORE the write-up and the saves (0.144.0, `docs/PROTOCOL.md` §62):
+  `python "${CLAUDE_PLUGIN_ROOT}/tools/game_wait.py" done <project>`. A window that waits for the PC then starts straight away
+  instead of after your saves. Not for a close between two builds. Needed again after all: `clash.py take live <project>` first.
 - **Say first that you are asking it to quit** (F-439, 0.136.3): `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" quitting <project>`
   just before the quit, so a crash on the way out (Village writes a crash dump at every close) reads as a quit.
 - **⚠️ Close it the way a player would, whenever you can: through the app's own menu.** Open the

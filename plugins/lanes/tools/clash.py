@@ -50,6 +50,7 @@ PLUGIN = os.path.dirname(HERE)
 CLASHES_DOC = os.path.join(PLUGIN, "docs", "CLASHES.md")
 STATE_DIR = os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes")
 LOCAL_DIR = os.path.join(STATE_DIR, "clash")
+DONE_DIR = os.path.join(STATE_DIR, "game-done")     # 0.144.0: the games whose window said it closed them for good
 REMOTE_DIR = "handover/locks"
 LEGACY_REMOTE = {"fullscan": FL.LOCK_REL}       # kept where fullscan_lock.py looks for it
 STALE_H = FL.STALE_H
@@ -246,6 +247,8 @@ ROWS = {
     "tool:clash.py": free("is itself the guard"), "tool:fullscan_lock.py": free("is itself a guard (the full scan's)"),
     "tool:hold.py": free("is itself a guard (holds Lanes updates)"), "tool:lane-claim.sh": job("lane"),
     "tool:letgo.py": free("gives back only what its own window holds on this PC; a game still running keeps its lock"),
+    "tool:game_wait.py": free("looks who has a game, takes the one-game lock for its own session once nobody has, and "
+                              "gives back only its own"),
     "tool:player_signs.py": free("only reads the end of a game's log"),
     "tool:scan_priority.py": free("is itself a guard (the full scan goes first); each session has its own note"),
     "tool:quiet_install.py": free("each order is its own file in the task's queue, and the one Windows task works "
@@ -303,6 +306,7 @@ ROWS = {
     "feature:begone_record": job("begone_record"), "feature:begone_video_tidy": part("rider"),
     "feature:begone_autosave": free("commits only its own new report files"),
     "feature:fullscan": READ_ONLY, "feature:gu_nudge": READ_ONLY, "feature:version_line": READ_ONLY,
+    "feature:game_wait": free("is itself a guard: it waits until nobody else has a game"),
     "feature:clash_guard": free("is itself the guard"), "feature:git_queue": free("is itself a guard"),
     "feature:project_guard": free("is itself a guard"),
     "feature:keep_level": free("only fast-forwards a copy with no work of its own and no session writing into it; "
@@ -693,6 +697,19 @@ def check(c, name, project=ALL, session="", fetch=True, owner="", game="", conti
     return (False, say_blocked(c, name, project, recs)) if recs else (True, "CLASH GUARD: %s is free to start." % j["label"])
 
 
+def not_done(project, session):
+    """0.144.0: a session that takes the game again takes back its "done with the game" (tools/game_wait.py done)"""
+    try:
+        for f in os.listdir(DONE_DIR):
+            p = os.path.join(DONE_DIR, f)
+            with open(p, encoding="utf-8") as h:
+                same = session and '"%s"' % session in h.read()
+            if same or f == project + ".json":
+                os.remove(p)
+    except OSError:
+        pass
+
+
 def take(c, name, project=ALL, session="", force=False, owner="", by="", game="", continue_run=False, pid=0):
     """(ok, line). Holds it on this PC, and on GitHub when it clashes across PCs. force = the person said so.
     by = "collector": the lock of a game started by hand (F-339), which stops only a game session for another game.
@@ -703,6 +720,8 @@ def take(c, name, project=ALL, session="", force=False, owner="", by="", game=""
     if JOBS[name].get("by"):
         return check(c, name, project, session)
     project = project or ALL
+    if name == "live":
+        not_done(project, session)
     k = key(name, project)
     for rec in local_locks():
         if rec["job"] == name and rec["project"] == project and age_h(rec["when"]) < STALE_H:

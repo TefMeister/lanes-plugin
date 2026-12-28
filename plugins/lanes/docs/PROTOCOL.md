@@ -1860,7 +1860,8 @@ installed and checks newly added features for it too"*. The full scan's lock (0.
   clone is never touched; a push is all-or-nothing, so two PCs cannot both win. The command gives it back at its end
   (`clash.py release <job>`), the session's end gives back whatever it still held, and a lock over 12 h old counts
   as left over. The session's own locks never stop it, so the full scan runs its parts. "force" right after the
-  command name starts it anyway: the person's word, never the model's.
+  command name starts it anyway: the person's word, never the model's. Since 0.144.0 a typed `/lm` or `/ms` waits for the
+  other game instead of being refused (§62).
 - **Tools that press keys or run long hold their own job while they run:** Menu-o-matiC and Move-o-matiC (every
   command that presses, clicks or turns), VR Bench (`learn`, `start`), `release.sh`. Their lock carries the
   program's id, so one that crashed holds nothing. `obs-rec.py start` refuses while OBS is already recording (a
@@ -2467,3 +2468,32 @@ little; and an address tried by number (not by name) is often not recorded, beca
 The virus scanner does not run inside the Sandbox (it ran outside, on the same files). No Sandbox run happens on the user's PC:
 Windows Sandbox is not on every Windows, so the run is ours, and the user's side is the fingerprint that ties their file to the one
 we ran.
+
+## 62. Waiting for the other game (0.144.0, 2026-12-28)
+
+The maintainer, 2026-12-28: *"another session is working on the darkness - can we make this automatic, that you recognize,
+maybe by pc usage, that something else is working on a game right now, seek out the session that is doing it, and hold off
+until it finishes and closes the game, then automatically start the task?"*, and to having it for every game: *"yes please"*.
+
+- **A typed `/lm` or `/ms` is no longer refused while another window has a game.** The clash guard's hook lets it through with
+  the order to wait, naming the window and its game. The session says so in one plain line, starts
+  `tools/game_wait.py wait <project>` as a background command and does only what needs no game. When that command ends with
+  `FREE`, the session holds the one-game lock and carries on by itself. Waiting costs no AI usage: a small program looks every
+  10 seconds, and its end wakes the session.
+- **What counts as "another window has a game":** the one-game lock (also the collector's, for a game started by hand), VR
+  Bench or a menu route at work; a running program out of one of our games' folders; a window that is on another game as `/lm`
+  or `/ms`, even while its game is closed for a rebuild. A window that has closed does not count, nor one idle for 30 minutes.
+- **Quiet for 3 minutes in a row, then start**, so a rebuild and restart is not taken for the end. `game_wait_min = 5` in
+  lanes.conf changes it. Two windows waiting for the same game: one starts, the other waits on.
+- **"Done with the game" comes before "done with the work".** The maintainer, the same day: *"another session must be able to
+  start the game once a session working on something closes the game with no intention of starting it again [...] and don't have
+  to wait until everything is saved as well"*. A session that closes its game for the last time says so at once, before its
+  write-up and saves: `game_wait.py done <project>`. That gives back the one-game lock and lets a waiting window start at the
+  next look, without the 3 minutes; the claim on the project stays until the saves are through. It is taken back by itself when
+  that session or that game takes the lock again. A waiting session tells the other window once that it waits, and names this step.
+- **It never does anything to the other window or its game**: no key, no closing, one message at most. After 24 hours it gives up, says
+  so, and the session asks the person. It ends by itself when its own window is closed.
+- **Also for a game job inside another command** (a `/pd` whose last step needs the game): the same `wait <project>`, then go on.
+- `/fullauto` and VR Bench started by hand are refused as before. "force" after the command still starts at once: the person's
+  word, never the model's.
+- On or off: `game_wait` (set "Everyday helpers"; it needs `clash_guard`). Off = refused with one line, as before.

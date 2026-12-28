@@ -52,6 +52,9 @@ you closed it, and how. Everything else stays theirs: starting it, every input, 
 1. **Pull** the board and this project's repo.
 2. **Take the claim as this lane:** `bash "${CLAUDE_PLUGIN_ROOT}/tools/lane-claim.sh" take /ms <project>`.
    Refused means another session holds the project: say so and stop. Only the person may `--force` it.
+   The hook said THE PC IS BUSY WITH ANOTHER GAME (0.144.0)? Another window is on a DIFFERENT game: wait for it as `/lm` §3a says
+   (`game_wait.py wait <project>` in the background), do the desk part meanwhile, and when it ends with `FREE` tell the person the
+   PC is free and hand over the first steps. If the game running is this one, started by the person, just go on.
 3. **Drain this project's `inbox/`** by explicit filename list, never by pattern.
 4. **Read the status file** (`OPEN` block first) and the project's own notes, including dead ends.
 5. **Show the project's fresh ideas**, if an ideas repo is set up (`/lanes:ideas`). The person is right
@@ -119,6 +122,8 @@ Take as long as the work needs between their turns. During their turn, do nothin
   counts **their** runs.
 - Update the status file and re-date the `OPEN` block. Read the lines above the block too, and fix any
   fact there that this session found untrue.
+- **The game closed for the last time** (the person says so, or the tests are through)? At once, BEFORE this write-up and the saves:
+  `python "${CLAUDE_PLUGIN_ROOT}/tools/game_wait.py" done <project>`, so a window that waits for the PC can start (0.144.0).
 - **Release the claim last:** `bash "${CLAUDE_PLUGIN_ROOT}/tools/lane-claim.sh" release /ms <project>`. Called off
   before a game was chosen? `python "${CLAUDE_PLUGIN_ROOT}/tools/clash.py" release live all` gives the game lock back.
 - Commit only this lane's paths, never `git add -A`, with the trailer `Lane: /ms <project>`.

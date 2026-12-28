@@ -250,6 +250,11 @@ FEATURES = {
                               "two recordings, a second game beside a running one) are kept apart: the second is "
                               "stopped with one line saying what is running",
                     "link": GH + "docs/CLASHES.md"},
+    "game_wait": {"label": "Wait for the other game, then start", "set": "everyday",
+                  "what": "when you start game work in one window while another window still has a game, it is not "
+                          "refused: Claude says which window has the PC, waits until that window is done and its game "
+                          "is closed, and then starts by itself",
+                  "link": PROTO_LINK + "62-waiting-for-the-other-game-01440-2026-12-28"},
     "keep_level": {"label": "Copies kept level with GitHub", "set": "everyday", "ask_on_update": True,
                    "what": "after each session, every copy on this PC that is only behind GitHub is brought up to "
                            "date, and a project your other PC started is copied here; a copy with unsaved work is "

@@ -8,6 +8,8 @@ Wired three ways (hooks/hooks.json):
                     the same session taking its own lock again, which passes).
   SessionEnd        everything this session still held is given back.
 "force" right after the command name starts it anyway: the person's word, never the model's.
+A typed /lm or /ms while another window has a game is not refused (extra `game_wait`, 2026-12-28): it goes through with
+the order to wait (tools/game_wait.py), and starts by itself once the other game is closed.
 Only when the extra `clash_guard` is on. Never fails closed on its own errors: bad input or any exception -> exit 0.
 """
 import json
@@ -68,8 +70,16 @@ def guard(data):
     job = clash.COMMAND_JOBS.get(name or "")
     if not job:
         return 0
+    forced = args[:1] == ["force"]
+    if name in ("lm", "ms") and not forced and features.is_on("game_wait"):
+        import game_wait
+        who = game_wait.others(c, "", session)
+        if who:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": event or "UserPromptSubmit",
+                                                     "additionalContext": game_wait.hook_text(name, who)}}))
+            return 0
     run = name == "fullauto"   # F-471 (0.137.2): the run's lock says so; its hand-on windows (--continue) pass it
-    ok, line = clash.take(c, job, project_of(job, args), session, force=bool(args[:1] == ["force"]),
+    ok, line = clash.take(c, job, project_of(job, args), session, force=forced,
                           by="fullauto" if run else "", continue_run=run and "--continue" in args)
     if ok:
         return 0

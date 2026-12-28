@@ -54,6 +54,7 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Test list before shipping:** one list per mod of everything you changed, gone down before you upload it.
 - **Faults that get fixed, and no pile left alone:** every fault gets a number and an owner.
 - **No clashes:** things that must not run at once (two check-ups, two recordings, two games) are kept apart.
+- **Wait for the other game, then start:** a window that finds another one busy with a game waits and starts by itself.
 - **Copies kept level with GitHub:** every copy on this PC is brought up to date after each session.
 - **Saving to GitHub in the background:** the windows that build hand their work over; a keeper uploads it.
 - **Where it stands, written once:** a game's one sentence on your front page also shows on its own page.
@@ -484,7 +485,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.143.4`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.144.0`, public, in daily use |
 
 ## Modding games?
 
