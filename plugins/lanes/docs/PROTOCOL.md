@@ -2497,3 +2497,44 @@ until it finishes and closes the game, then automatically start the task?"*, and
 - `/fullauto` and VR Bench started by hand are refused as before. "force" after the command still starts at once: the person's
   word, never the model's.
 - On or off: `game_wait` (set "Everyday helpers"; it needs `clash_guard`). Off = refused with one line, as before.
+
+## 63. The heat watch (0.145.0, 2026-12-31)
+
+The maintainer, 2026-12-31: *"please make it also part of Lanes, to show this as a fault that needs priority fixing, if anything
+puts excess strain on any of the pc components and also make it part of lanes to suggest downloading monitoring tools for such
+potential faults, if it doesn't already"*. A game had held the processor at 95 to 100 degrees for weeks. The collector (§44) had
+written every one of those readings down, and nothing ever judged them.
+
+- **Every run is judged when the game closes** (`tools/strain.py`, called by the collector). A part is strained when it spends a real
+  share of the run near its own limit, never for one short peak: the processor within 5 degrees of the limit it reports itself, the
+  graphics card within 5 degrees of its own, the graphics card's memory at 100 degrees, a memory stick at 80, each for 10 % of the
+  run or more; a drive from its second reading at the warning temperature it reports. Runs under two minutes are not judged. A part
+  with no reading is "not measured", never "fine". The numbers were tried on 1,704 stored runs of 25 games first: they name the
+  game that had the fault in 9 runs of 10, and in 13 runs of all the others together.
+- **A game is not blamed for other work.** Of 12 of those 13 the load is known, and 11 turned out to have run beside other heavy
+  work (a build, an AI job, a second game): the game used 12 to 20 % of the processor, the whole PC 47 to 94 %. So a run in which other programs used
+  a quarter of the processor or more is written down and said at the start for two days, never filed on the game.
+- **A strained part becomes a priority fault by itself**, on the game's own board: `⭐ 🔥 PRIORITY`, at the top, so it is picked before that
+  game's other work, and named at every session's start until a fix is written. One open fault per game and part; later runs renew
+  one line on it (how often, the last time), at most once a day. `faults.py add <project> "<what>" --priority yes` does the same for
+  any other fault that has to go first.
+- **It is closed by measuring, never by silence.** After a fix is written, runs of five minutes or more under the limit are counted, and
+  three in a row close it; a cool run counts only when it was at least as heavy as the strained one (the real headset, then the
+  pretend one, then the monitor). A strained run after the fix opens the same
+  number again and says which folder the game was started from, so an old build is told from the new one.
+- **Live:** the live checker prints `HEAT FAIL` when a part was at its limit for four fifths of the last two minutes, once per run. It reads
+  every table written in those minutes: the newest one alone was too short in 92 of 140 looks over a real hot run. The session closes the
+  game, unless that run is there to measure the heat.
+- **The heat program.** The graphics card is read with its maker's own tool. For the processor, the memory and the drives Windows needs
+  a program: LibreHardwareMonitor, free and open source, offered at setup (`outside_heat_program`) and once at a session's start on
+  a PC that has none. It goes through the download checks (§59, §61) like everything else. It brings a small driver, PawnIO, and it
+  has to be started once by the person, because only an administrator may read these sensors. Lanes writes its settings before that
+  first start: writing the temperatures down is on, one table a day, its web page is off (it would answer other PCs too). A program that
+  was there already keeps its own settings; left alone it starts a new table at every hiccup, 1,500 to 4,000 a day on the maintainer's
+  PC, which works but fills a folder (its menu can say one a day). The collector removes tables older than 30 days either way.
+- **It only reads and reports.** Fans, power limits and clock speeds are never touched, and nothing is closed by the watch itself.
+- What it cannot say: that a part was harmed. A processor at its limit slows itself down before it is damaged; the fault is there because
+  that costs frames, noise and wear, and because a game rarely needs it.
+- By hand: `strain.py now`, `strain.py run <a run's folder>`, `strain.py stored [<game>]`, `strain.py forget <run>`. In lanes.conf:
+  `strain_share_pct`, `strain_cpu_margin_c`, `strain_gpu_margin_c`, `strain_gpu_memory_c`, `strain_memory_c`.
+- On or off: `heat_watch` (set "The regular check-up"; it needs `collector`).

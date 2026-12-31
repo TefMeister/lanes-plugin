@@ -49,6 +49,8 @@ FOR = {
     "x64dbg.x64dbg": "x64dbg, a debugger: looks into a running game",
     "ViGEm.ViGEmBus": "a Windows driver for a pretend gamepad, so Claude can press a game's buttons",
     "GIMP.GIMP.3": "GIMP, the picture editor",
+    "LibreHardwareMonitor/LibreHardwareMonitor": "LibreHardwareMonitor, reads how hot the parts of the PC get; the heat watch uses it",
+    "namazso.PawnIO": "PawnIO, a Windows driver signed by Microsoft's process, through which LibreHardwareMonitor asks the processor",
     "beeradmoore.dlss-swapper": "DLSS Swapper, swaps a game's DLSS file for a newer or older one; only when you tick it",
     "BlenderFoundation.Blender": "Blender, the 3D program",
     "Gyan.FFmpeg": "FFmpeg, converts video and sound",

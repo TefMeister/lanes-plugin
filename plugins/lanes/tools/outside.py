@@ -94,6 +94,17 @@ TOOLS = {
                              "waiting for the game to update; a newer DLSS can give a sharper, steadier picture at "
                              "the same frame rate (NVIDIA graphics cards). It changes a file in the game's folder, so "
                              "it is installed, never used by Lanes by itself"},
+    "heat_program": {"label": "LibreHardwareMonitor", "maker": "LibreHardwareMonitor",
+                     "repo": "LibreHardwareMonitor/LibreHardwareMonitor", "kind": "zip",
+                     "asset": "LibreHardwareMonitor.zip", "needs": ["winget:namazso.PawnIO"], "local": True,
+                     "found_at": "%LOCALAPPDATA%/Microsoft/WinGet/Packages/LibreHardwareMonitor.*/LibreHardwareMonitor.exe",
+                     "settings": "heat", "hands": True,
+                     "after": "start LibreHardwareMonitor.exe once (Windows asks for a Yes click: only an administrator may read "
+                              "these sensors) and tick Options > Run On Windows Startup. From then on it sits small beside the "
+                              "clock; writing the temperatures down is switched on already",
+                     "what": "the free, open-source program that reads how hot the processor, the memory and the drives get. The "
+                             "heat watch needs it to see more than the graphics card. It brings a small Windows driver (PawnIO), "
+                             "which is how it may ask the processor"},
     "geo_11": {"label": "geo-11", "maker": "davegl1234 and bo3b", "kind": "7z", "recommended": False,
                "link": "https://helixmod.blogspot.com/2022/06/announcing-new-geo-11-3d-driver.html",
                "url": "https://bo3b.s3.us-east-1.amazonaws.com/geo-11/geo-11_v0.7.15.7z", "version": "v0.7.15",
@@ -293,6 +304,44 @@ def needs(t):
     return notes
 
 
+HEAT_SETTINGS = {          # what the heat program is told before its first start; everything else stays its own default
+    "logSensorsMenuItem": "true", "loggingInterval": "1",          # write the temperatures down, every 2 seconds
+    # one table a day. Without it the program starts a new one at every hiccup, 1,500 to 4,000 a day on the Build PC. The
+    # name is the one version 0.9.6 reads (its MainForm.cs); an older name for it does nothing there.
+    "logger.fileRotation": "1",
+    "startMinMenuItem": "true", "minTrayMenuItem": "true", "minCloseMenuItem": "true",
+    "runWebServerMenuItem": "false"}                               # its web page would answer other PCs too
+
+
+def heat_settings(folder):
+    """0.145.0: logging on before the first start, and the collector told where the tables will be"""
+    p = os.path.join(folder, "LibreHardwareMonitor.config")
+    if not os.path.isfile(p):
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write('<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n  <appSettings>\n' + "".join(
+                '    <add key="%s" value="%s" />\n' % kv for kv in HEAT_SETTINGS.items()) + "  </appSettings>\n</configuration>\n")
+    import features
+    features.set_conf("temp_log_glob", os.path.join(folder, "LibreHardwareMonitorLog-*.csv"), "where the heat program writes")
+
+
+HERE_ALREADY = "here already"      # its note when the person has it by another way: never updated or replaced by Lanes
+
+
+def here_already(t):
+    """the program is on this PC by another way (installed from Windows' own catalogue, say)"""
+    import glob
+    return bool(t.get("found_at")) and bool(glob.glob(os.path.expandvars(t["found_at"])))
+
+
+def unpack_to(name, tag):
+    """where a zip goes: beside the others, or, for a program that writes a lot, on this PC only (Documents may be a folder
+    that is copied to the internet)"""
+    local = os.environ.get("LOCALAPPDATA")
+    if TOOLS[name].get("local") and local and not os.environ.get("LANES_OUTSIDE_DIR"):
+        return os.path.join(local, "Lanes outside tools", name, tag)
+    return os.path.join(root(), name, tag)
+
+
 def clone(name, repo):
     d = os.path.join(root(), name, "src")
     return d, safe_get.git_at(repo, d)[:7]
@@ -300,6 +349,9 @@ def clone(name, repo):
 
 def get(name):
     t = TOOLS[name]
+    if here_already(t):
+        mark(name, HERE_ALREADY)
+        return [f"{t['label']}: on this PC already, nothing downloaded"]
     notes = needs(t)
     kind = t["kind"]
     if kind == "link":
@@ -335,9 +387,11 @@ def get(name):
             hidden.Popen([f])          # the maker's installer: it shows its own steps (and may ask for admin)
             notes.append("its installer is open: click through it")
         else:
-            out = os.path.join(root(), name, rel["tag_name"])
+            out = unpack_to(name, rel["tag_name"])
             with zipfile.ZipFile(f) as z:
                 z.extractall(out)
+            if t.get("settings") == "heat":
+                heat_settings(out)
             notes.append(f"unpacked to {out}")
         mark(name, rel["tag_name"])
     else:
@@ -364,6 +418,8 @@ def newer():
     out = []
     for name, t in TOOLS.items():
         have = got(name)
+        if have == HERE_ALREADY:
+            continue
         if have and t["kind"] in ("winget", "7z"):          # the version our list holds, never whatever is newest
             want = safe_get.winget(t["winget"]) if t["kind"] == "winget" else t["version"]
             if want and want != have:

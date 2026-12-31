@@ -386,7 +386,8 @@ def github_step(_):
 def offers_step(_):
     done = answered_offers()
     for name in ("thanks", "shortcut", "openxr-sim", "begone-record", "superpowers", "estate", "unlock-all",
-                 "video-tidy", "outside-tools", "our-tools", "github-email", "remote-control"):
+                 "video-tidy", "outside-tools", "our-tools", "github-email", "remote-control",
+                 "heat-program"):
         if name in done:
             continue            # never written over an answer the person gave (F-132)
         sh("offers", [PY, tool("offers.py"), "made", name, "recommended-set"])
@@ -476,6 +477,8 @@ def person_items(record, present=None):
         if t["kind"] == "setup" and not (not FAKE and outside.got(name)):
             items.append({"id": "outside:" + name, "title": t["label"], "why": t["what"],
                           "how": f"say \"install {t['label']}\": its maker's installer opens; click through it"})
+        elif t.get("hands") and (FAKE or outside.got(name) not in (None, outside.HERE_ALREADY)):
+            items.append({"id": "outside:" + name, "title": t["label"], "why": t["what"], "how": t["after"]})
     gh = (record.get("steps", {}).get("github") or {}).get("status")
     if gh in (None, "skipped") and not (gh is None and gh_signed_in()):
         items.append({"id": "github-signin", "title": "Sign in to GitHub",

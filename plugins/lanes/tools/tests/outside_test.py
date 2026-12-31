@@ -129,6 +129,39 @@ def main():
         check(any("1.2.8.0 -> 1.2.9.0" in n for n in outside.newer()), "a newer version on our list is named")
         K.add(t, "winget", wid, "1.2.8.0")
 
+        # 0.145.0: the heat program gets its settings before its first start, and the collector is told where it writes
+        heat = outside.TOOLS["heat_program"]
+        real = dict(heat)
+        hz = os.path.join(t, "LibreHardwareMonitor.zip")
+        with zipfile.ZipFile(hz, "w") as f:
+            f.writestr("LibreHardwareMonitor.exe", "not a program")
+        K.add(t, "release", heat["repo"], "v0.9.6", {"LibreHardwareMonitor.zip": hashlib.sha256(open(hz, "rb").read()).hexdigest()})
+        K.add(t, "winget", "namazso.PawnIO", "2.2.0")
+        pc(**{heat["repo"]: {"tag_name": "v0.9.6", "assets": [
+            {"name": "LibreHardwareMonitor.NET.10.zip", "browser_download_url": "file:" + hz + ".wrong"},
+            {"name": "LibreHardwareMonitor.zip", "browser_download_url": "file:" + hz}]}})
+        try:
+            heat["found_at"] = os.path.join(t, "elsewhere", "*.exe")
+            lines = outside.get("heat_program")
+            out = os.path.join(t, "tools", "heat_program", "v0.9.6")
+            words = open(os.path.join(out, "LibreHardwareMonitor.config"), encoding="utf-8").read()
+            check('"logSensorsMenuItem" value="true"' in words and '"runWebServerMenuItem" value="false"' in words,
+                  "the heat program starts with writing on and its web page off")
+            check('"logger.fileRotation" value="1"' in words, "... and with one table a day, by the name this version reads")
+            check("temp_log_glob" in open(os.environ["LANES_CONFIG"]).read() and
+                  "LibreHardwareMonitorLog-" in (outside.conf_value("temp_log_glob") or ""), "the collector is told where it writes")
+            check(any("installed namazso.PawnIO" in x for x in lines) and any("Yes click" in x for x in lines),
+                  "its driver goes in first, and the person hears about the one start by hand")
+            shutil.rmtree(os.path.join(t, "tools", "heat_program"))
+            open(os.path.join(t, "there.exe"), "w").close()
+            heat["found_at"] = os.path.join(t, "th*.exe")
+            lines = outside.get("heat_program")
+            check("already" in lines[0] and not os.path.isdir(out), "one that is on the PC by another way is left alone")
+            check(not any("LibreHardwareMonitor" in x for x in outside.newer()), "... and never offered an update")
+        finally:
+            heat.clear()
+            heat.update(real)
+
         if outside.seven_zip():
             arch = os.path.join(t, "thing_v1.7z").replace(os.sep, "/")     # a web address has forward slashes
             with zipfile.ZipFile(arch, "w") as f:

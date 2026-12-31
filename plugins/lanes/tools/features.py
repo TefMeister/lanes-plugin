@@ -309,6 +309,13 @@ FEATURES = {
                   "what": "every time one of your project games runs, its load, temperature, hangs, logs and crashes "
                           "are noted quietly and kept with the other run logs",
                   "link": PROTO_LINK + "44-the-always-on-collector-lanes-next-2026-11-04"},
+    "heat_watch": {"label": "Heat watch", "set": "checkup",
+                   "what": "after every game run, says whether a part of your PC (the processor, the graphics card, the "
+                           "memory, a drive) sat at its heat limit, and makes that the first fault to fix for that game; "
+                           "while Claude runs a game, it is told to close one that runs too hot. It only reports: fans and "
+                           "power settings are never touched. Without the free heat program (LibreHardwareMonitor, further "
+                           "down) it sees the graphics card only",
+                   "link": PROTO_LINK + "63-the-heat-watch-01450-2026-12-31"},
     "code_health": {"label": "Code health", "set": "checkup",
                     "what": "at each regular check-up, your own helper programs are read through again and tidied only where it "
                             "cannot change how they work, after a working copy is saved",
@@ -395,7 +402,7 @@ ON_WORDS, OFF_WORDS = ("on", "yes", "true", "1"), ("off", "no", "false", "0")
 # recording, were asked in the extras and again in setup's later steps).
 OFFER_OF_SET = {"ours": "our-tools", "outside": "outside-tools", "makers": "ai-makers"}
 OFFER_OF_FEATURE = {"begone_record": "begone-record", "begone_video_tidy": "video-tidy",
-                    "remote_control": "remote-control"}
+                    "remote_control": "remote-control", "outside_heat_program": "heat-program"}
 
 
 def note_offers(changed, value):

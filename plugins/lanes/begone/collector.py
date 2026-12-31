@@ -42,8 +42,9 @@ named first in `collect_prefer = <project>, ...`, else the first by name; the ca
 LIMITS, said out loud: a run shorter than MIN_RUN_S (a launcher bouncing) is noted in the ledger and not shelved;
 a log over the cap is listed in run.json as skipped, not copied (RE4's catches once took 18 GB); the local staging
 folder is kept under `collect_keep_gb` (3): shelved runs are removed at once, unshelved ones only when over the cap,
-oldest first, each noted in the ledger. CPU temperature is not read yet (no free reader is on by default); the
-game's own frame times and the headset's poses still need the mod's or the layer's recorder (the next row).
+oldest first, each noted in the ledger. The processor, the memory and the drives are read by a free heat program when the
+PC has one (LibreHardwareMonitor; the extra `outside_heat_program` offers it), and tools/strain.py judges every run's heat
+when the game closes (`heat_watch`, 0.145.0); the game's own frame times and the headset's poses still need the mod's or the layer's recorder (the next row).
 On or off: `collector` (tools/features.py).
 """
 import ctypes
@@ -239,9 +240,15 @@ def has_session_dll(pid):
     """True / False when the game has / has not loaded a headset runtime's own library; None when it cannot be read"""
     try:
         import psutil
-        return any(os.path.basename(m.path).lower() in VR_SESSION_DLLS for m in psutil.Process(pid).memory_maps())
+        names = {os.path.basename(m.path).lower() for m in psutil.Process(pid).memory_maps()} & set(VR_SESSION_DLLS)
     except Exception:  # noqa: BLE001
         return None
+    if names:
+        _headset[pid] = "pretend" if all(n.startswith("openxr_simulator") for n in names) else "real"
+    return bool(names)
+
+
+_headset = {}       # 0.145.0: pid -> which headset its session ran on; the heat watch weighs a cool run by it
 
 
 def headset_session(run, now):
@@ -381,7 +388,7 @@ def tidy_temp_logs(now, keep_days=None):
     """F-366 (2026-12-11, Tefa: yes to keeping 30 days): the logger starts a new small file every half minute and
     nothing removed them (56,171 files, 2.9 GB since October). Files whose NAME carries a day older than keep_days
     (lanes.conf temp_log_keep_days) are removed; only the logger's own LibreHardwareMonitorLog-YYYY-MM-DD-N.csv files
-    in its own folder. How many went."""
+    (or, with one table a day, without the -N) in its own folder. How many went."""
     import glob
     import re as _re
     keep = int(conf("temp_log_keep_days", keep_days or TEMP_LOG_KEEP_DAYS) or TEMP_LOG_KEEP_DAYS)
@@ -393,7 +400,7 @@ def tidy_temp_logs(now, keep_days=None):
     cutoff = datetime.date.fromtimestamp(now) - datetime.timedelta(days=keep)
     gone = 0
     for f in glob.glob(pattern):
-        m = _re.match(r"LibreHardwareMonitorLog-(\d{4})-(\d{2})-(\d{2})-\d+\.csv$", os.path.basename(f))
+        m = _re.match(r"LibreHardwareMonitorLog-(\d{4})-(\d{2})-(\d{2})(?:-\d+)?\.csv$", os.path.basename(f))
         if not m:
             continue
         try:
@@ -421,7 +428,8 @@ def tidy_temp_logs_now_and_then(now):
 def temp_logger_used():
     """True on a PC where the logger keeps its files (its folder exists): only there is a stopped logger worth a word"""
     pattern = conf("temp_log_glob", TEMP_LOG_GLOB) or TEMP_LOG_GLOB
-    return os.path.isdir(os.path.dirname(pattern))
+    import glob
+    return any(os.path.isdir(d) for d in glob.glob(os.path.dirname(pattern)))    # the usual folder's name ends in a *
 
 
 def temp_log_fresh(now, within_s=TEMP_LOG_FRESH_S):
@@ -571,6 +579,7 @@ def begin(proc, game, info, now, vr, adopted=False, folder=None):
         run["vr"] = True
     if not _nvsmi:
         run["missing"].append("graphics card numbers: no nvidia-smi on this PC")
+    run["gpu_limit_c"] = card_heat_limit()
     run["_temp_on"] = temp_logger_running(now)
     if not run["_temp_on"]:
         run["missing"].append("CPU temperature: the temperature logger (LibreHardwareMonitor) is not running")
@@ -827,10 +836,59 @@ def finish(run, now, ended=None):
     run["exit_code"] = "" if code is None else ("0x%08X" % code if code >= CRASH_CODE_MIN else str(code))
     run["ended"] = ended or how_it_ended(code, run["crashes"])
     event(run, "ended", run["ended"] + (f" (exit code {run['exit_code']})" if run["exit_code"] else ""))
+    hot = judge_heat(run)
     write_run(run)
+    if hot:
+        hand_heat_in(hot)
     say(f"ENDED {run['game']}: {run['ended']} after {run['seconds']} s; {run['samples']} samples, "
         f"{len(run['logs'])} log(s), {len(run['crashes'])} dump(s)")
     shelve_run(run["folder"])
+
+
+_card_limit = {}
+
+
+def card_heat_limit():
+    """the graphics card's own heat limit, asked once in this program's life ("" when it does not say)"""
+    if "c" not in _card_limit:
+        try:
+            import strain
+            _card_limit["c"] = (strain.card_limit() if strain.is_on() else None) or ""
+        except Exception:  # noqa: BLE001 - never in the way of a run being collected
+            _card_limit["c"] = ""
+    return _card_limit["c"]
+
+
+def judge_heat(run):
+    """0.145.0 (Tefa, 2026-12-31): was a part of this PC pushed to its heat limit? The verdict goes on the run's card, a
+    strained part into its events; what tools/strain.py has to file comes back (None = nothing, or the extra is off)."""
+    try:
+        import strain
+        run["headset"] = (_headset.pop(run.get("pid"), "") or "real") if run.get("vr") else ""
+        if not strain.is_on():
+            return None
+        parts, seconds = strain.judge(run["folder"], run.get("gpu_limit_c") or None)
+        run["strain"], run["others_cpu_pct"] = parts, strain.other_load(run["folder"])
+        for part, v in parts.items():
+            if v["state"] == strain.STRAINED:
+                event(run, "HOT", strain.words(part, v, seconds))
+                say(f"HOT {run['game']}: {strain.words(part, v, seconds)}")
+        if not any(v["state"] in (strain.STRAINED, strain.FINE) for v in parts.values()):
+            return None
+        return {"run": os.path.basename(run["folder"]), "game": run["game"], "project": run["project"],
+                "seconds": round(seconds), "on": run["headset"] or "monitor", "others": run["others_cpu_pct"], "from": strain.started_from(run.get("exe_path")),
+                "parts": parts}
+    except Exception as e:  # noqa: BLE001 - a verdict that fails never stops a run being kept
+        run["missing"].append(f"heat verdict: {type(e).__name__}")
+        return None
+
+
+def hand_heat_in(card):
+    try:
+        import strain
+        strain.hand_in(card)
+    except Exception as e:  # noqa: BLE001
+        say(f"heat verdict not handed in ({type(e).__name__})")
 
 
 def ledger(run, note=""):

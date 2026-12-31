@@ -27,6 +27,8 @@ console wrapper's child too), then prints ONE line only when something changes, 
                                                                                     script's end notice instead)
     LIVE 14:13:30 PLAYER FAIL: the player is being hurt: health 82 (was 100)       (0.133.0, routes/<game>/player.json)
     LIVE 14:13:53 PLAYER FAIL: THE PLAYER DIED (health 0): stop measuring, nothing after this counts
+    LIVE 14:14:02 HEAT FAIL: the processor has sat at its heat limit for 2 minutes (98 degrees, limit 100): close the
+                             game and let the PC cool                              (0.145.0, strain.py; once per run)
     LIVE 14:14:13 DONE: crashed 0xC0000005 after 99 s, 0 log(s) kept, shelved
 
 It never presses keys, takes focus, attaches to the game or writes anything but its own lines. On or off: `livecheck`
@@ -51,6 +53,7 @@ ADOPT_AFTER_S = 5          # no NEW process after this long: take one already ru
 END_WAIT_S = 25            # after the game ends, how long to wait for the Collector's last word on the card
 DIALOG_CLASS = "#32770"    # a Windows dialog box (MessageBox, error box)
 READY_WITHIN_S = 300       # F-361: a game with a "ready" line in player.json that is not in play by then = STUCK
+HEAT_EVERY_S = 15          # 0.145.0: how often the heat program's newest lines are read
 BUSY_CPU_S = 0.3           # 0.134.0: the game used at least this much CPU time between two looks = it is working
 
 
@@ -145,6 +148,12 @@ def step(state, obs, now):
         state["died"] = died
         if h is not None:
             state["health"] = h
+    # 0.145.0 (Tefa, 2026-12-31): a part of the PC at its heat limit for two minutes on end (obs["heat"]: strain.live()).
+    # Said once per part and run: what to do about it is to close the game.
+    for part, v in (obs.get("heat") or {}).items():
+        say("heat:" + part, "FAIL", "HEAT FAIL: %s has sat at its heat limit for 2 minutes (%s degrees, limit %s): close the "
+            "game and let the PC cool (and see what else is working beside it), unless this run is there to measure exactly that"
+            % (v.get("name") or part, v.get("highest"), v.get("limit") or "?"))
     # 0.135.14 (F-361, 2026-12-11: a session sat 20 minutes on a start script's end notice while the game had been in
     # play for 18): the game's own "in play" line wakes the session; no such line in time is a STUCK
     if obs.get("ready") and not state["ready"]:
@@ -413,6 +422,15 @@ def hung_now(pids):
     return False
 
 
+def heat_now(card):
+    """the parts of this PC that sat at their heat limit for the last two minutes, or None (nothing to read, or off)"""
+    try:
+        import strain
+        return strain.live(gpu_limit=(card or {}).get("gpu_limit_c") or None) if strain.is_on() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def stamp():
     return time.strftime("%H:%M:%S")
 
@@ -472,6 +490,7 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
                 emit('READY ok: the game was in play already (its log: "%s")' % line[-90:])
     except Exception:  # noqa: BLE001
         player_cfg = None
+    heat_next = started + 120              # its first look: once the last two minutes are all this run's
     gone_at = None
     cpu_was = None       # 0.134.0: the game's CPU time at the last look (working = it moved)
     seen = None          # the folder name of the last card seen: when it leaves the waiting list, it was filed
@@ -493,6 +512,9 @@ def watch(project, pid=None, exe="", wait_s=FIRST_WAIT_S, every_s=CHECK_EVERY_S)
         cpu = cpu_seconds(live) if live else None
         obs["busy"] = cpu is not None and cpu_was is not None and cpu - cpu_was >= BUSY_CPU_S
         cpu_was = cpu
+        if live and now >= heat_next:
+            heat_next = now + HEAT_EVERY_S
+            obs["heat"] = heat_now(card)
         if player_cfg and live:
             try:
                 sign = player_signs.read(player_cfg, player_at)

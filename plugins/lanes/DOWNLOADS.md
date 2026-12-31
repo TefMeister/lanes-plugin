@@ -2,7 +2,7 @@
 
 *This page is made from Lanes' own list of tried downloads by a tool (`tools/safe_page.py`), never by hand. Lanes is made by one person, Tefa, who is not a programmer, together with Claude. We are not a security company.*
 
-Lanes never fetches "the newest" of anything. Every one of the 91 downloads below is locked to the exact version that was tried, and a different file is refused.
+Lanes never fetches "the newest" of anything. Every one of the 93 downloads below is locked to the exact version that was tried, and a different file is refused.
 
 ## What happens to a download before it is installed
 
@@ -97,6 +97,8 @@ We asked about 70 virus scanners about every ready-made file. A few of them name
 | DL-092 | [ClarkCheekyKent/CheekyFoveatedDLSS](https://github.com/ClarkCheekyKent/CheekyFoveatedDLSS) | Cheeky Foveated DLSS, sharp in the middle and coarser at the edges for Unreal games in VR; a part of it plugs into every VR game on the PC; at your own risk, only when you tick it | v0.7.0 | 2026-12-27 | checked; ran beside our Silent Hill 2 VR mod on the Build PC 2026-12-27, no gain there | 2026-12-28: ended by itself (code 0); started 5 programs; looked up 0 internet names, tried 0 addresses; left 28 files (2 that can run) | none of 73, asked 2026-12-27 |
 | DL-093 | [tig3rmast3r/OFXR-Bridge](https://github.com/tig3rmast3r/OFXR-Bridge) | OFXR-Bridge, frame generation for PC VR; at your own risk, only when you tick it | v0.5.1 | 2026-12-27 | checked; worked beside our Silent Hill 2 VR mod on the Build PC 2026-12-27 (45 frames drawn, 90 shown, on the pretend headset) | 2026-12-27: ended by itself (code -1073741515); started 5 programs; looked up 0 internet names, tried 0 addresses; left 2 files (0 that can run) | none of 72, asked 2026-12-27 |
 | DL-094 | [sdli1995/dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86) | dlssg_for_sm86, NVIDIA's frame generation on older cards; at your own risk, only when you tick it | 0.4.3-bugfix2 | 2026-12-27 | checked, not installed or used by us | 2026-12-27: still running after 90 s; started 6 programs; looked up 0 internet names, tried 0 addresses; left 4 files (0 that can run) | **1 of 74 name it** (Bkav), asked 2026-12-27 |
+| DL-095 | [LibreHardwareMonitor/LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | LibreHardwareMonitor, reads how hot the parts of the PC get; the heat watch uses it | v0.9.6 | 2026-12-31 | in use on the Build PC since October 2026 (0.9.6 on 2026-12-31), read by the collector on every game run. In the throwaway Windows, 2026-12-31: alone it stops by itself, because it wants to ask about its missing driver and there is no desktop there to ask on; with the driver (DL-096) put in first it ran on and wrote its table with the settings Lanes gives it, looked up no internet names, and its driver was the only new part of Windows | 2026-12-31: ended by itself (code 255); started 9 programs; looked up 0 internet names, tried 0 addresses; left 13 files (0 that can run) | none of 74, asked 2026-12-31 |
+| DL-096 | `namazso.PawnIO` (winget) | PawnIO, a Windows driver signed by Microsoft's process, through which LibreHardwareMonitor asks the processor | 2.2.0 | 2026-12-31 | in use on the Build PC with the heat program | 2026-12-31: ended by itself (code 0); started 4 programs; 1 new: drivers; looked up 0 internet names, tried 0 addresses; left 27 files (5 that can run) | not asked: no single file to ask about |
 
 ## The AI makers (pictures, 3D models, voices, sounds), only when you choose them
 

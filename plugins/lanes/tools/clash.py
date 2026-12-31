@@ -247,6 +247,10 @@ ROWS = {
     "tool:clash.py": free("is itself the guard"), "tool:fullscan_lock.py": free("is itself a guard (the full scan's)"),
     "tool:hold.py": free("is itself a guard (holds Lanes updates)"), "tool:lane-claim.sh": job("lane"),
     "tool:letgo.py": free("gives back only what its own window holds on this PC; a game still running keeps its lock"),
+    "tool:strain.py": free("reads temperatures and writes its own small notes; a fault goes through faults.py, which "
+                           "takes its turn"),
+    "feature:heat_watch": free("only reads and reports; it never touches fans, power or a game"),
+    "hook:heat-brief": READ_ONLY,
     "tool:game_wait.py": free("looks who has a game, takes the one-game lock for its own session once nobody has, and "
                               "gives back only its own"),
     "tool:player_signs.py": free("only reads the end of a game's log"),

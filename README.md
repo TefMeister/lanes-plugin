@@ -91,6 +91,7 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Network safety check:** firewall, antivirus, remote logins and Windows updates checked, nothing changed.
 - **Forgotten space finder:** what fills your drives, in three groups; it never deletes.
 - **Every game run noted:** load, temperature, hangs and crashes of every run, kept quietly.
+- **Heat watch:** says when a game runs a part of your PC at its heat limit, and makes that the first fault to fix.
 - **Code health:** your own helper programs reread and tidied only where it cannot change how they work.
 - **Out of Date:** everything you published on GitHub kept as new as the work behind it.
 
@@ -126,6 +127,9 @@ Nine tools by elliotttate: **OpenXR OBS Mirror**, **xrFPS**, **OpenXR CAS**, **P
 **MelonMCP**, **UEVR cutscene comfort**, **UEVR RenderDoc Capture** and **UEVR 6DOF
 window**: recording the headset view, frame rate in the headset, sharpening, frame-by-frame graphics inspection,
 Unity and Unreal helpers.
+
+**LibreHardwareMonitor** by its team: the free, open-source program that reads how hot the processor, the memory and the
+drives get, for the heat watch. It brings a small Windows driver (PawnIO), and you start it once yourself.
 
 Two more, each got only when you tick it: **DLSS Swapper** by beeradmoore (swaps a game's DLSS file for a newer or
 older one) and **geo-11** by davegl1234 and bo3b (the stereo 3D driver for Direct3D 11 games; its makers publish no
@@ -485,7 +489,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.144.0`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.145.0`, public, in daily use |
 
 ## Modding games?
 

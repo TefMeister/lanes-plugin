@@ -42,6 +42,8 @@ KNOWN = {
                   "(Stable Audio 3); no sign-in, no credits, nothing refused (tools/makers.py)"),
     "our-tools": ("0.93.0", "our own apps and libraries from TefMeister's GitHub: Window View, Hand Poser, CubeKit, the "
                   "RE toolkit, the game control profiles, the cross-engine library and more (tools/ours.py)"),
+    "heat-program": ("0.145.0", "the free program that reads how hot the processor, the memory and the drives get "
+                     "(LibreHardwareMonitor), so the heat watch can judge every game run (tools/outside.py get heat_program)"),
     "github-email": ("0.96.0", "keep your e-mail address private on GitHub: two switches on GitHub's e-mail settings page, "
                      "and git set to sign your work with GitHub's private no-reply address"),
     "superpowers": ("0.77.0", "the superpowers skills plugin (obra): ways of working Claude follows, such as planning before "

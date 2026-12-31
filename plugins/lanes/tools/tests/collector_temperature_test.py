@@ -99,10 +99,12 @@ def main():
     if hasattr(c, "tidy_temp_logs"):
         stray = os.path.join(logs, "notes.csv")
         open(stray, "w").close()
+        daily = os.path.join(logs, "LibreHardwareMonitorLog-%s.csv" % old_day.strftime("%Y-%m-%d"))   # one table a day: no number
+        open(daily, "w").close()
         gone = c.tidy_temp_logs(now)
         left = sorted(os.listdir(logs))
-        check(gone == 1 and os.path.basename(old) not in left and len(left) == 3,
-              "F-366: the 40-day-old file goes, today's two and a stray file stay (%d gone, %s)" % (gone, left))
+        check(gone == 2 and os.path.basename(old) not in left and os.path.basename(daily) not in left and len(left) == 3,
+              "F-366: the two 40-day-old files go, today's two and a stray file stay (%d gone, %s)" % (gone, left))
     else:
         check(False, "collector.tidy_temp_logs exists (F-366: the logger's files kept 30 days)")
     print("collector_temperature_test: %s" % ("all passed" if not fails else "%d failed" % fails))

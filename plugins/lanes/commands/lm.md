@@ -359,6 +359,11 @@ or registry key before changing it.
   RIDER or COLLECTOR fail is fixed before the next launch, because that run's logs are not being kept; a LOG fail
   means the game's own log never started (often the game failed early). The DONE line says how the run ended.
   READY says the game is in play (the game's `player.json` "ready" line); STUCK that it is not, in time.
+- **HEAT FAIL: a part of the PC has sat at its heat limit for two minutes** (0.145.0, extra `heat_watch`, `docs/PROTOCOL.md` §63).
+  Close the game with its own quit and let the PC cool before the next run; go on only when this run is there to measure exactly
+  that, and then keep it to a few minutes. The run is judged again when the game closes and the fault files itself.
+- **A game with a priority fault** (🔥 in the start lines, ⭐ 🔥 on its board): that fault is this session's job before anything else on the
+  game, unless the person names another job. Until it is fixed: short runs, the game closed in between, never left up.
 - **Never wait on a start script's end notice** (0.135.14, F-361: a session sat 20 minutes on one while the game had
   been in play for 18; the script's own windows kept its pipe open). Wait for the game itself: the live checker's
   READY line, or `python "${CLAUDE_PLUGIN_ROOT}/tools/livecheck.py" wait-ready <project>` run in the background

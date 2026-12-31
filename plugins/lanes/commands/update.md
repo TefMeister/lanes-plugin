@@ -149,6 +149,12 @@ do it, tell the person in one line where it stood and what it wanted, and do not
     first, then the tick-box questions with each one's warning, TRELLIS.2's word for word, then `features.py on|off
     makers_<name>`, `makers.py get <name>` for each ticked one, and `offers.py made ai-makers <answer>`).
 
+19. **The free heat program, once** (0.145.0), after step 18: only if `offers.py should heat-program` says `offer` and
+    `python "${CLAUDE_PLUGIN_ROOT}/tools/strain.py" now` finds no heat program: say in one or two plain sentences what it is for
+    (the heat watch can then judge the processor, the memory and the drives, not only the graphics card; it brings a small
+    Windows driver). Yes: `features.py on outside_heat_program`, `outside.py get heat_program`, and read out what it says to do.
+    Then `offers.py made heat-program <yes|no>`. `docs/PROTOCOL.md` section 63.
+
 **Every offer on this page is made once** (0.75.0): an add-on offer is never repeated once `offers.py made` holds
 it, and "Not now" to an update quiets that version for good. Updates of things already installed (steps 6-8,
 `newer` true) are not offers of something new and are asked when a newer version appears.

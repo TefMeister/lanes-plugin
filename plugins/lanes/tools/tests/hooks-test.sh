@@ -425,6 +425,20 @@ LANES_QUIET_ROOT="$QO/old" bash "$HOOKS/bad-download" 2>&1 | grep -q "OLD NO-CLI
 out="$(LANES_QUIET_ROOT="$QO/new" bash "$HOOKS/bad-download" 2>&1)$(LANES_QUIET_ROOT="$QO/none" bash "$HOOKS/bad-download" 2>&1)"
 [ -z "$out" ] && ok "the repaired one, and none at all: silent" || fail "bad-download should be silent: $out"
 unset LANES_STATE_DIR; rm -rf "$QO"
+# 0.145.0: a game that ran the PC hot is said at the start; nothing to say, or the extra off: silent
+HB=$(mktemp -d); mkdir -p "$HB/state/strain"; printf 'heat_watch = on\ncollector = on\n' > "$HB/lanes.conf"
+printf '{"heat-program": {"answer": "no", "at": "2026-12-31"}}' > "$HB/state/offers.json"
+export LANES_STATE_DIR="$HB/state" LANES_CONFIG="$HB/lanes.conf"
+out="$(bash "$HOOKS/heat-brief" 2>&1)"
+[ -z "$out" ] && ok "heat-brief is silent when no game ran hot" || fail "heat-brief should be silent: $out"
+printf '[{"run": "%s_10-00-00", "project": "game-x", "part": "cpu", "state": "strained", "share": 60, "on": "real", "fault": ""}]' "$(date +%F)" > "$HB/state/strain/notes.json"
+bash "$HOOKS/heat-brief" 2>&1 | grep -q "game-x: the processor was at its heat limit for 60 %" \
+  && ok "heat-brief names a game that ran the PC hot" || fail "heat-brief does not name the hot game"
+printf 'heat_watch = off\n' > "$HB/lanes.conf"
+out="$(bash "$HOOKS/heat-brief" 2>&1)"
+[ -z "$out" ] && ok "heat_watch = off silences it" || fail "heat-brief should be silent when off: $out"
+grep -q 'heat-brief' "$HOOKS/start-bundle.py" && ok "heat-brief runs at session start" || fail "start-bundle.py does not run heat-brief"
+unset LANES_STATE_DIR LANES_CONFIG; rm -rf "$HB"
 grep -q 'repo-guard.py' "$HOOKS/hooks.json" "$HOOKS/tool-guards.py" && grep -q 'repo-rule' "$HOOKS/hooks.json" "$HOOKS/start-bundle.py" \
   && ok "repo-guard and repo-rule are registered" || fail "hooks.json is missing repo-guard or repo-rule"
 

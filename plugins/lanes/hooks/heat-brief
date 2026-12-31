@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SessionStart part (0.145.0, 2026-12-31): the faults that go first, a game that ran a part of this PC at its heat limit, and,
+# once, the offer of the free heat program on a PC that has none. Asked for by the maintainer, 2026-12-31: "show this as a
+# fault that needs priority fixing, if anything puts excess strain on any of the pc components". All the words come from
+# tools/strain.py remind. Optional: the extra `heat_watch`. Silent when there is nothing to say and on every failure.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+PY=""
+for cand in python3 python py; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  "$cand" -c "" >/dev/null 2>&1 || continue
+  PY="$cand"; break
+done
+[ -n "$PY" ] || exit 0
+SAY="$("$PY" "${PLUGIN_ROOT}/tools/strain.py" remind 2>/dev/null)"
+[ -n "$SAY" ] || exit 0
+printf '%s' "$SAY" | "$PY" "${SCRIPT_DIR}/emit_context.py"
+exit 0

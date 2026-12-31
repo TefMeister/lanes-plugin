@@ -21,6 +21,12 @@ on the board.
                                                              fix queue, or onto its game's board, same number (0.143.1)
     python faults.py note F-NNN "<what was decided>"         adds a dated line (the person's answer) and ends the wait,
                                                              so the next fix round takes it (0.135.5)
+    python faults.py add <owner> "<what>" --priority <key>   a fault that goes first (0.145.0): starred on top of its
+            board and named at every session start until a fix is written. <key> says what it is about, so the same thing
+            is never filed twice: strain:cpu, strain:gpu ... (the heat watch, strain.py), or `yes`
+    python faults.py priority F-NNN <key>                    makes an open fault one of those
+    python faults.py seen F-NNN "<what was seen>"            it happened again: one line on the row, renewed, never a pile
+    python faults.py urgent                                  the priority faults that still wait for a fix, one per line
     python faults.py list [queue|written|games|outside]      the open rows
     python faults.py count                                   one line: how many in each group
     python faults.py remind                                  the reminder line while Lanes faults wait ('' when none)
@@ -69,6 +75,10 @@ OLD_HEADS = {"🔴": "queue", "🟡": "written", "🎮": "games", "⚪": "outsid
 ROW_RE = re.compile(r"^- `(F-\d+)` (\S+) · ")
 WAIT_RE = re.compile(r" ⏳ waits for \(\d{4}-\d{2}-\d{2}\): .*$")
 WRITTEN_RE = re.compile(r"🟡 written (\d{4}-\d{2}-\d{2})")
+# 0.145.0 (Tefa, 2026-12-31: "show this as a fault that needs priority fixing"): a fault that goes before other work
+PRIORITY_RE = re.compile(r"🔥 PRIORITY(?: \(([\w:-]+)\))? · ")
+SEEN_RE = re.compile(r" · 👀 seen again (\d+) times?, last (\d{4}-\d{2}-\d{2}): [^·]*")
+MEASURED = "strain:"                   # such a fault is closed by measured runs (strain.py), never by silence
 DATE_RE = re.compile(r"20\d\d-\d\d-\d\d")
 
 
@@ -179,6 +189,25 @@ def written_on(row):
     return max(dates) if dates else ""
 
 
+def priority_key(row):
+    """'' when the row is no priority fault, else its key ('yes' when it has none)"""
+    m = PRIORITY_RE.search(row)
+    return (m.group(1) or "yes") if m else ""
+
+
+def priority_mark(key):
+    return "🔥 PRIORITY%s · " % ("" if key in ("", "yes") else " (%s)" % key)
+
+
+def find_priority(book, who, key):
+    """the open fault of this owner about this same thing: (group, place, F-NNN) or (None, None, '')"""
+    for k, rows in book.rows.items():
+        for i, r in enumerate(rows):
+            if owner(r) == who and priority_key(r) == key:
+                return k, i, ROW_RE.match(r).group(1)
+    return None, None, ""
+
+
 def short(row, n=110):
     t = ROW_RE.sub("", row)
     t = re.sub(r"[*`]", "", t)
@@ -192,13 +221,20 @@ def cmd_add(b, who, what, args):
         print("faults: say what is wrong: add <owner> \"<what>\"")
         return 2
     pc = args[args.index("--pc") + 1] if "--pc" in args else (D.conf().get("machine_name") or "")
+    key = args[args.index("--priority") + 1] if "--priority" in args[:-1] else ""
+    mark = priority_mark(key) if key else ""
     book = load(b)
+    if key and key != "yes":                                  # the same thing is never filed twice
+        k, _, known = find_priority(book, who, key)
+        if k:
+            print("faults: %s is about that already" % known)
+            return cmd_seen(b, known, what, args)
     fid = "F-%03d" % (book.numbers() + 1)
     stamp = date.today().isoformat()
     touched = [path_of(b)]
     if who in ("lanes", "outside"):
         group = "queue" if who == "lanes" else "outside"
-        line = "- `%s` %s · %s%s: %s" % (fid, who, stamp, (", " + pc) if pc else "", what.strip())
+        line = "- `%s` %s · %s%s%s: %s" % (fid, who, mark, stamp, (", " + pc) if pc else "", what.strip())
     else:
         if not os.path.isfile(FID.status_path(b, who)):
             print("faults: no board status/%s.md: the owner is lanes, outside, or a project with a board" % who)
@@ -206,8 +242,8 @@ def cmd_add(b, who, what, args):
         bid = board_row(b, who, fid, what, args)
         touched += [FID.status_path(b, who), os.path.join(b, "feature-ids.md")]
         group = "games"
-        line = "- `%s` %s · %s%s: %s (on its board%s)" % (fid, who, stamp, (", " + pc) if pc else "", what.strip(),
-                                                         (" as " + bid) if bid else "")
+        line = "- `%s` %s · %s%s%s: %s (on its board%s)" % (fid, who, mark, stamp, (", " + pc) if pc else "",
+                                                           what.strip(), (" as " + bid) if bid else "")
     book.rows[group].insert(0, line)
     store(b, book)
     save(b, [p for p in touched if os.path.isfile(p)], "Fault %s (%s): %s" % (fid, who, what.strip()[:70]), args)
@@ -226,13 +262,69 @@ def board_row(b, project, fid, what, args):
         return ""
     prefix = FID.prefix_of(b, project, lines)
     bid = FID.add_entry(b, project, prefix, "fault %s: %s" % (fid, what[:60])) if prefix else ""
-    row = "  [PD] %s🐞 FAULT %s: %s (FAULTS.md; done = `faults.py fixed %s \"<how checked>\"`)" % (
-        ("`[ID %s]` " % bid) if bid else "", fid, what.strip(), fid)
+    row = "  [PD] %s%s FAULT %s: %s (FAULTS.md; done = `faults.py fixed %s \"<how checked>\"`)" % (
+        ("`[ID %s]` " % bid) if bid else "", FIRST if "--priority" in args else "🐞", fid, what.strip(), fid)
     lines.insert(at + 1, row)
     if re.search(r"\):\s*none\s*$", lines[at]):
         lines[at] = re.sub(r":\s*none\s*$", ":", lines[at])
     FID.write(path, lines)
     return bid
+
+
+FIRST = "⭐ 🔥 PRIORITY"                  # on a board: the star makes gate-scan pick it before the game's other work
+
+
+def cmd_priority(b, fid, key, args):
+    """an open fault becomes one that goes first; on a game's board its row moves to the top with a star"""
+    book = load(b)
+    k, i = book.find(fid)
+    if k is None:
+        print("faults: no open row %s" % fid)
+        return 1
+    who = owner(book.rows[k][i])
+    body = PRIORITY_RE.sub("", ROW_RE.sub("", book.rows[k][i]))
+    book.rows[k][i] = "- `%s` %s · %s%s" % (fid, who, priority_mark(key), body)
+    store(b, book)
+    touched = [path_of(b)]
+    path = FID.status_path(b, who)
+    if k == "games" and os.path.isfile(path):                 # with a fix written it waits to be seen, not to be fixed
+        lines = FID.read(path) or []
+        at, rows = FID.open_block(lines)
+        mine = next((r for r in rows if r.gate == "PD" and re.search(r"FAULT %s\b" % re.escape(fid), r.full)), None)
+        if mine:
+            block = lines[mine.start:mine.end]
+            del lines[mine.start:mine.end]
+            lines[at + 1:at + 1] = [block[0].replace("🐞 FAULT", FIRST + " FAULT", 1)] + block[1:]
+            FID.write(path, lines)
+            touched.append(path)
+    save(b, touched, "Fault %s goes first (%s)" % (fid, key), args)
+    print("faults: %s goes first" % fid)
+    return 0
+
+
+def cmd_seen(b, fid, what, args):
+    """the same fault again: how often and the last time, one line that is renewed (a list never grows by itself)"""
+    book = load(b)
+    k, i = book.find(fid)
+    if k is None:
+        print("faults: no open row %s" % fid)
+        return 1
+    row = book.rows[k][i]
+    m = SEEN_RE.search(row)
+    times = int(m.group(1)) + 1 if m else 1
+    book.rows[k][i] = "%s · 👀 seen again %d time%s, last %s: %s" % (
+        SEEN_RE.sub("", row), times, "" if times == 1 else "s", date.today().isoformat(), what.strip().replace("·", "-"))
+    store(b, book)
+    save(b, [path_of(b)], "Fault %s seen again: %s" % (fid, what.strip()[:70]), args)
+    print("faults: %s seen again (%d)" % (fid, times))
+    return 0
+
+
+def urgent(b):
+    """[(F-NNN, owner, text)] of the priority faults nobody has written a fix for yet"""
+    book = load(b)
+    return [(ROW_RE.match(r).group(1), owner(r), short(PRIORITY_RE.sub("", r), 170))
+            for k in ("queue", "games") for r in book.rows[k] if priority_key(r) and ROW_RE.match(r)]
 
 
 def move(b, fid, args, how, to):
@@ -308,7 +400,7 @@ def cmd_reopen(b, fid, what, args):
     if group == "games":
         on = FID.open_block(FID.read(FID.status_path(b, who)) or [])[1]
         if not any(re.search(r"FAULT %s\b" % re.escape(fid), r.full) for r in on):
-            board_row(b, who, fid, "still there: " + what.strip(), args)
+            board_row(b, who, fid, "still there: " + what.strip(), args + (["--priority", "yes"] if priority_key(row) else []))
             touched += [FID.status_path(b, who), os.path.join(b, "feature-ids.md")]
     book.rows[group].insert(0, line)
     store(b, book)
@@ -394,6 +486,8 @@ def cmd_check(b, args):
         fid = m.group(1) if m else ""
         # never a row that says it is not fixed (2026-12-10: one such row was closed by the first check)
         if re.search(r"not fixed|no fix yet|unfixed", r, re.I):
+            continue
+        if priority_key(r).startswith(MEASURED):               # silence proves nothing about heat: strain.py counts runs
             continue
         if due_for_check(r) and not (fid and re.search(r"\b%s\b" % re.escape(fid), later)):
             # F-496 (0.137.6): silence proves a fix only when the fault would show by itself in ordinary use; a fix
@@ -502,7 +596,8 @@ def main(argv):
         if args[0] != "remind":
             print("faults: the faults extra is off on this PC (`features.py on %s`)" % FEATURE)
         return 3
-    pos = [a for i, a in enumerate(args) if not a.startswith("--") and not (i and args[i - 1] in ("--board", "--pc"))]
+    pos = [a for i, a in enumerate(args)
+           if not a.startswith("--") and not (i and args[i - 1] in ("--board", "--pc", "--priority"))]
     cmd = pos[0]
     if cmd == "remind":
         line = remind_line(b)
@@ -516,6 +611,10 @@ def main(argv):
         return 0
     if cmd == "list":
         return cmd_list(b, pos[1] if len(pos) > 1 else "")
+    if cmd == "urgent":
+        for fid, who, text in urgent(b):
+            print("%s %s: %s" % (fid, who, text))
+        return 0
     # 0.138.1 (F-527): reading, numbering and saving in one turn, on GitHub's newest list: two windows filing at the
     # same moment no longer take the same number
     if cmd == "check":
@@ -526,6 +625,10 @@ def main(argv):
         return FID.in_turn(b, args, lambda: cmd_add(b, pos[1], pos[2], args))
     if cmd == "note" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return FID.in_turn(b, args, lambda: cmd_note(b, pos[1], pos[2], args))
+    if cmd == "seen" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
+        return FID.in_turn(b, args, lambda: cmd_seen(b, pos[1], pos[2], args))
+    if cmd == "priority" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]) and re.match(r"^[\w:-]+$", pos[2]):
+        return FID.in_turn(b, args, lambda: cmd_priority(b, pos[1], pos[2], args))
     if cmd == "wait" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return FID.in_turn(b, args, lambda: cmd_wait(b, pos[1], pos[2], args))
     if cmd == "reopen" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):

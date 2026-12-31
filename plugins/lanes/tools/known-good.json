@@ -1,6 +1,6 @@
 {
  "_about": "The downloads we tried, each with what pins it down (tools/safe_list.py explains every field). Written by tools/safe_record.py, never by hand. Signed with the rest of Lanes.",
- "next_id": 95,
+ "next_id": 97,
  "entries": [
   {
    "id": "DL-001",
@@ -1476,6 +1476,53 @@
     "files": [
      "032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860"
     ]
+   }
+  },
+  {
+   "id": "DL-095",
+   "kind": "release",
+   "source": "LibreHardwareMonitor/LibreHardwareMonitor",
+   "version": "v0.9.6",
+   "files": {
+    "LibreHardwareMonitor.zip": "086d9f1b5a99e643edc2cfaaac16051685b551e4c5ac0b32a57c58c0e529c001"
+   },
+   "released": "2026-02-14",
+   "listed": "2026-12-31",
+   "tried": "in use on the Build PC since October 2026 (0.9.6 on 2026-12-31), read by the collector on every game run. In the throwaway Windows, 2026-12-31: alone it stops by itself, because it wants to ask about its missing driver and there is no desktop there to ask on; with the driver (DL-096) put in first it ran on and wrote its table with the settings Lanes gives it, looked up no internet names, and its driver was the only new part of Windows",
+   "scanners": {
+    "date": "2026-12-31",
+    "of": 74,
+    "files": {
+     "086d9f1b5a99e643edc2cfaaac16051685b551e4c5ac0b32a57c58c0e529c001": []
+    }
+   },
+   "sandbox": {
+    "date": "2026-12-31",
+    "words": "ended by itself (code 255); started 9 programs; looked up 0 internet names, tried 0 addresses; left 13 files (0 that can run)",
+    "run": "\"LibreHardwareMonitor\\LibreHardwareMonitor.exe\"",
+    "seconds": 60,
+    "files": [
+     "086d9f1b5a99e643edc2cfaaac16051685b551e4c5ac0b32a57c58c0e529c001"
+    ]
+   }
+  },
+  {
+   "id": "DL-096",
+   "kind": "winget",
+   "source": "namazso.PawnIO",
+   "version": "2.2.0",
+   "pc_wide": true,
+   "listed": "2026-12-31",
+   "tried": "in use on the Build PC with the heat program",
+   "sandbox": {
+    "date": "2026-12-31",
+    "words": "ended by itself (code 0); started 4 programs; 1 new: drivers; looked up 0 internet names, tried 0 addresses; left 27 files (5 that can run)",
+    "run": "\"PawnIO_2.2.0_Machine_X64_exe_en-US.exe\" -install -silent",
+    "seconds": 300,
+    "files": [
+     "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032"
+    ],
+    "version": "2.2.0"
    }
   }
  ]

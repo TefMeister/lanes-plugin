@@ -1121,7 +1121,7 @@ else
   fail "gu-fixture.sh failed"
 fi
 # 0.127.0: tests added with 0.126.0 and 0.127.0 (the Workshop's pull requests #20 and #26, and issue #25)
-for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py player_signs_test.py letgo_test.py faults_test.py shiptest_test.py parcel_sides_test.py safe_get_test.py download_guard_test.py release_sign_test.py safe_hold_test.py safe_model_test.py cmd_text_test.py privacy_look_test.py handover_unread_test.py builds_restore_test.py blank_secrets_test.py mom_starts_test.py doorman_door_test.py last_doors_test.py said_test.py sure_or_not_test.py reply_window_test.py game_wait_test.py; do
+for t in gu_updates_test.py shadowed_module_test.py gr_checkin_test.py livecheck_test.py strain_test.py player_signs_test.py letgo_test.py faults_test.py shiptest_test.py parcel_sides_test.py safe_get_test.py download_guard_test.py release_sign_test.py safe_hold_test.py safe_model_test.py cmd_text_test.py privacy_look_test.py handover_unread_test.py builds_restore_test.py blank_secrets_test.py mom_starts_test.py doorman_door_test.py last_doors_test.py said_test.py sure_or_not_test.py reply_window_test.py game_wait_test.py; do
   if out=$(run_test "$t"); then ok "$(printf '%s\n' "$out" | tail -n 1)"
   else printf '%s\n' "$out" | grep FAIL; fail "$t failed"; fi
 done
