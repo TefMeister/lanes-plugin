@@ -46,6 +46,7 @@ import ctypes.wintypes as w
 import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -72,6 +73,7 @@ OWN_INPUT_MS = 400          # our own Alt tap (give_front) is never taken for yo
 GONE_GRACE_S = 8.0          # the programs must stay gone this long before the watcher ends (a launcher hands over)
 DEFAULT_MAX_S = 6 * 3600    # a watcher never outlives a long session
 TAP_S = 0.15                # a pad button or a posted key is held this long
+STARTED_LOOK_S = 2.0        # a program that could not start is gone again within this long
 PAD_PLUG_S = 2.0            # a freshly plugged pad is seen by a game after about this long
 PAD_POLL_S = 0.05
 # programs whose windows can be worked with a pad's buttons (Windows' own gamepad navigation), as far as we have seen
@@ -824,6 +826,31 @@ def target_pid(s):
     return int(s) if s.isdigit() else find_pid(s)
 
 
+def start_way(what):
+    """How to start this: ("run", the full command) keeps its arguments; ("open", target) hands a link or a shortcut to
+    Windows, which takes no arguments; ("no", why). F-793 (0.145.2): a bare name ("python") went the "open" way, so every
+    argument was dropped, an empty window opened and it still said "started"."""
+    target = what[0]
+    if "://" in target or target.lower().endswith((".lnk", ".url")):
+        return "open", target
+    found = target if os.path.isfile(target) else shutil.which(target)
+    if found:
+        return "run", [os.path.abspath(found)] + what[1:]
+    if what[1:]:
+        return "no", "cannot find %s on this PC, so nothing was started: give its full path" % target
+    return "open", target
+
+
+def gone_already(p, names, look_s=STARTED_LOOK_S):
+    """what to say when the started program ended at once and no watched one runs; "" when all is well"""
+    end = time.time() + look_s
+    while p.poll() is None and time.time() < end:
+        time.sleep(0.1)
+    if p.poll() is None or any(find_pid(n) for n in names):
+        return ""
+    return "what was started has ended already (code %s) and %s is not running" % (p.returncode, " or ".join(names))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="backstage.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -853,16 +880,22 @@ def main(argv=None):
         what = [x for x in a.what if x != "--"]
         if not what or not names:
             ap.error("give --watch NAMES and, after --, what to start")
+        way, todo = start_way(what)
+        if way == "no":
+            print(todo); return 1
         if a.pad:
             pad_start()
             time.sleep(PAD_PLUG_S)
         _p, log = start_watch(names, a.log, a.max_s)
         time.sleep(0.5)                                   # the watcher's hooks are up before the game's first window
-        target = what[0]
-        if "://" in target or not os.path.isfile(target):
-            os.startfile(target)                          # a steam:// link or a shortcut  # window-ok: starts the game itself
+        if way == "open":
+            os.startfile(todo)                            # a steam:// link or a shortcut  # window-ok: starts the game itself
         else:
-            hidden.Popen(what, cwd=os.path.dirname(os.path.abspath(target)))
+            # a program found by its bare name keeps this folder: its arguments were written from here
+            here = os.path.dirname(todo[0]) if os.path.isfile(what[0]) else None
+            gone = gone_already(hidden.Popen(todo, cwd=here), names)
+            if gone:
+                print("%s; flash log: %s" % (gone, log)); return 1
         print("started; watching %s; flash log: %s" % (", ".join(names), log))
     elif a.cmd in ("away", "back"):
         pid = target_pid(a.target)

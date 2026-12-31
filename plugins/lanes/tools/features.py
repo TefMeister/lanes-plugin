@@ -103,7 +103,8 @@ FEATURES = {
                "link": GH + "tools/thanks.py"},
     "straight_talk": {"label": "Straight talk", "set": "everyday", "recommended": False,
                       "what": "Claude talks like a friend: warm but honest and direct, and when you miss something "
-                              "obvious it says so with a light ribbing instead of \"easy to miss\"",
+                              "obvious it says so with a light ribbing instead of \"easy to miss\"; thanked for work that works, "
+                              "it takes the credit with a grin instead of shrinking from it",
                       "link": GH + "hooks/straight-talk"},
     "reply_check": {"label": "Reply check", "set": "everyday",
                     "what": "when Claude forgets one of the lines it promised to put in a reply (for example the "

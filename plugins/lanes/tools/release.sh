@@ -170,5 +170,9 @@ if [ -n "$PUB" ] && [ -d "$PUB" ]; then
   if [ -n "$PUB_TOP" ] && [ "$HERE_TOP" != "$PUB_TOP" ]; then
     echo "NEXT: this was the test copy. The public copy is NOT released yet: carry $VERSION's changes into it"
     echo "      (plugins/lanes and the two version spots), commit there, and run tools/release.sh $VERSION there."
+    exit 0
   fi
 fi
+# 0.145.1 (F-767): out for everybody, and every test has just passed: a written Lanes fix with a test of its own is proven and
+# leaves the fault list. Never stops a release: the list is this PC's own.
+"$PY" "$REL/tools/faults.py" proven "$VERSION" 2>/dev/null || true

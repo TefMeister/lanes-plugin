@@ -300,5 +300,20 @@ with open(os.path.join(B3, "status", "game-w.md"), encoding="utf-8") as f:
 check(rc == 0 and "CLOSED" in out and "WEAR b035" not in b3 and "the work row" in b3,
       "a fully ticked row closes even with an old closed row under it (%s)" % out[:140].replace("\n", " | "))
 
+# F-773 (0.145.1): a [USER] row that asks something is a question, not a headset test
+for words, want in (("**THE PLAN WAITS FOR TEFA'S YES**: the trees", True), ("\u2753 FOR TEFA: leave the armor, or fuller?", True),
+                    ("**MAY THE REPO GO PUBLIC?** (asked)", True), ("**THE FLAT COUNTER, a question for Tefa:** off?", True),
+                    ("**LOOK AT THE GLOVES TOGETHER** (built)", False), ("wear b012: does the reload feel right?", False)):
+    check(FIDMOD.Row(0, ["  [USER] `[ID GW-007]` " + words]).asks is want, "F-773: %s = %s" % (words[:40].encode("ascii", "ignore").decode(), "a question" if want else "a test"))
+check(not FIDMOD.Row(0, ["  [VR USER] `[ID GW-007]` waits for Tefa's yes"]).asks, "F-773: a [VR USER] row is always a test")
+with open(os.path.join(B3, "status", "game-w.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("## 1. Game W\n\nOPEN (2026-12-31):\n  [USER] `[ID GW-001]` **THE PLAN WAITS FOR TEFA'S YES**\n"
+            "  [VR USER] `[ID GW-002]` wear b036\n\n### Log\n")
+rc, out = sh([sys.executable, FID, "weekly", "--board", B3, "--no-push"], env=ENV)
+with open(os.path.join(B3, "test-queue", "headset-list.txt"), encoding="utf-8") as f:
+    b3 = f.read()
+check("[ ] GW-002" in b3 and "[ ] GW-001" not in b3 and "Questions for you" in b3 and "?  GW-001" in b3,
+      "F-773: the list keeps the question apart, without a box to tick")
+
 print("%d failure(s)" % fails)
 sys.exit(1 if fails else 0)

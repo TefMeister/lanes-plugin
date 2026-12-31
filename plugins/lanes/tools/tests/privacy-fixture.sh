@@ -43,7 +43,7 @@ check "while the bare word is still refused beside it" 'refused "BOXNAME 5080 in
 # push: a line that never passed the commit check (a commit made with --no-verify) is refused at push
 git init -q --bare "$T/remote.git"
 git clone -q "$T/remote.git" "$T/root/r" 2>/dev/null
-cd "$T/root/r"
+cd "$T/root/r" || exit 2
 git config lanes.visibility private
 git config core.hooksPath "$T/nohooks"
 echo ok > a.txt; git add a.txt; git commit -q -m one; git push -q origin HEAD:main 2>/dev/null
@@ -111,7 +111,7 @@ check "git: a one-off core.hooksPath is refused" 'gh_refused "git -c core.hooksP
 check "git: a plain push and push -n (dry run) pass" '! gh_refused "git push -u origin main" && ! gh_refused "git push -n"'
 
 # binary files (0.99.1): a picture's hidden text and a binary's paths are checked; chance words in compressed bytes are not
-mkdir -p "$T/root/bin"; cd "$T/root/bin"; git init -q; git config lanes.visibility public; git config core.hooksPath "$T/nohooks"
+mkdir -p "$T/root/bin"; cd "$T/root/bin" || exit 2; git init -q; git config lanes.visibility public; git config core.hooksPath "$T/nohooks"
 "$PY" - <<'PYEOF'
 import struct, zlib
 def chunk(k, b): return struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b) & 0xffffffff)
@@ -157,7 +157,7 @@ pk3 = z([("modeldef.gun", "Path C:/Users/hiddenx/guns/models\nFrameIndex GUN A 0
 open(sys.argv[1] + "/rel.zip", "wb").write(z([("mod/gun.pk3", pk3), ("README.txt", "install it")]))
 open(sys.argv[1] + "/relclean.zip", "wb").write(z([("mod/gun.pk3", z([("modeldef.gun", "Path models\n")])), ("README.txt", "ok")]))
 PYEOF
-mkdir -p "$T/root/zips"; cd "$T/root/zips"; git init -q; git config lanes.visibility public; cp "$T/rel.zip" .
+mkdir -p "$T/root/zips"; cd "$T/root/zips" || exit 2; git init -q; git config lanes.visibility public; cp "$T/rel.zip" .
 check "zip: a pk3 inside a zip naming a home folder is refused at commit" 'staged_refused'
 cd "$HERE"
 check "zip: gh release upload of that zip is refused" 'gh_refused "gh release upload v1 rel.zip"'

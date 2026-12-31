@@ -222,6 +222,7 @@ def pull(root):
     taken out of the list, the pull done, renumbered if the other PC took its number, listed again, sent up."""
     if os.environ.pop("LANES_BUILDS_TEST_SKIP_FIRST_PULL", ""):   # tests only: act as if the other PC
         return                                                    # pushed between our pull and our push
+    clear_leftovers(root)
     pending, other = local_changes(root)
     if other:
         shown = "\n".join(f"  {p}" for p in other[:OTHER_SHOWN])
@@ -234,6 +235,18 @@ def pull(root):
         send_pending(root, pending)
     elif has_upstream(root):
         pull_raw(root)
+
+
+def clear_leftovers(root):
+    """F-795 (0.145.2): the builds store is saved by this tool's own git calls, so nothing ever cleared what a cut-off save
+    left there: two empty locks of 2026-12-29 made every later pull print "File exists". gitsave.py knows which are safe."""
+    try:
+        import gitsave
+        with gitsave.hold(root):
+            for line in gitsave.mend(root)[1]:
+                print("builds store: " + line)
+    except Exception as e:  # noqa: BLE001  tidying must never stop a build from being kept
+        print("builds store: could not look for leftovers (%s)" % str(e)[:120])
 
 
 def pull_raw(root):

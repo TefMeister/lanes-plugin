@@ -63,5 +63,14 @@ out="$(sim brief)"
 check "two copies of the same release say nothing" '! echo "$out" | grep -q "OPENXR SIMULATOR"'
 export LANES_INSTALLED_NO_SIM=1
 
+# F-495 (0.145.2): an app that got a new name stayed on the note under its old one, "release unknown", for ever
+printf '{"Gun Poser": {"release": "release unknown", "since": "2026-12-08"}}' > "$T/a/installed/PCA.json"
+LANES_BOARD="$T/a" LANES_CONFIG="$T/a.conf" LANES_HANDFREEZE_DIR="$T/hf" "$PY" "$TOOL" brief >/dev/null 2>&1
+check "a scan drops the old name of a renamed app" '! grep -q "Gun Poser" "$T/a/installed/PCA.json"'
+printf '{"Gun Poser": {"release": "v1", "since": "2026-12-08"}, "Weapon Poser": {"release": "v2", "since": "2026-12-25"}}' > "$T/a/installed/PCC.json"
+git -C "$T/a" add installed && git -C "$T/a" commit -q -m c && git -C "$T/a" push -q origin HEAD:main 2>/dev/null
+out="$(LANES_BOARD="$T/b" LANES_CONFIG="$T/b.conf" LANES_HANDFREEZE_DIR="$T/none" "$PY" "$TOOL" brief)"
+check "another PC's note is read by the new name only" 'echo "$out" | grep -q "PCC has Weapon Poser (v2\|Weapon Poser: PCC has v2" && ! echo "$out" | grep -q "Gun Poser"'
+
 echo "installed-fixture: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

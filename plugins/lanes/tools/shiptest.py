@@ -188,12 +188,24 @@ def find(lines, key):
 
 
 # ----- what is missing -----
-def state_of(rows, fid):
-    """'work' (only a [PD] row: not built yet), 'test' (built, a test row waits), 'done' (no open row)"""
+def state_of(rows, fid, traces=None):
+    """'work' (only a [PD] row, or a question that waits for a yes: not built yet), 'test' (built, a test row waits), 'done' (no
+    open row), 'idea' (no open row and no trace that it was ever worked on). 0.145.1 (F-776, F-773): an idea that only had its
+    number counted as finished, and held up the save of a session that had nothing to do with it."""
     mine = [r for r in rows if fid in r.ids(open_only=False)]
     if not mine:
-        return "done"
-    return "test" if any(r.gate in F.TEST_GATES for r in mine) else "work"
+        return "done" if traces is None or re.search(r"\b%s\b" % re.escape(fid), traces) else "idea"
+    return "test" if any(r.gate in F.TEST_GATES and not r.asks for r in mine) else "work"
+
+
+def traces_of(b, project, board_text):
+    """every text that names a feature once somebody worked on it: the board, its closed rows, its kept builds"""
+    texts = [board_text]
+    import doorman
+    store = os.path.join(doorman.expand(doorman.conf().get("builds") or ""), project)
+    if doorman.conf().get("builds") and os.path.isdir(store):
+        texts += os.listdir(store) + (F.read(os.path.join(store, "INDEX.md")) or [])
+    return "\n".join(texts)
 
 
 def missing(b, project):
@@ -212,11 +224,12 @@ def missing(b, project):
                      (F.read(os.path.join(b, "status", "closed", project + ".md")) or []))
     out += [(i, "a number on the board that is not in feature-ids.md: enter it there", "unlisted") for i in sorted(
         {m.group(1) for m in F.ID_RE.finditer(text) if m.group(1).startswith(prefix + "-")} - set(known))]
+    traces = traces_of(b, project, text)
     for fid, what in known.items():
         if fid in have or VOID_RE.match(what):
             continue
-        s = state_of(rows, fid)
-        if s != "work":
+        s = state_of(rows, fid, traces)
+        if s not in ("work", "idea"):
             out.append((fid, what, s))
     return out
 
@@ -354,6 +367,10 @@ def edit(b, project, key, change, message, args):
     lines[e.start:e.end] = block(e.ids, e.what, e.look, e.brk, e.seen, e.done)
     store(b, project, lines, "Test list %s: %s" % (project, message), args)
     print("shiptest: %s: %s" % (", ".join(e.ids) or "entry " + key, e.seen[-160:]))
+    import faults                                    # F-767: a fix waiting to be seen working is named when it is
+    if faults.is_on() and os.path.isfile(faults.path_of(b)):
+        for fid, row in [x for i in e.ids for x in faults.of_feature(faults.load(b), project, i)]:
+            print("  THE FIX OF %s WAITS TO BE SEEN: %s\n  was this it? `faults.py fixed %s \"<who saw what>\"`" % (fid, faults.short(row, 100), fid))
     return 0
 
 

@@ -86,6 +86,8 @@ ROW_HOLD_RE = re.compile(r"⏸️ ?HOLD\b|\[HOLD\]")
 # a row that reads as already answered (the person's words in it, or a word that says so): the tidy names it
 ANSWER_RE = re.compile(r"\b(?:ANSWERED|MOVED ON|REPLACED by|PARKED by|Ticked done|DONE ON [A-Z]+'S WORD|"
                        r"this was done already)\b|^\W*✅|\bWORN\b[^.\n]{0,90}?\b%s\s*:\s*[\"*_]")
+ASKS_RE = re.compile(r"❓|\bquestion for\b|\bfor %s\s*:|\bwaits? for (?:%s's|your|a|the) (?:yes|word|answer|decision)\b"
+                     r"|^\W*(?:may|shall|should|do|does|keep|leave|want)\b[^.?]{0,120}\?")
 LIVE = "headset-list.txt"
 JOB = ("headsetlist", "7", "the weekly headset list",
        "the weekly headset tick list: every test waiting for you, one line each with its feature ID; put an x on "
@@ -159,6 +161,12 @@ class Row:
     def build(self):
         nums = [int(n) for n in BUILD_RE.findall(self.text)]
         return max(nums) if nums else None
+
+    @property
+    def asks(self):
+        """0.145.1 (F-773): a [USER] row that puts a question to the person (a design that waits for a yes) is no test: nothing
+        was built yet"""
+        return self.gate == "USER" and bool(re.search(ASKS_RE.pattern % ((re.escape(person()),) * 2), self.plain(320), re.I))
 
     def key(self):
         # 0.134.0: a hold written into the row never changes its key (a ticked list from before the hold still finds it)
@@ -285,7 +293,8 @@ def save(b, paths, message, args):
     if state in ("kept", "refused"):
         print("featureid: %s (%s)" % ("committed on this PC but NOT pushed" if state == "kept" else "NOT saved", why))
     elif "--quiet" not in args and state != "same":
-        print("featureid: " + ("saved and pushed" if state == "pushed" else "committed (not pushed: --no-push)"))
+        print("featureid: " + ("saved and pushed" if state == "pushed" else "committed (not pushed: --no-push)" if "--no-push" in args
+                                 else "committed on this PC (the board follows nothing on GitHub)"))
 
 
 def in_turn(b, args, work):
@@ -351,7 +360,10 @@ def close_rows(b, project, lines, rows, picks, quote, label, args):
     closed[head:head] = new
     write(cpath, closed)
     live, _, changed = write_live(b, args, commit=False)      # the live list goes in the same commit (0.134.0)
-    save(b, [path, cpath] + ([live] if changed else []), "Board %s: %s closed on %s's word (\"%s\")%s" % (
+    import faults                                             # F-767: the fault behind that number is seen working with it
+    listed, more = faults.close_by_word(b, project, [f for _, f, _ in picks if f], quote, removed=any("removed" in h for _, _, h in picks))
+    said += more
+    save(b, [path, cpath] + ([live] if changed else []) + listed, "Board %s: %s closed on %s's word (\"%s\")%s" % (
         project, label, person(), quote[:80], "" if not gone else ", %d row(s) off" % len(gone)), args)
     return said
 
@@ -537,7 +549,7 @@ def listing(b, project):
     lines = read(status_path(b, project)) or []
     at, rows = open_block(lines)
     why = game_hold(lines, at)
-    mine = [r for r in rows if r.gate in LIST_GATES]
+    mine = [r for r in rows if r.gate in LIST_GATES and not r.asks]
     if why:
         return [], 0, len(mine), why
     newest = newest_rows(rows)
@@ -559,11 +571,14 @@ def list_lines(b, title):
            "\"headset list ticked\". Each line starts with its feature ID; the part in { } at the end is how Claude finds",
            "the row again (leave it as it is). Nothing closes without your x.",
            "One line per feature: the newest build's test. Its older rows close with it.", ""]
-    n, copies, held, games = 0, 0, 0, []
+    n, copies, held, games, asked = 0, 0, 0, [], []
     for project in projects(b):
         shown, c, h, why = listing(b, project)
         copies += c
         held += h
+        if not why:
+            asked += ["  ?  %-17s %s" % (" + ".join(r.ids()) or project, r.plain(150)) for r in
+                      open_block(read(status_path(b, project)) or [])[1] if r.asks and not ROW_HOLD_RE.search(r.lines[0])]
         if why and h:
             games.append("  %-30s %3d test(s)   %s" % (project, h, why[:90]))
         if not shown:
@@ -573,6 +588,8 @@ def list_lines(b, title):
             ids = " + ".join(r.ids()) or "(no ID)"
             out.append("[ ] %-17s %s   {%s#%s}" % (ids, r.plain(150), project, r.key()))
             n += 1
+    if asked:
+        out += ["", "## Questions for you (nothing to test or tick: tell Claude the answer)"] + asked
     out += ["", "-" * 80, "Left out: %d older copies of a listed feature, %d test(s) on hold." % (copies, held)]
     if games:
         out += ["Games on hold (`featureid.py unhold <game>` puts one back):"] + games

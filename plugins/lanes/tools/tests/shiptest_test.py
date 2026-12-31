@@ -64,8 +64,9 @@ def page():
         return f.read()
 
 
-os.makedirs(os.path.join(B, "status"))
+os.makedirs(os.path.join(B, "status", "closed"))
 for name, text in (("status/game-x.md", BOARD), ("feature-ids.md", REG),
+                   ("status/closed/game-x.md", "# Closed\n\n\n\n- 2026-11-30 GX-001 (done)\n- 2026-11-30 GX-005 (done)\n"),
                    ("FAULTS.md", "# Faults\n\n## OPEN\n\n## FIXED\n")):
     with open(os.path.join(B, name), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -201,6 +202,21 @@ check(rc == 0 and "**GX-008** A door" in page() and "Filled backwards." in page(
 with open(os.path.join(B, "feature-ids.md"), "a", encoding="utf-8", newline="\n") as f:
     f.write("- GX-009 the lamp\n")
 code = ("import sys; sys.path.insert(0, %r); import shiptest; print(shiptest.save_note(%r, ['game-x']))" % (TOOLS, B))
+rc, out = sh([sys.executable, "-c", code], env=ENV)
+check("game-x" not in out, "F-776: an idea that only has a number is not called finished (%s)" % out[:120])
+with open(os.path.join(B, "status", "game-x.md"), encoding="utf-8") as f:
+    _was = f.read()
+_at = _was.index("  [")
+with open(os.path.join(B, "status", "game-x.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(_was[:_at] + "  [USER] `[ID GX-009]` **THE LAMP: the plan waits for Tefa's yes.**\n" + _was[_at:])
+rc, out = sh([sys.executable, "-c", code], env=ENV)
+check("game-x" not in out, "F-773: a row that waits for a yes to a plan is not 'built, a test waits' (%s)" % out[:120])
+with open(os.path.join(B, "status", "game-x.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(_was)
+_builds = os.path.join(T, "builds", "game-x", "GX-009")
+os.makedirs(_builds)
+with open(conf, "a", encoding="utf-8") as f:
+    f.write("builds = %s\n" % os.path.join(T, "builds").replace("\\", "/"))
 rc, out = sh([sys.executable, "-c", code], env=ENV)
 check("game-x (1)" in out, "the save check names the game (%s)" % out[:160])
 # F-735 (2026-12-28, the Workshop): only this list was short, and the box's headline said "CLOSE WHAT WAS ANSWERED"

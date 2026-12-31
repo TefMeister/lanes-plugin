@@ -197,8 +197,15 @@ def record(b, me, app, release):
     return True
 
 
+# F-495 (0.145.2): an app that got a new name stayed on the note under the old one, "release unknown", for ever
+RENAMED = {"Gun Poser": "Weapon Poser", "The Optimizer": "PCVR Performance Optimizer"}
+
+
 def scan(b, me):
     data, changed = read_mine(b, me), False
+    for old in [n for n in data if n in RENAMED]:
+        del data[old]
+        changed = True
     for app, find in APPS.items():
         rel = find()
         if rel is None and app in data:
@@ -240,6 +247,9 @@ def brief(b, me):
     lines = []
     for pc, apps in sorted(others(b, me).items()):
         for app, info in sorted(apps.items()):
+            if app in RENAMED and RENAMED[app] in apps:
+                continue
+            app = RENAMED.get(app, app)
             rel = info.get("release", "?")
             have = mine.get(app, {}).get("release")
             if have is None:

@@ -2208,9 +2208,14 @@ look found other lists with nothing acting on them (plan `plans/2026-12-10-nothi
   fix queue (FAULTS.md's 🔴 group); `outside` is watched. `written F-NNN "<how>"` → 🟡 with the date; `fixed F-NNN
   "<how checked>"` and `gone F-NNN "<why>"` → FIXED.
 - **A written fix is checked by evidence:** `faults.py check --close` (run by every Keeper round) closes a 🟡 row 14
-  days after its fix when no newer row names its number. A fault that comes back is a new row naming the old one.
+  days after its fix when no newer row names its number. Only what is said about the FIX decides whether it waits for a run or
+  for the person, never the fault's own old words. **Proof closes it sooner (0.145.1):** a public release takes off every Lanes
+  fix one of its tests names (`faults.py proven`, run by `release.sh`); the person's word on a feature closes the fault behind
+  that same feature ID (`featureid.py close`); a fault that comes back is `reopen`ed, or `goes-on` under its newer number.
+  `faults.py fixed` also takes the fault's own row off its game's board, whatever tag it has by then; a row that waits for the
+  person goes only with `--quote "<their words>"`.
 - **The fix round is the person's** (`/lanes:fixround`): never started by itself. Its batches are committed locally; the long check and the release run once, when the round ends (Tefa 2026-12-10). While the queue holds anything, the
-  session start (the Keeper's brief), the close-out box (`🛠️ Lanes fixes`) and the light line say how many wait and
+  session start (`hooks/faults-rule`, counted fresh each time since 0.145.2), the close-out box (`🛠️ Lanes fixes`) and the light line say how many wait and
   what to type. The round checks, fixes with a test each, releases both copies and marks the rows.
 - **The Keeper never wakes for work it cannot do:** a queued job that needs code (Project: lanes-plugin, or "Lanes
   work") becomes a Lanes fault in the round (`keeper.py tofault <file>`) and leaves the queue, so the hourly wake ends.

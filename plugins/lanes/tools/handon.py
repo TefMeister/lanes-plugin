@@ -54,7 +54,7 @@ FIRST_RE = re.compile(MARK + r" (" + ID_RE + r"): read the hand-on prompt at (.+
 SAVE_SIGNS = re.compile(r"parcel\.py\"?\s+(?:send|light)|handover\.py\"?\s+close|keeper\.py\"?\s+(?:round\s+--mark|finish)"
                         r"|owed\.sh\"?\s+done")
 SAVE_SKILLS = ("sp", "lanes:sp")
-BG_STARTED = re.compile(r"running in background with ID: ([A-Za-z0-9]+)")
+BG_STARTED = re.compile(r"^Command running in background with ID: ([A-Za-z0-9]+)", re.M)
 BG_ENDED = re.compile(r"<task-id>([A-Za-z0-9]+)</task-id>.*?<status>(\w+)</status>", re.S)
 UNSAVED = ("REFUSED", "saved but not handed over", "changes in no saved step")
 OUTLINE = """# Hand-on: <the next job, in a few words>
@@ -198,14 +198,27 @@ def text_of(r):
 
 
 def background_running(records):
-    """background tasks this session started that have not reported an end"""
+    """background tasks this session started that have not reported an end. 0.145.1 (F-763), read off 25 real sessions: a
+    start stands in the tool's own answer (backgroundTaskId), also for a command that was MOVED to the background; an end
+    is a notice in a user record, or in a queued one (attachment, queue-operation) when Claude was mid-turn; a task that
+    was stopped writes no notice, only the stop tool's answer. Text that merely quotes such a line starts nothing."""
     started, ended = [], set()
     for r in records:
-        if r.get("type") != "user":
-            continue
-        t = text_of(r)
-        started += BG_STARTED.findall(t)
-        ended |= {tid for tid, _status in BG_ENDED.findall(t)}
+        kind, answer = r.get("type"), r.get("toolUseResult")
+        if kind == "attachment":
+            a = r.get("attachment") or {}
+            ended |= {tid for tid, _status in BG_ENDED.findall(str(a.get("prompt") or a.get("content") or ""))}
+        elif kind == "queue-operation":
+            ended |= {tid for tid, _status in BG_ENDED.findall(str(r.get("content") or ""))}
+        elif kind == "user" and isinstance(answer, dict):
+            if answer.get("backgroundTaskId"):
+                started.append(str(answer["backgroundTaskId"]))
+            if answer.get("task_id") and str(answer.get("message", "")).startswith("Successfully stopped"):
+                ended.add(str(answer["task_id"]))
+        elif kind == "user":
+            t = text_of(r)
+            started += BG_STARTED.findall(t)
+            ended |= {tid for tid, _status in BG_ENDED.findall(t)}
     return [t for t in dict.fromkeys(started) if t not in ended]
 
 

@@ -225,5 +225,37 @@ check(r == ("pushed", "") and "100755" in git(D, "ls-tree", "origin/main", "plai
 check(git(D, "status", "--porcelain", "--", "hook", "plain.txt", "theirs.txt") == "A  theirs.txt" and not [n for n in os.listdir(os.path.join(D, ".git")) if n.startswith("lanes-index")],
       "and nothing is left behind")
 
+# ----- F-785 (0.145.1): a copy an aborted pull left on no branch; F-755: a repo by its name
+E = clone("e")
+git(E, "checkout", "-q", "--detach")
+put(E, "other.md", "written on no branch\n")
+r = G.save(E, ["other.md"], "on no branch")
+check(r == ("pushed", "") and git(E, "symbolic-ref", "--short", "HEAD") == "main" and git(E, "rev-parse", "HEAD") == git(E, "rev-parse", "origin/main"),
+      "a copy left on no branch is put back on its branch, and the save reaches GitHub (%s)" % (r,))
+git(E, "checkout", "-q", "--detach", "HEAD~1")
+put(E, "other.md", "on an older step\n")
+r = G.save(E, ["other.md"], "on an older step")
+check(r[0] == "refused" and "no branch" in r[1] and "switch main" in r[1], "a copy put on an older step on purpose is not touched, and says so (%s)" % (r,))
+git(E, "checkout", "-q", "-f", "main")
+put(E, "other.md", "kept on this PC first\n")
+check(G.save(E, ["other.md"], "kept here", push=False) == ("committed", ""), "a save asked to stay here stays")
+r = G.save(E, ["other.md"], "nothing new")
+check(r == ("pushed", "") and git(E, "rev-parse", "HEAD") == git(E, "rev-parse", "origin/main"),
+      "... and the next save sends it up, though nothing changed since (it said 'nothing to save', 2026-12-31) (%s)" % (r,))
+check(G.save(E, ["other.md"], "nothing at all") == ("same", ""), "with nothing waiting it is still nothing to save")
+LONE = os.path.join(T, "lone")
+subprocess.run(["git", "init", "-q", "-b", "main", LONE], capture_output=True)
+git(LONE, "config", "user.name", "t"), git(LONE, "config", "user.email", "t@example.invalid"), git(LONE, "config", "core.hooksPath", os.path.join(T, "nohooks"))
+put(LONE, "a.md", "a\n")
+check(G.save(LONE, ["a.md"], "first") == ("committed", ""), "a copy that follows nothing on GitHub never says pushed")
+with open(os.environ["LANES_CONFIG"], "a", encoding="utf-8") as f:
+    f.write("root = %s\nboard = %s\n" % (T.replace("\\", "/"), A.replace("\\", "/")))
+put(E, "other.md", "by its name\n")
+r = subprocess.run([sys.executable, os.path.join(TOOLS, "gitsave.py"), "save", "e", "-m", "by name", "--", "other.md"], capture_output=True, text=True)
+check(r.returncode == 0 and "saved and pushed" in r.stdout and git(E, "log", "-1", "--format=%s") == "by name", "a repo's name does for its folder (%s)" % r.stdout.strip())
+check(G.top_of(G.place("board")) == G.top_of(A), "'board' is the board, whatever its folder is called")
+r = subprocess.run([sys.executable, os.path.join(TOOLS, "gitsave.py"), "save", "nosuch", "-m", "x", "--", "other.md"], capture_output=True, text=True)
+check(r.returncode == 1 and "no copy of nosuch" in r.stdout and "name" in r.stdout, "an unknown name says what to give instead")
+
 print("gitsave_test: %s" % ("all passed" if not fails else "%d FAILED" % fails))
 sys.exit(1 if fails else 0)

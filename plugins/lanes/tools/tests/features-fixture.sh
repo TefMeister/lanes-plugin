@@ -19,6 +19,10 @@ mkdir -p "$T/new"; touch "$T/new/theme-state.json"
 "$PY" "$FE" pending >/dev/null; check $? 0 "a new install has extras to ask about"
 "$PY" "$FE" is-on straight_talk; check $? 1 "a new install starts with straight talk off (an extra, offered at setup)"
 out=$(bash "$HERE/../../hooks/straight-talk"); check "${#out}" 0 "the straight-talk hook is quiet while it is off"
+"$PY" "$FE" on straight_talk >/dev/null
+out=$(bash "$HERE/../../hooks/straight-talk")
+case "$out" in *"pretty good at this stuff"*"only for what was checked and works"*"like friends rip on each other"*) check 0 0 "";; *) check 1 0 "switched on, straight talk is said whole, and takes the credit for work that works (0.145.3)";; esac
+"$PY" "$FE" off straight_talk >/dev/null
 out=$(bash "$HERE/../../hooks/talk-rule"); check "${#out}" 0 "the talk-rule hook is quiet while it is off"
 "$PY" "$FE" on talk_rule >/dev/null
 "$PY" "$FE" is-on talk_rule; check $? 0 "on switches it on"

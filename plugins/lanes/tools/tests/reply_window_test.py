@@ -59,6 +59,12 @@ check(reply("The start file is written; the next session tries it.", BAT) == "",
 check(reply(TRY) == "", "no start file made here: nothing to say")
 check(reply("Start the game and look at the menu. Not measured yet: it may open full screen.", BAT) == "", "said plainly that it was not measured: enough")
 check(reply(TRY, tool("Write", file_path="D:/tools/build.bat", content="cl /O2 mod.cpp\r\n")) == "", "a build script is no start file")
+# F-792 (0.145.2): the compiler's setup file and a scratch script that calls it are no start files of a game
+VC = 'call "C:/VS/vcvars64.bat"\r\ncl /nologo /O2 probe.cpp /Fe:probe.exe\r\nprobe.exe\r\n'
+check(reply(TRY, tool("Write", file_path="D:/mod/cc.bat", content=VC)) == "", "F-792: a script that only compiles and runs its own probe")
+check(reply(TRY, tool("Bash", command="printf 'call vcvars64.bat\\ncl /c a.cpp\\ngame.exe' > cc.bat && cmd //c cc.bat")) == "", "F-792: ... made in a command too")
+check(reply(TRY, tool("Write", file_path="C:/Users/x/AppData/Local/Temp/s/scratchpad/run.bat", content="D:/g/game.exe -w")) == "", "F-792: a file in the scratch folder")
+check("windowcheck" in reply(TRY, tool("Write", file_path="D:/mod/Build and play.bat", content=VC + 'start "" "D:/g/game.exe"\r\n')), "F-792: ... but one that builds and then starts the game still counts")
 check(reply("Run the tests.", tool("Write", file_path="D:/x/run.cmd", content="python.exe tests.py")) == "", "nor is a script that runs Python")
 first, again = reply(TRY, BAT, session="same"), reply(TRY, BAT, session="same")
 check("windowcheck" in first and again == "", "said once per start file, not at every reply")

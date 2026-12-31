@@ -69,6 +69,30 @@ bg = [prompt("x"), result("Command running in background with ID: abc123.")] + s
 check("a background task still running: no nudge", handon.nudge("s6", bg) == "")
 bg_done = bg[:-1] + [prompt("<task-notification><task-id>abc123</task-id><status>completed</status>")]
 check("a finished background task is not counted", handon.background_running(bg_done) == [])
+# F-763: the four kinds of record a real session writes (25 sessions read, 2026-12-31)
+NOTICE = "<task-notification>\n<task-id>%s</task-id>\n<status>%s</status>\n</task-notification>"
+
+
+def answered(text, **fields):
+    return dict(result(text), toolUseResult=dict({"stdout": ""}, **fields))
+
+
+went = [answered("Command running in background with ID: aaa1. Output is being written to: x", backgroundTaskId="aaa1"),
+        answered("Command did not complete within its 90s timeout and was moved to the background (ID: bbb2).",
+                 backgroundTaskId="bbb2", timedOutAfterMs=90000),
+        answered("Command running in background with ID: ccc3.", backgroundTaskId="ccc3"),
+        answered("Command running in background with ID: ddd4.", backgroundTaskId="ddd4")]
+check("a command that was moved to the background counts as running", handon.background_running(went) == ["aaa1", "bbb2", "ccc3", "ddd4"])
+ends = [{"type": "attachment", "attachment": {"type": "queued_command", "prompt": NOTICE % ("aaa1", "completed")}},
+        {"type": "queue-operation", "operation": "enqueue", "content": NOTICE % ("bbb2", "failed")},
+        prompt(NOTICE % ("ccc3", "completed")),
+        dict(result('{"message":"Successfully stopped task: ddd4 (x)"}'),
+             toolUseResult={"message": "Successfully stopped task: ddd4 (x)", "task_id": "ddd4", "task_type": "local_bash"})]
+for n, how in enumerate(("noted while Claude was busy", "queued", "told at once", "stopped by Claude")):
+    check("an end %s is seen" % how, handon.background_running(went + ends[n:n + 1]) == [t for i, t in enumerate(("aaa1", "bbb2", "ccc3", "ddd4")) if i != n])
+check("all four ended: nothing runs", handon.background_running(went + ends) == [])
+check("a line that only quotes such a start starts nothing", handon.background_running(
+    [answered("12: Command running in background with ID: eee5", backgroundCwdHint="")]) == [])
 os.environ["HANDON_TEST_GAMES"] = "Resident Evil 2"
 check("a game running: no nudge", handon.nudge("s7", saved_turn(300000)) == "")
 os.environ["HANDON_TEST_GAMES"] = ""

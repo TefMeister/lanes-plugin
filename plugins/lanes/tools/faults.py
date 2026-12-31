@@ -14,6 +14,12 @@ on the board.
             outside      not ours (another maker's tool, the game itself): watched, worked around
     python faults.py written F-NNN "<how / which version>"   a fix is written: the row waits to be seen working
     python faults.py fixed F-NNN "<how it was checked>"      fixed and checked: the row moves to FIXED
+                                                             (--quote "<the person's words>" takes a headset row of it off
+                                                             its game's board too, 0.145.1)
+    python faults.py goes-on F-OLD F-NEW                     a written fix whose fault came back under a newer number
+                                                             leaves the list, the newer one stays (0.145.1)
+    python faults.py proven <version>                        run by release.sh: a written Lanes fix that has a test of its
+                                                             own is proven by that release and leaves the list (0.145.1)
     python faults.py gone F-NNN "<why>"                      closed without a fix (the build is gone, not wanted)
     python faults.py wait F-NNN "<what it waits for>"        stays in the queue, marked: needs the game, the headset or
                                                              the person (0.135.2); the fix round passes it by
@@ -56,7 +62,7 @@ import featureid as FID  # noqa: E402
 FEATURE = "faults"
 CHECK_DAYS = 14                        # a written fix with no sign of the fault for this long is checked
 # F-496 (0.137.6): words that say a written fix has not been seen working yet, because it needs a run nobody did
-WAITS_FOR_RUN_RE = re.compile(r"to be (?:seen|worn|tested|tried|checked)|not (?:yet )?(?:re-?)?(?:tried|tested|run|worn|seen)"
+WAITS_FOR_RUN_RE = re.compile(r"to be (?:seen|worn|tested|tried|checked)|not (?:yet )?(?:re-?)?(?:tried|tested|run|worn|seen|met)|not yet with"
                               r"|not run yet|untested|seen working only|waits? for (?:a|the|its) (?:next )?(?:run|job|test|"
                               r"tour|game run)|still waits for", re.I)
 FILE = "FAULTS.md"
@@ -80,6 +86,7 @@ PRIORITY_RE = re.compile(r"🔥 PRIORITY(?: \(([\w:-]+)\))? · ")
 SEEN_RE = re.compile(r" · 👀 seen again (\d+) times?, last (\d{4}-\d{2}-\d{2}): [^·]*")
 MEASURED = "strain:"                   # such a fault is closed by measured runs (strain.py), never by silence
 DATE_RE = re.compile(r"20\d\d-\d\d-\d\d")
+NOTE_RE = re.compile(r" · 📝 (\d{4}-\d{2}-\d{2}): (.*?)(?= · 📝 | · 👀 |$)")
 
 
 # ----- where things are -----
@@ -187,6 +194,27 @@ def written_on(row):
         return m.group(1) or m.group(2)
     dates = DATE_RE.findall(row)
     return max(dates) if dates else ""
+
+
+def fix_part(row):
+    """0.145.1 (F-768): what a written row says about its FIX: the bracket after "written <date>" and the notes added since.
+    The old text of the fault ("read from the code, not tried") kept 16 good fixes on the list for ever."""
+    m = WRITTEN_RE.search(row)
+    rest = row[m.end():].lstrip() if m else ""
+    end = rest.find(") · ")
+    if not rest.startswith("(") or end < 0 or rest[1:end] == "from the old list":
+        return row
+    return " · ".join([rest[1:end]] + [said for day, said in NOTE_RE.findall(rest[end:]) if day >= m.group(1)])
+
+
+def waits_for(row):
+    """what a written fix waits for before it leaves the list: 'person', 'workshop', 'run', or 'days' (it closes by itself)"""
+    said, who = fix_part(row), re.escape(FID.person())
+    if re.search(r"\bnot (?:yet )?worn\b|\buntried by %s\b|\b%s(?:'s)? (?:has not|glance|eyes|word|wears?)\b" % (who, who), said, re.I):
+        return "person"
+    if not WAITS_FOR_RUN_RE.search(said):
+        return "days"
+    return "workshop" if re.search(r"\bWorkshop'?s?\b (?:job|next|run)|stranger", said, re.I) else "run"
 
 
 def priority_key(row):
@@ -345,20 +373,105 @@ def move(b, fid, args, how, to):
         label = "fixed" if to == "fixed" else "closed"
     store(b, book)
     touched = [path_of(b)]
+    words = args[args.index("--quote") + 1].strip() if "--quote" in args[:-1] else ""
     if to != "written" and k in ("games", "written"):         # F-694: a fix written first left the board row standing
-        touched += board_row_off(b, owner(row), fid, "%s: %s" % (label, how))
+        touched += board_row_off(b, owner(row), fid, "%s: %s%s" % (label, how, " (%s: \"%s\")" % (FID.person(), words) if words else ""),
+                                 worded=bool(words))
     save(b, touched, "Fault %s %s: %s" % (fid, label, how[:70]), args)
     print("faults: %s %s%s" % (fid, label, ", its row is off the board too" if len(touched) > 1 else ""))
+    if to != "written":
+        for r in own_rows(b, owner(row), fid):
+            print("  STILL ON THE BOARD: [%s] %s: it closes on %s's words: say it again with --quote \"<their words>\", or "
+                  "`featureid.py close %s %s --quote \"...\"`" % (r.tag, " ".join(r.ids()) or r.plain(60), FID.person(), owner(row),
+                                                                (r.ids() or ["--row N"])[0]))
     return 0
 
 
-def board_row_off(b, project, fid, how):
+def own_rows(b, project, fid):
+    """this fault's own row(s) on its game's board, whatever tag they carry by now (F-768: a row that had moved on from [PD] to
+    [VR CLAUDE], [FLAT] or [VR USER] was never found); a row that only mentions the fault is not one"""
+    _, rows = FID.open_block(FID.read(FID.status_path(b, project)) or [])
+    return [r for r in rows if re.search(r"FAULT %s\b" % re.escape(fid), r.full)
+            and (r.gate == "PD" or "faults.py fixed %s" % fid in r.full)]
+
+
+def cmd_goes_on(b, old, new, args):
+    """0.145.1 (F-767): a written fix whose fault came back under a newer number (before `reopen` there was no other way) could
+    never leave the list, because an open row names it"""
+    book = load(b)
+    if book.find(new)[0] is None:
+        print("faults: no open row %s for %s to go on as" % (new, old))
+        return 1
+    return move(b, old, args, "goes on as %s" % new, "gone")
+
+
+def proving_tests(folder):
+    """{F-NNN: test file} of the faults a test in this folder says it is about: named in a comment, or as "F-NNN:" / "(F-NNN"
+    in what a check prints. The made-up rows inside the tests are written with other marks and never count."""
+    out = {}
+    for name in sorted(os.listdir(folder) if os.path.isdir(folder) else []):
+        if not re.search(r"(?:_test\.py|-fixture\.sh|-test\.sh)$", name):
+            continue
+        with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                for fid in re.findall(r"\bF-\d{3,}\b", line):
+                    if re.match(r"^\s*#|^[^\"'`]*#", line) or re.search(r"(?:\(|[\"'] ?)%s[:,)]|\(.*\b%s\)" % (fid, fid), line):
+                        out.setdefault(fid, name)
+    return out
+
+
+def cmd_proven(b, version, args):
+    """0.145.1 (F-767): run by release.sh once a version is out, so every test has just passed: a written Lanes fix that has a
+    test of its own is proven and leaves the list; one that waits for a run or for eyes stays"""
+    folder = args[args.index("--tests") + 1] if "--tests" in args[:-1] else os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests")
+    tests, book, done = proving_tests(folder), load(b), []
+    for r in list(book.rows["written"]):
+        m = ROW_RE.match(r)
+        if m and m.group(2) == "lanes" and m.group(1) in tests and waits_for(r) == "days" and not priority_key(r).startswith(MEASURED) \
+                and not re.search(r"not fixed|no fix yet|unfixed", r, re.I):
+            book.rows["written"].remove(r)
+            book.add_fixed("- FIXED %s (its own test passes on Lanes %s: %s) %s" % (date.today().isoformat(), version, tests[m.group(1)], r[2:]))
+            done.append(m.group(1))
+    if done:
+        store(b, book)
+        save(b, [path_of(b)], "Faults: %d proven by their own test on Lanes %s" % (len(done), version), args)
+    print("faults: %d written fix(es) proven by their own test%s" % (len(done), ": " + " ".join(done) if done else ""))
+    return 0
+
+
+def of_feature(book, project, bid):
+    """the written faults whose row on that game's board carried this feature ID: [(F-NNN, row)]"""
+    return [(ROW_RE.match(r).group(1), r) for r in book.rows["written"]
+            if owner(r) == project and re.search(r"\(on its board as %s\)" % re.escape(bid), r)]
+
+
+def close_by_word(b, project, bids, quote, removed=False):
+    """0.145.1 (F-767): the person said a feature works: the written fault behind that same number is seen working too. Writes
+    the list, saves nothing (it goes in the board's own save): ([files], [lines to say])"""
+    if not is_on() or not os.path.isfile(path_of(b)):
+        return [], []
+    book, said = load(b), []
+    for fid, row in [x for bid in dict.fromkeys(bids) for x in of_feature(book, project, bid)]:
+        if row not in book.rows["written"]:
+            continue
+        book.rows["written"].remove(row)
+        book.add_fixed("- %s %s (%s: \"%s\") %s" % ("CLOSED" if removed else "FIXED", date.today().isoformat(), FID.person(), quote,
+                                                  WAIT_RE.sub("", row)[2:]))
+        said.append("  FAULT   %s %s with it" % (fid, "closed" if removed else "fixed"))
+    if said:
+        store(b, book)
+    return ([path_of(b)] if said else []), said
+
+
+def board_row_off(b, project, fid, how, worded=False):
     """F-583 (2026-12-25): a game's fault closed here left its own [PD] row open on that game's board, so the next session
-    set out to fix it again. The files written, [] when there is no such row."""
+    set out to fix it again. The files written, [] when there is no such row. A row that waits for the person goes only on
+    their words (`worded`)."""
     path = FID.status_path(b, project)
     lines = FID.read(path) or []
     at, rows = FID.open_block(lines)
-    mine = [r for r in rows if r.gate == "PD" and re.search(r"FAULT %s\b" % re.escape(fid), r.full)]
+    theirs = {r.start for r in own_rows(b, project, fid) if worded or r.gate not in FID.LIST_GATES}
+    mine = [r for r in rows if r.start in theirs]
     if not mine:
         return []
     for r in sorted(mine, key=lambda r: -r.start):
@@ -444,6 +557,9 @@ def cmd_note(b, fid, what, args):
 def counts(b):
     book = load(b)
     c = {k: len(v) for k, v in book.rows.items()}
+    c["written_for"] = {}
+    for r in book.rows["written"]:
+        c["written_for"][waits_for(r)] = c["written_for"].get(waits_for(r), 0) + 1
     c["lanes_waiting"] = sum(1 for r in book.rows["queue"] if owner(r) in ("lanes", ""))
     return c
 
@@ -479,8 +595,8 @@ def due_for_check(row, today=None):
 def cmd_check(b, args):
     book = load(b)
     close = "--close" in args
-    later = "\n".join(r for k in ("queue", "games") for r in book.rows[k])
-    due, runs = [], []
+    later = [(ROW_RE.match(r).group(1), r) for k in ("queue", "games") for r in book.rows[k] if ROW_RE.match(r)]
+    due, runs, named = [], [], []
     for r in book.rows["written"]:
         m = ROW_RE.match(r)
         fid = m.group(1) if m else ""
@@ -489,14 +605,20 @@ def cmd_check(b, args):
             continue
         if priority_key(r).startswith(MEASURED):               # silence proves nothing about heat: strain.py counts runs
             continue
-        if due_for_check(r) and not (fid and re.search(r"\b%s\b" % re.escape(fid), later)):
+        by = [n for n, l in later if fid and re.search(r"\b%s\b" % re.escape(fid), l)]
+        if due_for_check(r) and by:
+            named.append((fid, by[0]))
+        elif due_for_check(r):
             # F-496 (0.137.6): silence proves a fix only when the fault would show by itself in ordinary use; a fix
             # that waits for a run nobody has done yet (a headset tour, a stranger's job) is listed, never closed
-            (runs if WAITS_FOR_RUN_RE.search(r) else due).append(r)
+            # F-768: only what is said about the fix counts; a row still open for a test on its game's board waits for it too
+            (runs if waits_for(r) != "days" or [x for x in own_rows(b, owner(r), fid) if x.gate != "PD"] else due).append(r)
     for r in due:
         print("  %s  %s" % ("CHECKED" if close else "due", short(r, 120)))
     for r in runs:
         print("  waits for a run  %s" % short(r, 120))
+    for old, new in named:
+        print("  named by the open %s: %s  (the same fault come back? `faults.py goes-on %s %s`)" % (new, old, old, new))
     if close and due:
         stamp = date.today().isoformat()
         off = []
@@ -597,7 +719,7 @@ def main(argv):
             print("faults: the faults extra is off on this PC (`features.py on %s`)" % FEATURE)
         return 3
     pos = [a for i, a in enumerate(args)
-           if not a.startswith("--") and not (i and args[i - 1] in ("--board", "--pc", "--priority"))]
+           if not a.startswith("--") and not (i and args[i - 1] in ("--board", "--pc", "--priority", "--quote", "--tests"))]
     cmd = pos[0]
     if cmd == "remind":
         line = remind_line(b)
@@ -633,6 +755,10 @@ def main(argv):
         return FID.in_turn(b, args, lambda: cmd_wait(b, pos[1], pos[2], args))
     if cmd == "reopen" and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return FID.in_turn(b, args, lambda: cmd_reopen(b, pos[1], pos[2], args))
+    if cmd == "goes-on" and len(pos) >= 3 and all(re.match(r"^F-\d+$", x) for x in pos[1:3]):
+        return FID.in_turn(b, args, lambda: cmd_goes_on(b, pos[1], pos[2], args))
+    if cmd == "proven" and len(pos) >= 2:
+        return FID.in_turn(b, args, lambda: cmd_proven(b, pos[1], args))
     if cmd in ("written", "fixed", "gone") and len(pos) >= 3 and re.match(r"^F-\d+$", pos[1]):
         return FID.in_turn(b, args, lambda: move(b, pos[1], args, pos[2], cmd))
     print(__doc__)

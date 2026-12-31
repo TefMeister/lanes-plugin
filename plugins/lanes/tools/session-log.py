@@ -143,7 +143,7 @@ def write(project, slug, body, important=False):
         if state in ("kept", "refused"):
             print(f"session-log: saved on this PC, but not on GitHub yet: {why[:200]}")
             return 1
-        print("session-log: pushed")
+        print("session-log: pushed" if state != "committed" else "session-log: kept on this PC (it follows nothing on GitHub)")
     return 0
 
 

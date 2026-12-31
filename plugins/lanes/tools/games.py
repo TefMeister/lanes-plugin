@@ -510,9 +510,10 @@ def cmd_record(push):
 def push_files(folder, paths, message):
     """Commit only these files in the repo that holds them, level with GitHub, push (gitsave.py, 0.138.1)."""
     state, why = gitsave.save(folder, paths, message)
-    print({"pushed": "pushed", "same": "nothing changed, nothing to push", "refused": "commit refused:\n" + why}.get(
+    print({"pushed": "pushed", "same": "nothing changed, nothing to push",
+           "committed": "committed on this PC (the folder follows nothing on GitHub)", "refused": "commit refused:\n" + why}.get(
         state, "push failed:\n" + why))
-    return 0 if state in ("pushed", "same") else 1
+    return 0 if state in ("pushed", "same", "committed") else 1
 
 
 def cmd_set(argv):

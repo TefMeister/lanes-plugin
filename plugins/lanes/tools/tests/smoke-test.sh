@@ -38,7 +38,7 @@ fail() { printf '  FAIL  %s\n' "$1"; FAILED=1; }
 SIDE_BY_SIDE="${SIDE_BY_SIDE:-6}"
 RUN_WAIT_S=1800                                             # a test that never ends is a failure, not a wait for ever
 RUNS="$FIXDIR/runs"; mkdir -p "$RUNS"
-LONGEST="handover-fixture.sh keeper_test.py gu-fixture.sh clash_test.py featureid_test.py shiptest_test.py estate-fixture.sh"
+LONGEST="handover-fixture.sh keeper_test.py faults_test.py builds-fixture.sh gu-fixture.sh clash_test.py featureid_test.py shiptest_test.py estate-fixture.sh"
 run_all() {
   local n
   for n in $LONGEST $(cd "$HERE" && ls -- *_test.py *-fixture.sh); do
@@ -1037,6 +1037,14 @@ if out=$(run_test handon_test.py); then
 else
   printf '%s\n' "$out" | grep FAIL
   fail "handon_test.py failed"
+fi
+
+echo "the test scripts themselves - none can go on in the real copy when its own folder is gone (0.145.2, F-769)"
+if out=$(run_test fixture_safety_test.py); then
+  ok "$(printf '%s\n' "$out" | tail -n 1)"
+else
+  printf '%s\n' "$out" | grep FAIL
+  fail "fixture_safety_test.py failed"
 fi
 
 echo "auto_update.py - Lanes updates itself with no question, waits for a game, a test or a hold (0.117.0)"

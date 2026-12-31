@@ -245,7 +245,13 @@ def latest_release(repo):
     if os.environ.get("LANES_GU_NO_NET"):
         return {}
     import safe_get      # F-652: 60 questions an hour without a sign-in, shared by every tool here; then gh asks for us
-    return safe_get.gh_json(f"{repo}/releases/latest") or {}
+    rel = safe_get.gh_json(f"{repo}/releases/latest") or {}
+    if rel.get("tag_name"):
+        return rel
+    # F-787 (0.145.2): "latest" leaves test versions out, so a maker who only makes those was "no releases" for ever
+    tests = [r for r in safe_get.gh_json(f"{repo}/releases?per_page=10") or []
+             if isinstance(r, dict) and r.get("tag_name") and not r.get("draft")]
+    return dict(max(tests, key=lambda r: r.get("published_at") or ""), only_tests=True) if tests else {}
 
 
 def release_gist(body, limit=GIST_CHARS):
@@ -273,7 +279,7 @@ def outside_tools(state):
             tag, err = rel.get("tag_name", ""), None
         except Exception as e:
             rel, tag, err = {}, "", str(e)
-        rows.append({"name": name, "repo": repo, "newest": tag or None, "title": rel.get("name") or "",
+        rows.append({"name": name, "repo": repo, "newest": tag or None, "title": (rel.get("name") or "") + (" (only test versions so far)" if rel.get("only_tests") else ""),
                      "date": (rel.get("published_at") or "")[:10], "noted": seen.get(name),
                      "new": bool(tag) and seen.get(name) != tag, "error": err,
                      "url": rel.get("html_url") or (f"https://github.com/{repo}/releases/tag/{tag}" if tag else ""),

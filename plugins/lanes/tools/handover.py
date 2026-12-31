@@ -590,7 +590,7 @@ def scan_roots(roots):
                      # unsaved work: on 2026-12-02 one clean clone made the morning light say NOT SAVED
                      "problem": bool(u or c or p or (note and note != UNREAD
                                                      and note != OLD_HISTORY_NOTE % old_count(note))),
-                     "unread": note == UNREAD,
+                     "unread": note == UNREAD, "no_branch": bool(p) and head_of(repo)[1] == "HEAD",
                      "old_history": bool(note and OLD_HISTORY_MARK in note)})
     return rows
 
@@ -613,6 +613,10 @@ def problem_text(row, short=False):
                      else "%d commit(s) not pushed" % row["unpushed"])
     if row["note"]:
         parts.append(row["note"])
+    if row.get("no_branch") and row["unpushed"]:
+        # F-785 (0.145.2): the board's copy stood on no branch, so four saves never left the PC, and only a number said so
+        parts.append("this copy stands on no branch, so its saves go nowhere" + ("" if short else " (`gitsave.py mend` on "
+                     "its folder %s puts it back)" % row["repo"].replace(os.path.expanduser("~"), "~").replace("\\", "/")))
     return ", ".join(parts)
 
 

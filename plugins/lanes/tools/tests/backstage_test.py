@@ -265,11 +265,32 @@ def test_report():
     check("says why the watch ended", "the game closed" in text, text)
 
 
+def test_start_way():
+    print("how a program is started (F-793)")
+    import tempfile
+    d = tempfile.mkdtemp()
+    out = os.path.join(d, "args.txt")
+    code = "import sys; open(sys.argv[1], 'w').write(sys.argv[2])"
+    way, todo = B.start_way(["python", "-c", code, out, "kept"])
+    check("a bare name is found on this PC and keeps its arguments", way == "run" and os.path.isfile(todo[0])
+          and todo[1:] == ["-c", code, out, "kept"], str(todo)[:120])
+    check("an unknown name with arguments is refused, not opened without them",
+          B.start_way(["no-such-program-x", "-a"])[0] == "no")
+    check("a steam link and a shortcut go to Windows", B.start_way(["steam://run/1"])[0] == "open"
+          and B.start_way(["D:/x/Play.lnk"])[0] == "open")
+    rc = B.main(["launch", "--watch", "no-such-game-x.exe", "--max-s", "3", "--log", os.path.join(d, "w.log"), "--",
+                 "python", "-c", code, out, "kept"])
+    with open(out, encoding="utf-8") as f:
+        check("launch really passes them on", f.read() == "kept")
+    check("... and a program that ended with no watched one running is said, not called started", rc == 1, "rc %s" % rc)
+
+
 if __name__ == "__main__":
     if os.name != "nt":
         print("Windows only; skipped")
         sys.exit(0)
     test_report()
+    test_start_way()
     test_you_chose()
     test_front_aside()
     test_pad_window_is_not_yours()

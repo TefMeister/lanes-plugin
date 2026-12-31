@@ -162,7 +162,7 @@ def keep(paths, message):
     if state == "kept":
         print("keeper: saved on this PC but NOT uploaded to GitHub: %s (`git -C %s push` by hand; the other PC cannot"
               " see it until then)" % (why, board()))
-    return state in ("pushed", "same")
+    return state in ("pushed", "same", "committed")
 
 
 # ----- the regular jobs -----
@@ -312,15 +312,7 @@ def cmd_brief():
     lines = link_lines()
     if role() in ("developer", "both"):
         lines += due_lines()
-        # 0.135.0: the Lanes fix round is never started by itself; the person is reminded at every start until then
-        tools = os.path.dirname(os.path.abspath(__file__))
-        try:
-            r = tool("faults.py", "remind", timeout=30)
-            if (r.stdout or "").strip():
-                lines.append(r.stdout.strip() + ". Say this in your first reply, every session until it is done; "
-                             "never start it by yourself.")
-        except Exception:  # noqa: BLE001
-            pass
+        # the waiting Lanes faults are counted by hooks/faults-rule since 0.145.2 (F-772): this text may be an old one
         f = P.folders()
         for r in P.refused_now(f):
             lines.append("A HAND-OVER WAS REFUSED: %s: %s. Put it right (usually pull, then `parcel.py send` "

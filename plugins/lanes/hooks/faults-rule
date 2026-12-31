@@ -17,6 +17,11 @@ done
 "$PY" "${PLUGIN_ROOT}/tools/features.py" is-on faults >/dev/null 2>&1 || exit 0
 
 T="${PLUGIN_ROOT}/tools/faults.py"
-printf '%s' "FAULTS (lanes plugin): every fault you find goes on the fault list the same session, through the tool, never by hand: \`python \"${T}\" add <owner> \"<what is wrong, plain words, where the detail lives>\"\`, owner = lanes (Lanes itself) / <project> (a game or tool with a board: it lands on that board as a [PD] row with its own feature ID, so fix it as ordinary work in that game's sessions) / outside (not ours). A fix you write: \`written F-NNN \"<version / how>\"\`; checked working: \`fixed F-NNN \"<how checked>\"\`; no longer true: \`gone F-NNN \"<why>\"\`. Lanes faults wait for the person's /lanes:fixround: NEVER start that round or release Lanes fixes by yourself; when the start lines say Lanes faults wait, say so in your first reply. Before a save is done, a fault you fixed in this session is marked." \
+# 0.145.2 (F-772): the count of waiting Lanes faults is read here, fresh at every start (one local file, ~0.1 s). It stood
+# in keeper-brief, whose text is the last kept one: 3 were said while 6 waited. Asked for: "keep reminding me".
+WAITING="$("$PY" "$T" remind 2>/dev/null)"
+[ -z "$WAITING" ] || WAITING="
+${WAITING}. Say this in your first reply, every session until it is done; never start it by yourself."
+printf '%s' "FAULTS (lanes plugin): every fault you find goes on the fault list the same session, through the tool, never by hand: \`python \"${T}\" add <owner> \"<what is wrong, plain words, where the detail lives>\"\`, owner = lanes (Lanes itself) / <project> (a game or tool with a board: it lands on that board as a [PD] row with its own feature ID, so fix it as ordinary work in that game's sessions) / outside (not ours). A fix you write: \`written F-NNN \"<version / how>\"\`; checked working: \`fixed F-NNN \"<how checked>\"\`; no longer true: \`gone F-NNN \"<why>\"\`. Lanes faults wait for the person's /lanes:fixround: NEVER start that round or release Lanes fixes by yourself; when the start lines say Lanes faults wait, say so in your first reply. Before a save is done, a fault you fixed in this session is marked.${WAITING}" \
   | "$PY" "${SCRIPT_DIR}/emit_context.py"
 exit 0

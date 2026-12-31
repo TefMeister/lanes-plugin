@@ -21,6 +21,8 @@ saw only git typed by a session, never git run inside a tool. Now:
     python gitsave.py save <repo> -m "<message>" -- <path> [<path> ...]    the same for a session's own save
     python gitsave.py run <repo> -- <command ...>                          a script of ours that saves by itself
     python gitsave.py mend <repo>                                          look, and clear what is safe to clear
+
+<repo> is a folder, or a repo's name: the board (`board =` in lanes.conf) or a clone under `root =` / `builds =`.
 """
 import contextlib
 import json
@@ -115,6 +117,24 @@ def top_of(folder):
         if up == p:
             return ""
         p = up
+
+
+def place(repo):
+    """0.145.1 (F-755): the folder of a repo given by its name, as the other tools take it: the board, a clone under the
+    clone folder, the builds store. A path stays what it is; "" when nothing on this PC has that name."""
+    folder = os.path.expanduser(repo)
+    if os.path.isdir(folder):
+        return folder
+    if not re.fullmatch(r"[\w.-]+", repo):
+        return ""
+    import doorman
+    conf = doorman.conf()
+    if repo in ("board", "builds") and conf.get(repo) and top_of(doorman.expand(conf[repo])):
+        return doorman.expand(conf[repo])            # what every Lanes text calls them, whatever the folder's name
+    named = [doorman.expand(conf[k]) for k in ("board", "builds") if conf.get(k)]
+    named += [os.path.join(doorman.expand(conf.get("root") or "~/github-backups"), repo)]
+    return next((p for p in named if os.path.basename(p.rstrip("/\\")).lower() == repo.lower() and top_of(p)
+                 and os.path.isdir(p)), "")
 
 
 def key_of(folder):
@@ -369,7 +389,28 @@ def mend(repo):
             return False, said
     if os.path.isfile(os.path.join(gd, "MERGE_HEAD")):
         return False, said + ["a merge stopped half way in this copy: finish it or `git merge --abort`"]
+    wrong = back_on_branch(repo)
+    if wrong.startswith("put back"):
+        said.append(wrong)
+    elif wrong:
+        return False, said + [wrong]
     return True, said
+
+
+def back_on_branch(repo):
+    """0.145.1 (F-785): an aborted pull left the board on no branch; four saves were committed there, called saved, and
+    never reached GitHub. "" = on a branch; "put back on ..." = the steps made there follow the branch, so it takes them
+    (no file changes); else what is wrong."""
+    if git(repo, "symbolic-ref", "-q", "HEAD").returncode == 0 or git(repo, "rev-parse", "-q", "--verify", "HEAD").returncode:
+        return ""
+    r = git(repo, "for-each-ref", "--format=%(refname:short) %(upstream:short)", "refs/heads")
+    follows = [l.split()[0] for l in r.stdout.splitlines() if len(l.split()) > 1]
+    for name in sorted(follows, key=lambda n: n not in ("main", "master")):
+        if git(repo, "merge-base", "--is-ancestor", name, "HEAD").returncode == 0 and \
+                git(repo, "branch", "-f", name, "HEAD").returncode == 0 and \
+                git(repo, "symbolic-ref", "HEAD", "refs/heads/" + name).returncode == 0:
+            return "put back on its branch (%s): an aborted pull had left this copy on none" % name
+    return "this copy stands on no branch, so nothing saved here would reach GitHub: `git -C <copy> switch main` first"
 
 
 # ----- saving -----
@@ -500,11 +541,12 @@ def save(repo, paths, message, push=True):
         if not fit:
             return "refused", said[-1]
         how = commit(repo, paths, message)
-        if how == "same":
+        if how == "same" and not (push and upstream(repo) and git(repo, "rev-list", "--count", "@{u}..HEAD").stdout.strip()
+                                  not in ("", "0")):      # 0.145.2: saves an earlier --no-push left here go up with this one
             return "same", ""
-        if how != "done":
+        if how not in ("done", "same"):
             return "refused", how
-        if not push:
+        if not push or not upstream(repo):             # F-785: "pushed" is said only when GitHub has it
             return "committed", ""
         why = send(repo)
         if why == "clash":
@@ -538,6 +580,12 @@ def main(argv):
         lanes_common.utf8_console()
     except ImportError:
         pass
+    if len(argv) >= 2 and argv[0] in ("mend", "run", "save"):
+        at = place(argv[1])
+        if not at or not top_of(at):
+            print("gitsave: no copy of %s on this PC (give its folder, or its name under the clone folder)" % argv[1])
+            return 1
+        argv = [argv[0], at] + argv[2:]
     if len(argv) >= 2 and argv[0] == "mend":
         with hold(argv[1]):
             fit, said = mend(argv[1])
@@ -548,10 +596,10 @@ def main(argv):
             return hidden.run(argv[3:]).returncode
     if len(argv) >= 6 and argv[0] == "save" and argv[2] == "-m" and argv[4] == "--":
         state, why = save(argv[1], argv[5:], argv[3])
-        print({"pushed": "gitsave: saved and pushed", "same": "gitsave: nothing changed, nothing to save",
+        print({"pushed": "gitsave: saved and pushed", "committed": "gitsave: committed (this copy follows nothing on GitHub)", "same": "gitsave: nothing changed, nothing to save",
                "kept": "gitsave: committed on this PC, NOT on GitHub yet (%s)" % why,
                "refused": "gitsave: NOT saved (%s)" % why}.get(state, state))
-        return 0 if state in ("pushed", "same") else 1
+        return 0 if state in ("pushed", "same", "committed") else 1
     print(__doc__)
     return 2
 

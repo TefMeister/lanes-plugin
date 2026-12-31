@@ -302,6 +302,14 @@ has "cannot be carried over" "$out" "a missing file this PC does not hold either
 has "loader.dll" "$out" "naming the file"
 git -C "$T/pc1" update-index --no-skip-worktree "proj/$newest/mods/loader.dll"; git -C "$T/pc1" checkout -q -- "proj/$newest/mods/loader.dll" 2>/dev/null
 
+echo "leftover locks of a cut-off save are cleared (F-795, 0.145.2)"
+touch -d "2 days ago" "$T/pc2/.git/AUTO_MERGE.lock" "$T/pc2/.git/packed-refs.lock"; : > "$T/pc2/.git/fresh.lock"
+out=$(pc pc2 list proj; LANES_BUILDS="$T/pc2" "$PY" -c "import sys; sys.path.insert(0, sys.argv[1]); import builds; builds.pull(sys.argv[2])" "$(dirname "$TOOL")" "$T/pc2" 2>&1)
+has "cleared 2 lock file(s)" "$out" "two old empty locks go, and it says so"
+[ ! -f "$T/pc2/.git/AUTO_MERGE.lock" ] && [ ! -f "$T/pc2/.git/packed-refs.lock" ] && ok "they are gone" || fail "they are gone"
+[ -f "$T/pc2/.git/fresh.lock" ] && ok "a lock of this moment is left alone" || fail "a lock of this moment is left alone"
+rm -f "$T/pc2/.git/fresh.lock"
+
 echo
 [ "$FAILED" -eq 0 ] && echo "builds-fixture: $N checks, 0 failed" || echo "builds-fixture: FAILURES above ($N checks)"
 exit "$FAILED"

@@ -111,6 +111,11 @@ def talk_rule_on():
 START_FILE = re.compile(r"[^\\/\"'\n]*\.(?:bat|cmd|lnk)\b", re.I)
 STARTS_PROGRAM = re.compile(r"steam://(?:run|rungameid)/|\.exe\b", re.I)
 NOT_A_GAME = re.compile(r"\b(?:python\w*|pwsh|powershell|cmd|git|bash|node|cmake|ninja|msbuild|cl|link|blender|wt)\.exe\b", re.I)
+# F-792 (0.145.2): the compiler's own setup file and a scratch script that calls it were taken for a game's start files
+BUILDS_CODE = re.compile(r"vcvars|vsdevcmd|\b(?:msbuild|cmake|ninja)\b|(?:^|[\s\"&|])(?:cl|link)(?:\.exe)?\"?\s+[/@-]", re.I | re.M)
+STARTS_PLAY = re.compile(r"steam://(?:run|rungameid)/|^\s*@?start\s", re.I | re.M)
+SCRATCH = re.compile(r"scratchpad|[\\/]te?mp[\\/]|%te?mp%|\$\{?(?:env:)?te?mp\b", re.I)
+WRITTEN_TO = re.compile(r"(?:>|Out-File|Set-Content|Add-Content)[^\n|;]*?([^\s\"'|;>]*\.(?:bat|cmd))\b", re.I)
 MAKES_LINK = re.compile(r"CreateShortcut\s*\(|(?:>|Out-File|Set-Content|Add-Content)[^\n|;]*\.(?:bat|cmd)\b", re.I)
 ASKS_TO_TRY = re.compile(r"\b(?:start|launch|open|run|play|try|double-click|click)\b[^.\n]{0,80}\b(?:game|shortcut|start file|headset|in vr)\b", re.I)
 SAYS_WINDOW = re.compile(r"\bnot (?:been )?measured\b|\bmay open full.?screen\b|\b\d{3,4}\s?[x×]\s?\d{3,4}\b", re.I)
@@ -141,7 +146,12 @@ def unmeasured_start_files(path):
                     continue
                 if not STARTS_PROGRAM.search(NOT_A_GAME.sub(" ", body)):
                     continue
-                name = START_FILE.search(target or command)
+                if BUILDS_CODE.search(body) and not STARTS_PLAY.search(body):
+                    continue
+                written = target or " ".join(WRITTEN_TO.findall(command))
+                if written and SCRATCH.search(written):
+                    continue
+                name = START_FILE.search(written or command)
                 made.append(name.group(0).strip() if name else "a shortcut")
     return list(dict.fromkeys(made))
 

@@ -148,8 +148,12 @@ def report(b, root, slow=False, everything=False, now=None):
     if f is not None:
         rows.append((f["queue"] > 0, "Lanes faults waiting for a fix round: %d  -> the person types /lanes:fixround "
                                      "(never started by itself)" % f["queue"]))
-        rows.append((f["written"] > LIMITS["written"], "fixes written, not yet seen working: %d  -> `faults.py check "
-                                                       "--close` (the Keeper's round)" % f["written"]))
+        # 0.145.1 (F-767): what the pile waits for, not one number
+        parts = ["%d %s" % (f.get("written_for", {}).get(k, 0), words) for k, words in (
+            ("person", "wait for your eyes"), ("run", "for a game run"), ("workshop", "for a stranger's PC"),
+            ("days", "close by themselves after two quiet weeks")) if f.get("written_for", {}).get(k)]
+        rows.append((f["written"] > LIMITS["written"], "fixes written, not yet seen working: %d%s  -> `faults.py check --close` "
+                     "(the Keeper's round)" % (f["written"], " (%s)" % ", ".join(parts) if parts else "")))
     q = keeper_queue(b, now)
     rows.append((bool(q), "Keeper jobs older than a day: %d  -> a job that needs code becomes a Lanes fault: "
                           "`keeper.py tofault <file>`" % len(q)))

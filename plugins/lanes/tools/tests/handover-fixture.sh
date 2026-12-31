@@ -360,7 +360,8 @@ q git clone -q "$T/remote-clean" "$T/D/clones/demo-clean"
 q git clone -q "$T/remote-held" "$T/D/clones/demo-held"
 q git clone -q "$T/remote-edit" "$T/D/clones/demo-edit"
 for n in clean held edit; do
-  ( cd "$T/seed-$n" && q git pull -q; echo more > "more-$n.txt" && q git add . && q git commit -q -m "the other PC's work" && q git push -q )
+  # F-769 (0.145.2): && throughout. With the folder gone (a cut-off run) the ";" let the rest go on in the real copy
+  ( cd "$T/seed-$n" && q git pull -q && echo more > "more-$n.txt" && q git add . && q git commit -q -m "the other PC's work" && q git push -q )
   q git -C "$T/D/clones/demo-$n" fetch -q origin
 done
 echo changed >> "$T/D/clones/demo-edit/a.txt"
@@ -389,5 +390,11 @@ assert_not_contains "demo-clean (/pd root)" "$out" "with one look at GitHub firs
 ( cd "$T/A/clones-pd/demo-clean" && echo q > q.txt && q git add q.txt && q git commit -q -m "really unsent" )
 out=$(LANES_CONFIG="$TP/A/lanes.conf" "$PY" "$TOOL" check 2>&1)
 assert_contains "demo-clean (/pd root): 1 commit(s) not pushed" "$out" "a step really not sent still counts"
+
+# F-785 (0.145.2): a copy left on no branch: its saves go nowhere, and only a number said so
+( cd "$T/A/clones-pd/demo-clean" && q git checkout -q --detach && echo r > r.txt && q git add r.txt && q git commit -q -m "on no branch" )
+out=$(LANES_CONFIG="$TP/A/lanes.conf" "$PY" "$TOOL" check 2>&1)
+assert_contains "this copy stands on no branch" "$out" "a copy on no branch is said, with its unsent saves"
+assert_contains "A/clones-pd/demo-clean puts it back" "$out" "... and where it stands"
 
 [ "$FAILED" = "0" ] && echo "handover-fixture: ALL PASSED" || { echo "handover-fixture: FAILED"; exit 1; }

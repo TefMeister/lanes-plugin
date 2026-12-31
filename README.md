@@ -38,7 +38,7 @@ any of them later. This list grows with every Lanes version that adds something 
 - **Lanes version first:** every session opens with the version it runs.
 - **Check before agreeing:** Claude never says "you are right" before checking what you said.
 - **Thank the people your work uses:** stars and follows the makers of tools and mods that helped.
-- **Straight talk:** Claude talks like an honest friend, not a flatterer.
+- **Straight talk:** Claude talks like an honest friend, not a flatterer, and takes a compliment when its work works.
 - **Reply check:** a line Claude promised to put in a reply and forgot is added straight away.
 - **Saving in turn:** several Claude windows save to GitHub one after another, never into each other's work.
 - **One window per game:** only one window at a time changes a game's files.
@@ -489,7 +489,7 @@ what they added; otherwise `/lanes:update` asks first. The full manual is in
 
 | Plugin | What it does | State |
 | --- | --- | --- |
-| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.145.0`, public, in daily use |
+| [`lanes`](plugins/lanes/) | Turns Claude Code into a game developer: PC VR mods first, game assets, sounds and animations too, and several sessions at once without them treading on each other. | `0.145.3`, public, in daily use |
 
 ## Modding games?
 

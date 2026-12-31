@@ -18,6 +18,23 @@ def check(what, ok):
 
 
 d = tempfile.mkdtemp()
+# F-787 (0.145.2): a maker who only publishes test versions was "no releases" on the watch list for ever
+sys.path.insert(0, os.path.join(HERE, ".."))
+os.environ.pop("LANES_GU_FAKE_RELEASES", None)
+os.environ.pop("LANES_GU_NO_NET", None)
+os.environ["LANES_SAFE_RELEASES"] = os.path.join(d, "github.json")
+with open(os.environ["LANES_SAFE_RELEASES"], "w", encoding="utf-8") as f:
+    json.dump({"a/tests-only/releases/latest": None, "a/tests-only/releases?per_page=10": [
+        {"tag_name": "v0.1", "published_at": "2026-12-01T00:00:00Z", "prerelease": True},
+        {"tag_name": "v0.3", "published_at": "2026-12-30T00:00:00Z", "prerelease": True},
+        {"tag_name": "v0.4", "published_at": None, "draft": True}],
+        "a/normal/releases/latest": {"tag_name": "v2", "published_at": "2026-12-01T00:00:00Z"}}, f)
+import gu as GU  # noqa: E402
+rel = GU.latest_release("a/tests-only")
+check("F-787: only test versions: the newest of them is found, a draft never", rel.get("tag_name") == "v0.3" and rel.get("only_tests"))
+check("F-787: a full version is still the one that counts", GU.latest_release("a/normal") .get("tag_name") == "v2")
+check("F-787: no release at all stays nothing", GU.latest_release("a/none") == {})
+os.environ.pop("LANES_SAFE_RELEASES")
 winget = os.path.join(d, "winget.txt")
 with open(winget, "w", encoding="utf-8") as f:
     f.write("Name                 Id                     Version        Available Source\n"

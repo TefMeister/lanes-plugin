@@ -123,6 +123,12 @@ check("### 🔴 Lanes: waiting for a fix round" in text and "- FIXED 2026-11-01 
 # 2. the reminder
 rc, out = f(["remind"])
 check("1 fault(s) wait for a fix round" in out and "/lanes:fixround" in out, "the reminder counts the Lanes queue")
+# F-772 (0.145.2): the start of a session says today's number, not the one of an earlier session
+import shutil  # noqa: E402
+rc, out = sh([shutil.which("bash"), os.path.join(os.path.dirname(TOOLS), "hooks", "faults-rule").replace("\\", "/")], env=ENV)
+check("1 fault(s) wait for a fix round" in out and "Say this in your first reply" in out, "a session's start counts them fresh (F-772)")
+rc, out = sh([sys.executable, os.path.join(TOOLS, "keeper.py"), "brief"], env=ENV)
+check("wait for a fix round" not in out, "... and the Keeper's text, which may be a kept one, gives no number of its own (F-772)")
 # F-618: a PC that only uses Lanes is told what happens there: the makers get it; one that was sent is not said again
 _c = open(conf, encoding="utf-8").read()
 write(conf, "\n".join(l for l in _c.split("\n") if not l.startswith("release_public")))
@@ -230,6 +236,70 @@ check(all("a run-only fault %d" % _i in _open for _i in range(5)),
       "a fix that waits for a run (to be seen, to be worn, not run yet ...) is never closed by silence")
 check("waits for a run" in out, "the check lists them as waiting for a run (%s)" % out[-120:])
 
+# 4d. F-768 (0.145.1): only what is said about the FIX keeps it on the list, not the fault's own old words
+_book = FMOD.load(B)
+_book.rows["written"] += [
+    "- `F-101` lanes · 🟡 written %s (Lanes 0.1.0: done, its test passes) · read from the code, not tried: an old-words fault" % OLD,
+    "- `F-102` lanes · 🟡 written %s (Lanes 0.1.0: done) · a noted fault · 📝 %s: not run yet on the Workshop" % (OLD, NEW),
+    "- `F-103` lanes · 🟡 written %s (from the old list) · not seen since: an old-list fault" % OLD]
+FMOD.store(B, _book)
+rc, out = f(["check", "--close"])
+_open, _shut = read("FAULTS.md").split("## FIXED")
+check("an old-words fault" in _shut, "a fix whose old fault text says 'not tried' closes after the quiet weeks (F-768)")
+check("a noted fault" in _open, "a note written since that says 'not run yet' keeps it (F-768)")
+check("an old-list fault" in _open, "a row from the old list is still read whole (F-768)")
+# F-768, second half: the fault's own board row is found whatever tag it carries by now
+def own_fault(gate, words):
+    fault = f(["add", "game-x", words])[1].splitlines()[0]
+    board = read("status", "game-x.md")
+    line = next(l for l in board.split("\n") if "FAULT %s:" % fault in l)
+    write(os.path.join(B, "status", "game-x.md"), board.replace(line, line.replace("[PD]", "[%s]" % gate, 1)))
+    return fault, line.split("[ID ")[1].split("]")[0]
+
+
+_f, _id = own_fault("VR CLAUDE", "the lamp flickers")
+rc, out = f(["fixed", _f, "seen on the pretend headset"])
+check(rc == 0 and "FAULT %s:" % _f not in read("status", "game-x.md"), "a fault row that moved on to [VR CLAUDE] goes too (F-768)")
+_f, _id = own_fault("VR USER", "the door is too loud")
+rc, out = f(["fixed", _f, "measured"])
+check("FAULT %s:" % _f in read("status", "game-x.md") and "STILL ON THE BOARD: [VR USER] %s" % _id in out,
+      "one that waits for the person stays, and says how it closes (%s)" % out[-150:])
+_f, _id = own_fault("VR USER", "the boat rocks")
+rc, out = f(["fixed", _f, "worn", "--quote", "the boat is fine now"])
+check("FAULT %s:" % _f not in read("status", "game-x.md") and "the boat is fine now" in read("status", "closed", "game-x.md"),
+      "... and goes on their words (F-768)")
+
+# 4e. F-767 (0.145.1): the four ways a written fix that IS proven leaves the list
+_f, _id = own_fault("VR USER", "the torch is dim")
+f(["written", _f, "b020: brighter; not worn by Tefa"])
+rc, out = sh([sys.executable, os.path.join(TOOLS, "featureid.py"), "close", "game-x", _id, "--quote", "the torch is great", "--board", B, "--no-push"], env=ENV)
+_open, _shut = read("FAULTS.md").split("## FIXED")
+check(rc == 0 and "%s fixed with it" % _f in out and "`%s`" % _f in _shut and "the torch is great" in _shut and "`%s`" % _f not in _open,
+      "the person's word on a feature closes the written fault behind it (F-767; %s)" % out[-120:])
+check(not sh(["git", "-C", B, "status", "--porcelain"], env=ENV)[1], "... in one save, nothing left behind")
+_tests = os.path.join(T, "tests")
+write(os.path.join(_tests, "lamp_test.py"), "# F-111: the lamp\ncheck(ok, 'the door shuts (F-112)')\nrow = '- `F-113` lanes'\n# F-114\n")
+_book = FMOD.load(B)
+_book.rows["written"] += ["- `F-11%d` lanes · 🟡 written %s (%s) · fault eleven-%d" % (n, NEW, w, n) for n, w in (
+    (1, "Lanes 0.1.0"), (2, "Lanes 0.1.0"), (3, "Lanes 0.1.0"), (4, "Lanes 0.1.0: not yet met with a real game"))]
+FMOD.store(B, _book)
+rc, out = f(["proven", "0.2.0", "--tests", _tests])
+_open, _shut = read("FAULTS.md").split("## FIXED")
+check("its own test passes on Lanes 0.2.0: lamp_test.py" in _shut and all("eleven-%d" % n in _shut for n in (1, 2)),
+      "a release proves the fixes its tests name (F-767; %s)" % out[-80:])
+check(all("eleven-%d" % n in _open for n in (3, 4)), "... never one a test only uses as a made-up row, or that waits for a run")
+with open(os.path.join(TOOLS, "release.sh"), encoding="utf-8") as _f:
+    check('faults.py" proven "$VERSION"' in _f.read(), "release.sh runs that once a version is out for everybody (F-767)")
+_book = FMOD.load(B)
+_book.rows["written"].append("- `F-120` lanes · 🟡 written %s (Lanes 0.1.0) · the slow start" % OLD)
+_book.rows["queue"].append("- `F-121` lanes · %s: slow again, F-120 did not hold" % NEW)
+FMOD.store(B, _book)
+rc, out = f(["check", "--close"])
+check("the slow start" in read("FAULTS.md").split("## FIXED")[0] and "goes-on F-120 F-121" in out, "a fix an open fault names stays, and says how it leaves (F-767)")
+rc, out = f(["goes-on", "F-120", "F-121"])
+check(rc == 0 and "goes on as F-121" in read("FAULTS.md").split("## FIXED")[1], "... it goes on as the newer one (F-767)")
+f(["fixed", "F-121", "x"])
+
 # 5. the Keeper's code job becomes a Lanes fault
 rc, out = sh([sys.executable, os.path.join(TOOLS, "keeper.py"), "tofault", "2026-11-11-224001-lanes-test.md"], env=ENV)
 check(rc == 0 and "is now Lanes fault F-" in out, "a Keeper code job becomes a Lanes fault (%s)" % out[-90:])
@@ -249,6 +319,7 @@ over = "\n".join(l for o, l in rows if o)
 check("Lanes faults waiting for a fix round: 1" in over, "piles: the Lanes queue is over its limit (%s)" % over[:80])
 check("game-x 1" in over and "mod-ideas" not in text, "piles: an old inbox note counts, a permanent record does not")
 check("Keeper jobs older than a day: 0" in text, "piles: the emptied Keeper queue is no pile")
+check("for a game run" in text and "not yet seen working: " in text, "piles: the written fixes say what they wait for (F-767; %s)" % text.split("not yet seen working")[1][:120])
 
 print("%d failure(s)" % fails)
 sys.exit(1 if fails else 0)
