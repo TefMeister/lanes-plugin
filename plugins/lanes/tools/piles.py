@@ -9,6 +9,7 @@ up?" Found that day: 141 faults nobody fixed, three Keeper jobs from November th
 
     python piles.py            one line per pile over its limit (nothing when all is in hand); the session start
     python piles.py --all      every pile with its count, over its limit or not
+    python piles.py --records  the repos whose inbox is kept for ever, one a line (gs-scan.sh reads it)
     python piles.py --slow     also Gold Digger's unread items (reads every shelf: the Keeper's round, not a start)
 
 The piles and their limits (LIMITS below): the Lanes fault queue (any: the /lanes:fixround reminder), fixes written
@@ -179,6 +180,9 @@ def main(argv):
     lanes_common.utf8_console()
     if "-h" in argv or "--help" in argv:
         print(__doc__)
+        return 0
+    if "--records" in argv:
+        print("\n".join(sorted(records())))
         return 0
     try:
         import features

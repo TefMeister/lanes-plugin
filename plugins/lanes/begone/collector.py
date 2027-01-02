@@ -533,6 +533,27 @@ def how_it_ended(code, crashes):
     return "closed" if not crashes else "crashed"
 
 
+QUIT_CRASH = "quit, crashed on the way out"
+
+
+def quit_asked(project, started):
+    """F-805 (0.146.1): did a session say it was asking this game to quit (`livecheck.py quitting <project>`) since the
+    run began? The run card then says so instead of a bare 'crashed', which made the start lines say 'last run
+    crashed' after a clean quit (Silent Hill 2, five runs on 2027-01-01). The same small file livecheck.py reads."""
+    name = "".join(c for c in (project or "").split("@")[0] if c.isalnum() or c in "-_")
+    path = os.path.join(os.environ.get("LANES_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "lanes"),
+                        "livecheck", "quit-%s.txt" % name)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return float(f.read().strip() or 0) >= started - 1
+    except (OSError, ValueError):
+        return False
+
+
+def ended_word(how, project, started):
+    return QUIT_CRASH if how == "crashed" and quit_asked(project, started) else how
+
+
 def begin(proc, game, info, now, vr, adopted=False, folder=None):
     try:
         exe_path = proc.exe() or ""
@@ -834,7 +855,8 @@ def finish(run, now, ended=None):
         run["missing"].append(f"CPU temperature: the logger's lines could not be copied ({type(e).__name__})")
     code = exit_code(run)
     run["exit_code"] = "" if code is None else ("0x%08X" % code if code >= CRASH_CODE_MIN else str(code))
-    run["ended"] = ended or how_it_ended(code, run["crashes"])
+    run["ended"] = ended or ended_word(how_it_ended(code, run["crashes"]), run.get("project") or run.get("game"),
+                                       run["_start_ts"])
     event(run, "ended", run["ended"] + (f" (exit code {run['exit_code']})" if run["exit_code"] else ""))
     hot = judge_heat(run)
     write_run(run)

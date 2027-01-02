@@ -10,7 +10,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 from datetime import date, timedelta
 
 T = tempfile.mkdtemp(prefix="faults-")

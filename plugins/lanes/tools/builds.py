@@ -5,6 +5,7 @@
                       [--skip NAME ...] [--local-only PATH ...]
     builds.py snap    <project> "<title>" --note "<what changed and why>" [--feature "<feature>"]
                       [--result "<what was seen>"] [--source DIR [--drop-missing]] [--no-push]
+                      [--leave PATTERN ...] [--only-listed]     files that are not this mod's (F-814)
     builds.py result  <project> <N> "<what was seen>"      fill in a result later
     builds.py list    <project> [--feature "<feature>"]
     builds.py features <project>                           every feature folder: how many builds, the newest
@@ -621,7 +622,10 @@ def carry_from_previous(root, project, prev_name, ours, app=""):
     return carried, absent
 
 
-def snapshot(root, project, conf, title, note, result, source, feature="", drop_missing=False):
+NEW_FILES_SHOWN = 15                   # how many files new to a build are named when it is saved
+
+
+def snapshot(root, project, conf, title, note, result, source, feature="", drop_missing=False, leave=(), only_listed=False):
     if not conf["ours"]:
         sys.exit("builds.py: PROJECT.conf lists nothing under `ours`.")
     src = source or conf["app"]
@@ -642,6 +646,22 @@ def snapshot(root, project, conf, title, note, result, source, feature="", drop_
             print("  carried over from the previous build (not in the --source folder): %d file(s)%s"
                   % (len(carried), ": " + ", ".join(sorted(carried)[:5]) if len(carried) <= 5 else ""))
             ours = dict(ours, **carried)
+    # F-814 (0.146.1): a folder named under `ours` is taken whole, so another mod's test files put there for one run
+    # went into the numbered build. --leave takes files out by name or pattern; --only-listed takes nothing the
+    # previous build did not have; and every file new to a build is named when it is saved (below).
+    before = read_manifest(os.path.join(root, project, existing[-1][1])) if existing else {}
+    left = sorted(r for r in ours if any(fnmatch.fnmatch(os.path.basename(r), pat) or fnmatch.fnmatch(r, pat) for pat in leave))
+    if only_listed:
+        if not existing:
+            sys.exit("builds.py: --only-listed needs a previous build to go by; this would be the first.")
+        left = sorted(set(left) | {r for r in ours if r not in before})
+    if left:
+        ours = {r: f for r, f in ours.items() if r not in left}
+        print("  left out of this build (%s): %d file(s): %s" % (
+            "--only-listed: not in the previous build" if only_listed else "--leave", len(left),
+            ", ".join(left[:NEW_FILES_SHOWN]) + (" ..." if len(left) > NEW_FILES_SHOWN else "")))
+        if not ours:
+            sys.exit("builds.py: nothing is left to save after leaving those out.")
     name = build_name(root, project, conf, num, title, feature, ours)
     dest = os.path.join(root, project, name)
     # 0.135.2 (F-033, Village b157 2026-11-23: "stopped at 585 of 649 files" right after "shortened to fit"): every
@@ -698,6 +718,11 @@ def snapshot(root, project, conf, title, note, result, source, feature="", drop_
     with open(os.path.join(dest, "CHANGES.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines))
     print(f"saved {name}: {len(now)} files (+{len(added)} -{len(removed)} ~{len(changed)} vs previous)")
+    if added and prev_name:
+        print("  NEW in this build, %d file(s): %s%s\n  Is each one this mod's own? A file of another mod or a one-run test "
+              "file does not belong in the build: `builds.py snap ... --leave <name or pattern>` saves it again without, "
+              "or `--only-listed` takes only what the previous build had."
+              % (len(added), ", ".join(added[:NEW_FILES_SHOWN]), " ..." if len(added) > NEW_FILES_SHOWN else ""))
     return name, when
 
 
@@ -705,7 +730,7 @@ def cmd_snap(a):
     root = builds_root()
     conf = read_project(root, a.project)
     name, when = snapshot(root, a.project, conf, a.title, a.note, a.result, a.source, a.feature,
-                          drop_missing=a.drop_missing)
+                          drop_missing=a.drop_missing, leave=a.leave or (), only_listed=a.only_listed)
     name, state = save_build(root, a.project, conf, name, when, a.note, a.result, push=not a.no_push)
     print(f"github: {state}  ({name})")
 
@@ -1172,6 +1197,10 @@ def main():
                    help="with --source: files the previous build had and the folder lacks are removed, not carried over")
     p.add_argument("--feature", default="", help="save it in this feature's folder, e.g. \"Ladder climb\"")
     p.add_argument("--no-push", action="store_true")
+    p.add_argument("--leave", action="append", metavar="PATTERN",
+                   help="leave out files by name or path pattern (another mod's test files standing in our folders)")
+    p.add_argument("--only-listed", action="store_true",
+                   help="take only files the previous build had; anything new is named and left out")
     p.set_defaults(fn=cmd_snap)
     p = sub.add_parser("result")
     p.add_argument("project")

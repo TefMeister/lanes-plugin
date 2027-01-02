@@ -141,6 +141,11 @@ rights, and may deploy.
 Work in this lane's own clone root. Never operate in another lane's root, and `git pull` early and
 often — your root only learns what the other lanes did by fetching.
 
+**The board is the one exception: it has ONE copy on the PC** (0.146.1, F-813): the folder `board =` names in
+lanes.conf. The claim (`lane-claim.sh`), `faults.py`, `featureid.py`, `shiptest.py` and `gitsave.py save board` all read
+and write that copy, from every lane, through the save queue. A folder of the board's name inside a lane's clone root is
+not the board: never read the project's state from it, and never edit or commit a board file there.
+
 **First, make sure your root holds every repo.** A repo added to one lane's root after the others were
 made is invisible to this lane, and nothing fails: the session just covers fewer projects than exist
 and reads as complete.

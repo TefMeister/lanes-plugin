@@ -261,10 +261,12 @@ claims_brief() {
        $2=="MALFORMED" {printf "%s (MALFORMED)  ", $1}' "$CLAIMS"
 }
 
+FID_OPEN_RE='\[ID ([A-Z0-9]+-[0-9]+)\]'
+FID_ANY_RE='`?\[ID [A-Z0-9]+-[0-9]+( ✅)?\]`?[[:space:]]*'
 git -C "$MEM" ls-tree --name-only "$REF" status/ |
   grep -E '\.md$' | grep -v '_headlines-archive\.md' |
 while IFS= read -r f; do
-  proj=$(basename "$f" .md)
+  proj=${f##*/}; proj=${proj%.md}
   [ -z "$ONLY_PROJ" ] || [ "$proj" = "$ONLY_PROJ" ] || continue
   body=$(git -C "$MEM" show "$REF:$f" 2>/dev/null)
 
@@ -330,7 +332,11 @@ while IFS= read -r f; do
       # [VR USER], that same line would have reduced BOTH to "VR": the two tags would
       # have merged back into one, silently, and the board would have looked healthy
       # while telling a session it could work alone on rows that need a person there.
-      upper=$(printf '%s' "$tag" | tr '[:lower:]' '[:upper:]')
+      # F-816 (0.146.2): no helper program per row. On Windows each one costs a good part of a tenth of a second, and
+      # with five per row a board of 900 rows took 2 min 32 s (and held the save queue of whoever ran it beside a
+      # save); the shell's own text tools do the same work in a few seconds.
+      if [ "${BASH_VERSINFO[0]:-3}" -ge 4 ]; then upper=${tag^^}
+      else upper=$(printf '%s' "$tag" | tr '[:lower:]' '[:upper:]'); fi
       case "$upper" in
         "VR CLAUDE"|"VR CLAUDE "*) base=VR-CLAUDE ;;
         "VR USER"|"VR USER "*)     base=VR-USER ;;
@@ -356,8 +362,12 @@ while IFS= read -r f; do
       # 0.128.0 (feature IDs, Tefa 2026-11-20: "each test line starts with its ID"): the row's open feature IDs go to
       # the front, so a list read off the board maps back to its rows; ticked ones (`[ID X ✅]`) are dropped.
       if [ "$FID_ON" = 1 ] && [[ "$item" == *"[ID "* ]]; then
-        fids=$(printf '%s' "$item" | grep -oE '\[ID [A-Z0-9]+-[0-9]+\]' | sed -E 's/\[ID ([^]]+)\]/\1/' | tr '\n' ' ')
-        item="${fids}$(printf '%s' "$item" | sed -E 's/`?\[ID [A-Z0-9]+-[0-9]+( ✅)?\]`?[[:space:]]*//g')"
+        fids=""; rest=$item
+        while [[ "$rest" =~ $FID_OPEN_RE ]]; do
+          fids+="${BASH_REMATCH[1]} "; rest=${rest#*"${BASH_REMATCH[0]}"}
+        done
+        while [[ "$item" =~ $FID_ANY_RE ]]; do item=${item/"${BASH_REMATCH[0]}"/}; done
+        item="${fids}${item}"
       fi
       printf '%s\t%s\t%s\n' "$base" "$proj" "$item" >> "$ITEMS"
       # A row pinned to one machine inside its tag: [PD @home], [FLAT @dev] (carried over from the original board

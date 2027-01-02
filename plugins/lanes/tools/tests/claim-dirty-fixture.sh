@@ -103,9 +103,19 @@ wait
   || fail "refused while another save held the clone for 2 s: rc=$rc $out"
 claim release /pd other >/dev/null
 
+# F-813 (0.146.1): typed inside a second copy of the board, the claim says which copy it uses (and uses the real one)
+git clone -q "$T/pc" "$T/second" 2>/dev/null; git -C "$T/second" remote set-url origin "$(git -C "$T/pc" config --get remote.origin.url)"
+out=$(cd "$T/second" && claim list 2>&1)
+echo "$out" | grep -q "second copy of the board" && ok "F-813: a claim typed in a second copy of the board says the real one is used" || fail "F-813: no word about the second copy: $out"
+out=$(cd "$T/pc" && claim list 2>&1)
+echo "$out" | grep -q "second copy of the board" && fail "F-813: the real board was called a second copy" || ok "F-813: in the board itself nothing is said"
+
 printf 'an edit\n' >> "$T/pc/status/demo.md"
 out=$(claim take /pd demo --force); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q "uncommitted changes" && ok "refused: another session is editing that game's board" || fail "rc=$rc $out"
+# F-812 (0.146.1): the refusal says the editor may be this very session, and the exact way out
+echo "$out" | grep -q "this session's own last edits, or another window's" && echo "$out" | grep -q 'gitsave.py" save board -m' && echo "$out" | grep -q -- "-- status/" \
+  && ok "F-812: the refusal names the way out: save the board file first, then run it again" || fail "F-812: the refusal does not say how to go on: $out"
 
 echo
 [ "$FAILED" = 0 ] && echo "claim-dirty-fixture: $N checks, 0 failed" || { echo "claim-dirty-fixture: FAILED"; exit 1; }

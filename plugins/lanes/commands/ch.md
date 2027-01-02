@@ -51,7 +51,7 @@ with the maintainer's yes), or clone the bundle.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/tools/ch.py" scan
-python "${CLAUDE_PLUGIN_ROOT}/tools/inspector.py" review <repo>     # once per repo
+python "${CLAUDE_PLUGIN_ROOT}/tools/inspector.py" review <repo>     # once per repo; "NOT LOOKED AT" = not reviewed: say so
 ```
 
 `scan` lists possible errors and unused imports, code with no caller left anywhere, settings named but never read,

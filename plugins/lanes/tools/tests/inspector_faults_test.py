@@ -61,6 +61,17 @@ check("PROBE-WIRED" not in kinds("s/e.lua", "local function probe()\n  return tr
 check("PROBE-WIRED" in kinds("s/e.lua", "local function f()\n  probe_sky_layers()\nend\n"),
       "a named research probe is still raised")
 
+print("F-817 (0.146.2): C++ quoted inside a patch script is not that script's own numbers")
+_patch = ("import sys\n\nNEW = \'\'\'  // DK (SDK patch 27): the rate picture for the draws that follow\n"
+          "  DkCardStamp(\'E\');  // SDK patch 26\n  float rate = 0.37f;\n\'\'\'\n\n"
+          "OLD = \"\"\"  int wait_ms = 450;  // SDK patch 26\n\"\"\"\n\n"
+          "def apply(text):\n    return text.replace(OLD, NEW)\n")
+check("LOOSE-NUMS" not in kinds("s/apply.py", _patch), "numbers inside long quoted blocks, of either kind of quote, are not counted")
+check("LOOSE-NUMS" in kinds("s/apply.py", _patch + "\ndef wait():\n    time.sleep(37.5)\n"),
+      "a number in the script's own code after such blocks still is")
+check("LOOSE-NUMS" in kinds("s/g.py", "X = \'\'\'one line\'\'\'\ndef f():\n    return g(41.5)\n"),
+      "a long text opened and closed on one line does not swallow the code after it")
+
 print("fault 6: settings, sizes and indices are not loose numbers")
 decl = "std::atomic<float> g_tm_m{0.22f};           // LinearSectionBegin\n"
 check("LOOSE-NUMS" not in kinds("s/f.cpp", decl), "a declared setting with a comment is the fix, not the problem")

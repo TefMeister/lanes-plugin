@@ -299,11 +299,26 @@ def cmd_prompt(project):
                   "\n".join("> " + l for l in saved.splitlines()), ""]
     else:
         lines += ["- The game has no saved next-session prompt: start from its OPEN block."]
+    import handon                     # 0.146.0: the three sections every hand-on prompt holds, in handon.py's own words
+    chain = ", ".join("~~%s~~ (%s)" % (g["project"], g["state"]) if g["state"] in ("done", "stopped") else
+                      "**%s (this window)**" % g["project"] if g["project"] == project else g["project"]
+                      for g in q["games"])
     lines += ["", "## Builds and what is installed",
               "As the board's OPEN block and the game's builds list say (`builds.py which %s`); check before launching."
               % project, "",
               "## Do NOT redo",
               "What the board marks done, closed (status/closed/%s.md) or ruled out; the rows another window holds." % project,
+              "", handon.WORK_HEADING,
+              "A. The first step at the end of this prompt (the skill, `fullauto.py next`, the claim, the /lm pre-flight). "
+              "B. The game's job, as commands/fullauto.md step 2 lists it. C. The game closed by its own quit, the full "
+              "save, the game's `next/%s.md`. D. commands/fullauto.md step 3: the next game's window; or step 4 when "
+              "`fullauto.py next` says ALL DONE." % project,
+              "", handon.CHAIN_HEADING,
+              "The /fullauto run, in order: %s. The last window does commands/fullauto.md step 4: `fullauto.py summary` at "
+              "the top of its last reply, the usual end, and it stays open so the person can read it." % chain,
+              "", handon.RULE_HEADING, handon.RULE_TEXT,
+              "In a /fullauto run the new window is opened with `fullauto.py prompt <project>` and `handon.py start` "
+              "(commands/fullauto.md step 3); they write this rule into the next prompt by themselves.",
               "", "## Gate, model and the first step",
               "GATE: FLAT (the game run by Claude, or the pretend headset). MODEL: the job's own MODEL line; a Fable-only "
               "job on a weaker model is a reason to leave the game. First step: start the skill `lanes:fullauto` with "

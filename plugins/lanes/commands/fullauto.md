@@ -58,7 +58,8 @@ three times. A test that fails is NOT a reason: it is a finding, written down.
 
 1. `fullauto.py next`: `NEXT <project>` = there is another game; `ALL DONE` = go to step 4.
 2. `fullauto.py prompt <project>` writes that game's hand-on prompt and prints its path; read it, add anything this
-   window knows that the next one needs.
+   window knows that the next one needs. It carries the new-window rule by itself (0.146.0), with the run's list as
+   its chain: a window that grows long on one game hands the same game on the same way.
 3. `handon.py start "<that path>" --name "fullauto <project>"` opens the new window (the `/lanes:next` hand-on), with
    `/lanes:fullauto --continue` as its job. Say it in two plain lines and end the reply with no question: this window
    closes by itself once its save is on GitHub.

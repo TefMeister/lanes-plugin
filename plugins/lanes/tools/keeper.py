@@ -540,7 +540,6 @@ def cmd_round(mark):
     if not mark:
         # 0.135.0 (Tefa 2026-12-10, "a system that actually does anything about it"): the round checks written fixes
         # by evidence and counts every pile; both run here, nothing for the window to decide
-        tools = os.path.dirname(os.path.abspath(__file__))
         print("\n5. Faults: written fixes with no sign of the fault for two weeks are checked and closed:")
         r = tool("faults.py", "check", "--close")
         print("   " + "\n   ".join(((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-6:] or ["(nothing)"]))

@@ -198,6 +198,10 @@ setconf "inspector_repos = someothergame"
 printf 'void t3() { if (GetAsyncKeyState(VK_F9)) {} }\n' >> "$SRC"
 out=$(post "$SRCN")
 [ -z "$out" ] && ok "inspector_repos limits it to the named projects" || fail "it ran outside inspector_repos ($out)"
+out=$("$PY" "$TOOL" review "$GN" 2>&1); rc=$?
+case "$out" in *"NOT LOOKED AT"*inspector_repos*) ok "a review of a repo that is not watched says so (F-838)" ;;
+               *) fail "a review that looked at nothing said nothing (rc=$rc, $out)" ;; esac
+[ "$rc" -eq 3 ] && ok "... and does not end as if it had looked" || fail "a review that looked at nothing must not exit 0 (rc=$rc)"
 setconf "inspector_repos = game"
 out=$(post "$SRCN")
 case "$out" in *F-KEY*) ok "and runs on a named one" ;; *) fail "it did not run on a named repo ($out)" ;; esac
@@ -358,6 +362,12 @@ setconf
 echo "the eight faults from the first Village review"
 if out=$("$PY" "$HERE/inspector_faults_test.py" 2>&1); then ok "$(printf '%s\n' \"$out\" | tail -n 1)"
 else printf '%s\n' \"$out\" | grep FAIL; fail "inspector_faults_test.py failed"; fi
+
+setconf "inspector_repos = game"
+out=$("$PY" "$TOOL" review "$GN" 2>&1); rc=$?
+case "$out" in *"INSPECTOR review of game"*) [ "$rc" -eq 0 ] && ok "a watched repo is reviewed as before" || fail "a review must exit 0 (rc=$rc)" ;;
+               *) fail "the watched repo was not reviewed (rc=$rc, $out)" ;; esac
+setconf
 
 echo "inspector-fixture: $N checks, $FAILED failed"
 [ "$FAILED" -eq 0 ]

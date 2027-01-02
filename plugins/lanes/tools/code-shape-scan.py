@@ -167,14 +167,19 @@ def scan_file(path, ext):
         return None
     if any(GENERATED_RE.search(l) for l in lines[:HEADER_LINES]):
         return None
-    loose, examples, lua_locals, in_block, in_doc = 0, [], 0, False, False
+    loose, examples, lua_locals, in_block, in_doc = 0, [], 0, False, ""
     for n, raw in enumerate(lines, 1):
         s = raw.strip()
-        if ext == ".py" and s.count('"""') % 2 == 1:  # docstring boundaries
-            in_doc = not in_doc
-            continue
-        if in_doc:
-            continue
+        if ext == ".py":  # long texts in three quotes of either kind (F-817, 0.146.2: only \"\"\" was known)
+            if in_doc:
+                if s.count(in_doc) % 2 == 1:
+                    in_doc = ""
+                continue
+            present = [q for q in ('"""', "'''") if q in s]
+            first = min(present, key=s.index) if present else ""
+            if first and s.count(first) % 2 == 1:
+                in_doc = first
+                continue
         if ext not in COMMENT_PREFIX:  # C-family block comments
             if in_block:
                 if "*/" in s:

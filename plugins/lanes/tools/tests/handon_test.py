@@ -128,6 +128,57 @@ with open(unfilled, "w", encoding="utf-8") as f:
 check("an unfilled outline is refused", handon.start(unfilled) == 2)
 check("a file outside the folder is refused", handon.start(outside) == 2)
 
+# 0.146.0: the new-window rule, the work list and the chain
+SECTIONS = ("# Hand-on: RE3 doors\n\n## The job, in Tefa's words\n\"yes, the doors\"\n\n" + "Every section in full. " * 30 +
+            "\n\n%s\nA. read. B. build. C. save and hand on.\n\n%s\n%s\n\n%s\n%s\n\n## Gate, model and the first step\nGATE: PD\n")
+single = SECTIONS % (handon.WORK_HEADING, handon.CHAIN_HEADING, handon.NO_CHAIN, handon.RULE_HEADING, handon.RULE_TEXT)
+check("a single job's prompt with the rule passes", handon.prompt_faults(single) == [])
+chained = SECTIONS % (handon.WORK_HEADING, handon.CHAIN_HEADING,
+                      "1. ~~Village~~ DONE. 2. **THIS WINDOW: RE3.** 3. RE2. The last window writes the summary.",
+                      handon.RULE_HEADING, handon.RULE_TEXT)
+check("a chain's prompt passes", handon.prompt_faults(chained) == [])
+check("the chain section may be left out", handon.prompt_faults(single.replace(handon.CHAIN_HEADING, "## Notes")) == [])
+wrapped = single.replace(handon.RULE_TEXT, handon.RULE_TEXT.replace(", or when ", ",\nor when ").replace(". The new", ".\n  The new"))
+check("the rule wrapped over other lines is still the rule", wrapped != single and handon.prompt_faults(wrapped) == [])
+no_rule = single.replace(handon.RULE_HEADING + "\n" + handon.RULE_TEXT, "")
+check("a prompt without the rule's section is refused, and told how to get it",
+      len(handon.prompt_faults(no_rule)) == 1 and "handon.py rule" in handon.prompt_faults(no_rule)[0])
+reworded = single.replace("stop at the next safe point", "stop when it suits")
+check("the rule in other words is refused", any("word for word" in w for w in handon.prompt_faults(reworded)))
+check("a heading only quoted inside a line does not count", any("is missing" in w for w in handon.prompt_faults(
+    single.replace(handon.RULE_HEADING, "> " + handon.RULE_HEADING))))
+check("a prompt without the work list is refused", any(handon.WORK_HEADING in w for w in handon.prompt_faults(
+    single.replace(handon.WORK_HEADING, "## Steps"))))
+for n, body in (("norule", no_rule), ("reworded", reworded)):
+    bad = os.path.join(handon.HANDON_DIR, "20261116-1718%02d-%s.md" % (len(n), n))
+    with open(bad, "w", encoding="utf-8") as f:
+        f.write(body)
+    check("start opens no window on it (%s)" % n, handon.start(bad) == 2)
+check("the outline holds the rule filled in, the work list and the chain",
+      handon.RULE_HEADING + "\n" + handon.RULE_TEXT + "\n" in handon.OUTLINE and handon.WORK_HEADING in handon.OUTLINE
+      and handon.CHAIN_HEADING in handon.OUTLINE and handon.NO_CHAIN in handon.OUTLINE)
+check("the rule's own lines are not taken for unfilled ones",
+      not handon.PLACEHOLDER.search(handon.rule_section()) and not handon.PLACEHOLDER.search(handon.RULE_SHORT))
+p = subprocess.run([sys.executable, os.path.join(TOOLS, "handon.py"), "new", "re3 doors"], capture_output=True, text=True,
+                   encoding="utf-8", env=os.environ)
+check("`new` prints the rule, ready to keep", handon.RULE_TEXT in p.stdout and handon.RULE_HEADING in p.stdout)
+p = subprocess.run([sys.executable, os.path.join(TOOLS, "handon.py"), "rule"], capture_output=True, text=True,
+                   encoding="utf-8", env=os.environ)
+check("`rule` prints the section", p.stdout.strip() == handon.rule_section().strip())
+# the saved prompts (next/<project>.md): the rule's one line at the end of "Next session"
+NEXT = os.path.join(TMP, "next")
+os.makedirs(NEXT)
+for name, top in (("with-rule.md", "Do the doors.\n\n" + handon.RULE_SHORT), ("without.md", "Do the doors."),
+                  ("old-only.md", "Do the doors.\n\n## Earlier prompts\n\n" + handon.RULE_SHORT), ("README.md", "the spec")):
+    with open(os.path.join(NEXT, name), "w", encoding="utf-8") as f:
+        f.write("# x: the next session's prompt\n\n## Next session\n\n" + top + "\n")
+check("`saved` names the saved prompts without the rule's line, and only those",
+      [os.path.basename(x) for x in handon.saved_faults(NEXT)] == ["old-only.md", "without.md"])
+check("one file can be asked too", handon.saved_faults(os.path.join(NEXT, "with-rule.md")) == [])
+p = subprocess.run([sys.executable, os.path.join(TOOLS, "handon.py"), "saved", NEXT], capture_output=True, text=True,
+                   encoding="utf-8", env=os.environ)
+check("`saved` says how many lack it and ends 1", p.returncode == 1 and "2 lack" in p.stdout and "without.md" in p.stdout)
+
 check("the new window's first message leaves the started mark",
       handon.mark_started("x " + first, "new-session") and os.path.isfile(good[:-3] + ".started"))
 

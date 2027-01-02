@@ -41,9 +41,10 @@
 #   lane-claim.sh list                              every claim on origin/main
 #
 #   Options anywhere: --repo <path-to-board-clone>   --max-age <hours>   --no-fetch
-#   `check` and `list` read origin/main only (fetch, never pull) so they are safe from any
-#   lane's root. `take` and `release` commit in the given clone's working tree, so call them
-#   from YOUR OWN lane root, never another lane's.
+#   `check` and `list` read origin/main only (fetch, never pull) so they are safe from anywhere.
+#   `take` and `release` commit in the board's one copy on this PC (`board =` in lanes.conf), whatever
+#   folder they are typed in (F-813, 0.146.1: the old words "from your own lane root" sent /pd windows
+#   to a second copy of the board in their clone root, while every other tool wrote to the real one).
 
 set -uo pipefail
 
@@ -80,6 +81,12 @@ if [ -z "$REPO" ]; then
   done
 fi
 if [ -z "$REPO" ] && [ -d "./status" ] && [ -d "./.git" ]; then REPO="."; fi
+# F-813 (0.146.1): typed inside ANOTHER copy of the board (one in a lane's clone root): say which copy is used
+if [ -n "$REPO" ] && [ "$REPO" != "." ] && [ -d "./status" ] && [ -e "./.git" ] \
+    && [ "$(cd "$REPO" 2>/dev/null && pwd -P)" != "$(pwd -P)" ] \
+    && [ "$(git -C . config --get remote.origin.url 2>/dev/null)" = "$(git -C "$REPO" config --get remote.origin.url 2>/dev/null)" ]; then
+  echo "lane-claim: this folder is a second copy of the board; the board Lanes works in is the one lanes.conf names, and that one is used. Read and edit board files there, not here." >&2
+fi
 if [ -z "$REPO" ] || [ ! -d "$REPO/status" ]; then
   echo "lane-claim: no board found. Pass --repo <path>, set LANES_BOARD, or write" >&2
   echo "              board = /path/to/board-repo" >&2
@@ -291,7 +298,10 @@ case "$CMD" in
     # A dirty status file here means another session is mid-edit in THIS root - the one
     # thing the one-root-per-lane rule exists to prevent. Stop, do not stash, do not pull.
     if ! git -C "$REPO" diff --quiet -- "$file" || ! git -C "$REPO" diff --cached --quiet -- "$file"; then
-      echo "lane-claim: $file has uncommitted changes in $REPO - another session is editing it in this root. Not touching it." >&2
+      # F-812 (0.146.1): the editor is often the releasing session itself (it wrote its last board lines, then let go);
+      # "another session is editing it" sent it looking for a window that did not exist. Say the way out.
+      echo "lane-claim: $file has uncommitted changes in this copy of the board - this session's own last edits, or another window's. Not touching it." >&2
+      echo "lane-claim: if they are yours, save them first, then run this again:  python \"$(dirname "$0")/gitsave.py\" save board -m \"<what changed>\" -- $file" >&2
       exit 1
     fi
     CLEAN_PATH=1

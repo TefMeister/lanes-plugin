@@ -2,7 +2,7 @@
 from the edges, then padded to a square with a margin, so nothing is cropped.
 Usage: python prep_square.py <in.png> <out.png> [tolerance=28] [size=1024]"""
 import sys
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 src, dst = sys.argv[1], sys.argv[2]
 tol = int(sys.argv[3]) if len(sys.argv) > 3 else 28

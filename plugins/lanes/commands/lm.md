@@ -357,7 +357,7 @@ or registry key before changing it.
   the game runs from outside its game folder). It prints a line only when something changes. **Every FAIL line is
   dealt with before anything else:** a DIALOG is read and answered, or the run closed with the game's own quit; a
   RIDER or COLLECTOR fail is fixed before the next launch, because that run's logs are not being kept; a LOG fail
-  means the game's own log never started (often the game failed early). The DONE line says how the run ended.
+  means the game's own log never started (often the game failed early). The DONE line says how the run ended; a crash in play is a `CRASH FAIL` line instead, never a DONE (0.146.1).
   READY says the game is in play (the game's `player.json` "ready" line); STUCK that it is not, in time.
 - **HEAT FAIL: a part of the PC has sat at its heat limit for two minutes** (0.145.0, extra `heat_watch`, `docs/PROTOCOL.md` §63).
   Close the game with its own quit and let the PC cool before the next run; go on only when this run is there to measure exactly

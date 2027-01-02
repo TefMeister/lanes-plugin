@@ -128,6 +128,23 @@ def main():
         check(not os.path.isdir(run["folder"]), "the local staging copy is gone once shelved")
         ledger = C.read_ledger()
         check(ledger and ledger[-1]["shelved"] == "yes" and ledger[-1]["ended"] == "crashed", "the ledger has the run")
+        # F-805 (0.146.1): a crash after the session said it was asking the game to quit is written as that, not 'crashed'
+        _sd = os.path.join(os.path.dirname(game_dir), "state-f805")
+        os.makedirs(os.path.join(_sd, "livecheck"), exist_ok=True)
+        _old = os.environ.get("LANES_STATE_DIR")
+        os.environ["LANES_STATE_DIR"] = _sd
+        _t0 = time.time() - 100
+        check(C.ended_word("crashed", "pretend-game-vr", _t0) == "crashed", "F-805: no quit was asked: a crash stays a crash")
+        open(os.path.join(_sd, "livecheck", "quit-pretend-game-vr.txt"), "w").write("%.0f\n" % (_t0 - 500))
+        check(C.ended_word("crashed", "pretend-game-vr", _t0) == "crashed", "F-805: a quit asked in an EARLIER run does not count")
+        open(os.path.join(_sd, "livecheck", "quit-pretend-game-vr.txt"), "w").write("%.0f\n" % (_t0 + 50))
+        check(C.ended_word("crashed", "pretend-game-vr", _t0) == C.QUIT_CRASH and C.ended_word("closed", "pretend-game-vr", _t0) == "closed"
+              and C.ended_word("crashed", "pretend-game-vr@extra", _t0) == C.QUIT_CRASH,
+              "F-805: a crash after the quit was asked is 'quit, crashed on the way out'; a clean close stays 'closed'")
+        if _old is None:
+            os.environ.pop("LANES_STATE_DIR", None)
+        else:
+            os.environ["LANES_STATE_DIR"] = _old
         # a run shorter than MIN_RUN_S is a bounce: noted, not shelved
         C.MIN_RUN_S = 3600
         p2 = subprocess.Popen([exe, "-c", "input()"], cwd=game_dir, creationflags=0x08000000,

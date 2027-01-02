@@ -27,7 +27,7 @@ if [ -z "$PY" ]; then
   echo "smoke-test: no working python found; cannot build the fixture" >&2
   exit 2
 fi
-"$PY" "$HERE/../gentle.py" shell $$ "the Lanes test set"; export LANES_GENTLE=1     # F-523: beside live work it steps aside
+. "$HERE/step-aside.sh"          # F-523, F-824: waits while a game runs; `held` looks again on the way
 
 ok()   { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; FAILED=1; }
@@ -44,6 +44,7 @@ run_all() {
   for n in $LONGEST $(cd "$HERE" && ls -- *_test.py *-fixture.sh); do
     [ -e "$RUNS/$n.txt" ] && continue
     while [ "$(jobs -rp | wc -l)" -ge "$SIDE_BY_SIDE" ]; do sleep 0.3; done
+    held
     : > "$RUNS/$n.txt"
     ( case "$n" in *.py) "$PY" "$HERE/$n" ;; *) bash "$HERE/$n" ;; esac > "$RUNS/$n.txt" 2>&1
       echo $? > "$RUNS/$n.part"; mv "$RUNS/$n.part" "$RUNS/$n.rc" ) &
@@ -51,14 +52,18 @@ run_all() {
   wait
 }
 run_test() {
-  local until=$((SECONDS + RUN_WAIT_S))
+  local until=$((SECONDS + RUN_WAIT_S)) at
   while [ ! -f "$RUNS/$1.rc" ]; do
+    # F-839: the part that runs the tests was stopped, so this one never comes (one more look: it may just have ended)
+    kill -0 "$RUN_ALL" 2>/dev/null || [ -f "$RUNS/$1.rc" ] || { echo "FAIL: $1 has no result, the test run was stopped"; return 1; }
+    at=$SECONDS; held; until=$((until + SECONDS - at))      # waiting for a game is not the test's time
     [ "$SECONDS" -lt "$until" ] || { echo "FAIL: $1 did not finish in $RUN_WAIT_S s"; return 1; }
     sleep 0.3
   done
   : > "$RUNS/$1.told"; cat "$RUNS/$1.txt"; return "$(cat "$RUNS/$1.rc")"
 }
 run_all < /dev/null &
+RUN_ALL=$!
 
 assert_contains() {
   case "$2" in

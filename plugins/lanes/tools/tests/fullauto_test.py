@@ -80,8 +80,11 @@ check("shotgun test on the pretend headset" in prompt and "game 2 of 2" in promp
       "the hand-on prompt carries the saved next prompt, the order, the earlier game and the first step")
 sys.path.insert(0, TOOLS)
 import handon  # noqa: E402
-check(len(prompt) >= handon.MIN_PROMPT_CHARS and not handon.PLACEHOLDER.search(prompt),
-      "the prompt passes handon.py's own check (long enough, no unfilled line)")
+check(handon.prompt_faults(prompt) == [],
+      "the prompt passes handon.py's own check (long enough, no unfilled line, the new-window rule): %s"
+      % handon.prompt_faults(prompt))
+check("~~the-darkness-vr~~ (stopped)" in prompt and "**hard-reset-vr (this window)**" in prompt,
+      "the prompt's chain strikes off the earlier game and names this window's (0.146.0)")
 
 # a run cut off: the running game is old
 q = json.load(open(os.path.join(STATE, "fullauto-queue.json"), encoding="utf-8"))

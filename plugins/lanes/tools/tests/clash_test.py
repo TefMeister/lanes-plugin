@@ -188,6 +188,25 @@ def main():
     on("pc1")
     C.release(c1, "gd")
 
+    # F-808 (0.146.1): 'filing ideas held by PC1' stood in the list 25 minutes after ideas.py had ended
+    import io as _io
+    import contextlib as _cl
+    dead = {"machine": "PC1", "since": C.now_text(), "job": "ideas", "project": "all", "session": "tool-999999"}
+    git(c1["board"], "fetch", "-q")
+    L.push_change(c1["board"], C.lock_text(dead), "test: the ideas tool ended, its GitHub lock stayed", rel=C.remote_rel("ideas", "ideas"))
+    with open(os.path.join(C.LOCAL_DIR, "menu.lock"), "w") as f:
+        f.write(C.lock_text(dict(dead, job="menu")))
+    buf = _io.StringIO()
+    with _cl.redirect_stdout(buf):
+        C.status(c1)
+    said = buf.getvalue()
+    check("ideas was left over from a program that has ended; given back now" in said and "filing ideas held" not in said
+          and "menu was left over" in said and "menu held" not in said,
+          "F-808: the list gives back an ended program's locks instead of showing them as held: " + said.replace("\n", " | ")[:200])
+    git(c1["board"], "fetch", "-q")
+    check(not [r for r in C.remote_locks(c1["board"]) if r["job"] == "ideas"] and not os.path.isfile(os.path.join(C.LOCAL_DIR, "menu.lock")),
+          "F-808: and they are gone from GitHub and from this PC")
+
     # F-733 (2026-12-28): the lock of a release still at work in the background of its window was given back by the
     # close-out, so a second release could have started beside it. Such a lock lives as long as its script.
     on("pc1")

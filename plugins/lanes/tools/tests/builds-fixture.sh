@@ -302,6 +302,25 @@ has "cannot be carried over" "$out" "a missing file this PC does not hold either
 has "loader.dll" "$out" "naming the file"
 git -C "$T/pc1" update-index --no-skip-worktree "proj/$newest/mods/loader.dll"; git -C "$T/pc1" checkout -q -- "proj/$newest/mods/loader.dll" 2>/dev/null
 
+echo "another mod's files standing in our folder (F-814, 0.146.1)"
+GUEST="$T/guest-src"; mkdir -p "$GUEST/mods"; echo f3 > "$GUEST/mod.dll"; echo loader > "$GUEST/mods/loader.dll"; echo ini > "$GUEST/mods/mod.ini"
+echo other > "$GUEST/mods/othermod_test.dll"; echo other > "$GUEST/mods/othermod_probe.txt"
+out=$(pc pc1 snap proj "with guests" --note "two guest files stand there" --source "$GUEST")
+has "NEW in this build, 2 file(s): mods/othermod_probe.txt, mods/othermod_test.dll" "$out" "a file new to a build is named when it is saved"
+has "--leave" "$out" "and the way to save without it is said"
+out=$(pc pc1 snap proj "guests left" --note "without them" --source "$GUEST" --leave "othermod_*")
+newest=$(ls "$T/pc1/proj" | grep '^v1.0.0-b' | sort | tail -1)
+has "left out of this build (--leave): 2 file(s)" "$out" "--leave says what it left out"
+[ ! -f "$T/pc1/proj/$newest/mods/othermod_test.dll" ] && [ -f "$T/pc1/proj/$newest/mods/loader.dll" ] \
+  && ok "--leave keeps the guest files out and ours in" || fail "--leave keeps the guest files out and ours in"
+echo newer > "$GUEST/mods/third_mod.bin"
+out=$(pc pc1 snap proj "only listed" --note "nothing new" --source "$GUEST" --only-listed)
+newest=$(ls "$T/pc1/proj" | grep '^v1.0.0-b' | sort | tail -1)
+has "not in the previous build" "$out" "--only-listed says what it left out"
+[ ! -f "$T/pc1/proj/$newest/mods/third_mod.bin" ] && [ ! -f "$T/pc1/proj/$newest/mods/othermod_test.dll" ] && [ -f "$T/pc1/proj/$newest/mod.dll" ] \
+  && ok "--only-listed takes only what the previous build had" || fail "--only-listed takes only what the previous build had"
+hasnt "NEW in this build" "$out" "and then nothing is new"
+
 echo "leftover locks of a cut-off save are cleared (F-795, 0.145.2)"
 touch -d "2 days ago" "$T/pc2/.git/AUTO_MERGE.lock" "$T/pc2/.git/packed-refs.lock"; : > "$T/pc2/.git/fresh.lock"
 out=$(pc pc2 list proj; LANES_BUILDS="$T/pc2" "$PY" -c "import sys; sys.path.insert(0, sys.argv[1]); import builds; builds.pull(sys.argv[2])" "$(dirname "$TOOL")" "$T/pc2" 2>&1)

@@ -33,6 +33,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 for py in python3 python py; do          # F-523: below normal priority, and not beside a game that is being measured
   command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1 || continue
   "$py" "$SCRIPT_DIR/gentle.py" shell $$ "the sweep over the repos"; export LANES_GENTLE=1
+  # F-837: inboxes that are a record for ever (the ideas, word for word) are never drained, so they are not "stalled"
+  RECORDS=$("$py" "$SCRIPT_DIR/piles.py" --records 2>/dev/null | tr -d '\r')
   break
 done
 read_conf() {
@@ -189,6 +191,10 @@ echo "--- 1. undrained inbox files (owner must fold these in) ---"
 found=0; stalled=0
 now=$(date +%s)
 while IFS= read -r dir; do
+  if [ "$dir" = "${dir%%/*}/inbox" ] && printf '%s\n' "${RECORDS:-}" | grep -qxF "${dir%%/*}"; then
+    echo "  (kept for ever, not counted: $dir; \`inbox_records\` in lanes.conf)"
+    continue
+  fi
   for f in "$dir"/*.md; do
     [ -e "$f" ] || continue
     case "$(basename "$f")" in README.md) continue;; esac

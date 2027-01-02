@@ -186,6 +186,10 @@ printf '| Project | Where it stands | Updated |
 cell=$(cd "$HERE/.." && PYTHONIOENCODING=utf-8 "$PY" -c "import sys, handover; print(handover.profile_cell({'frontpage': sys.argv[1]}, [{'name': 'demo-late', 'repo': sys.argv[2], 'made': [sys.argv[3]]}], None))" "$TP/midnight/profile" "$TP/midnight/demo-late" "$late")
 assert_contains "1 row up to date" "$cell" "past midnight: a row dated the day of the session's last work is not called behind"
 
+# F-820 (0.146.1): the turn of the year, with fixed dates (rows carry no year; on 1 January a 12-31 row read as newer)
+turn=$(cd "$HERE/.." && PYTHONIOENCODING=utf-8 "$PY" -c "import handover as h; print(h.row_as_new('12-31', '2027-01-01'), h.row_as_new('01-01', '2027-01-01'), h.row_as_new('01-02', '2026-12-31'), h.row_as_new('12-30', '2026-12-31'), h.row_as_new('06-30', '2026-07-01'), h.row_as_new('02-28', '2027-03-01'))")
+[ "$turn" = "False True True False False False" ] && ok "New Year's Day: a 12-31 row is older than work of 01-01, a 01-02 row newer than work of 12-31" || fail "the year turn in front-page row dates: got '$turn'"
+
 echo "close: the other places that speak about a repo this session pushed work to (0.107.0)"
 printf '{"projects": [{"repo": "demo-dirty", "stage": "First light (2000-01-01)."}]}\n' > "$T/A/profile/INDEX.json"
 out=$(LANES_CONFIG="$TP/A/lanes-fp.conf" "$PY" "$TOOL" close --no-write --session=fixture-fp 2>&1)

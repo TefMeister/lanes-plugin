@@ -10,7 +10,6 @@ Run: python tools/tests/vb_pad_test.py
 """
 import atexit
 import json
-import math
 import os
 import shutil
 import sys

@@ -102,7 +102,7 @@ mkdir -p "$T/texts"
 gc() { GIT_COMMITTER_DATE="$2" git -C "$T/texts/$1" -c user.name=t -c user.email=t@t commit -q "${@:3}" --date "$2"; }
 git init -q -b main "$T/texts/scope"
 git -C "$T/texts/scope" remote add origin https://github.com/me/scope.git
-printf '# Scope\n\n## Status\n\nFinished. Download v1.0.2 from Releases.\nNothing here is released.\nUnreal Engine 5.1.1 inside.\n' > "$T/texts/scope/README.md"
+printf '# Scope\n\n## Status\n\nFinished. Download v1.0.2 from Releases.\nNothing here is released.\nUnreal Engine 5.1.1 inside.\n**Every download, by name (1.0.1).** One page lists them.\n**Download the latest version (1.0.2).** Click here.\n**Downloads (v1.0.2).**\n' > "$T/texts/scope/README.md"
 git -C "$T/texts/scope" add README.md
 gc scope "2026-08-01T00:00:00" -m readme
 for i in $(seq 1 16); do gc scope "2026-09-10T00:00:00" --allow-empty -m "work $i"; done
@@ -126,6 +126,9 @@ check "texts: front page download line points at the old version" 'printf "%s" "
 check "texts: nothing-released beside a release" 'printf "%s" "$out" | grep -q "scope: README.md says nothing is released"'
 check "texts: status part left behind by later work" 'printf "%s" "$out" | grep -q "scope: README.md has a status part unchanged for 75 days, 16 commits since"'
 check "texts: an engine version is not a mod version" '! printf "%s" "$out" | grep -q "line 7"'
+check "texts: the version a feature arrived in is not an old download (F-836)" '! printf "%s" "$out" | grep -q "line 8 "'
+check "texts: ... an old version offered as the latest still is" 'printf "%s" "$out" | grep -q "scope: README.md line 9 points at an older"'
+check "texts: ... and so is one written as a tag" 'printf "%s" "$out" | grep -q "scope: README.md line 10 points at an older"'
 check "texts: public repo calling itself private" 'printf "%s" "$out" | grep -q "noclone: description says it is private"'
 check "texts: current texts and private repos stay quiet" '! printf "%s" "$out" | grep -q "fresh:\|hidden:"'
 check "texts: a pre-release counts when there is no full release" 'printf "%s" "$out" | grep -q "pre: description names an older version than the newest release v0.1.8-alpha"'

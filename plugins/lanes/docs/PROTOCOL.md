@@ -91,6 +91,11 @@ clones-gs/       /gs
 Made with `git clone --local`, so the object stores are hardlinked and the extra sets cost almost
 nothing. **Never operate in another lane's root.**
 
+**The board is the one exception: it has ONE copy on the PC** (0.146.1, F-813): the folder `board =` names in
+lanes.conf. The claim (`lane-claim.sh`), `faults.py`, `featureid.py`, `shiptest.py` and `gitsave.py save board` all read
+and write that copy, from every lane, through the save queue. A folder of the board's name inside a lane's clone root is
+not the board: never read the project's state from it, and never edit or commit a board file there.
+
 **Keep the roots complete.** A repo created or cloned into one root after the others were made is
 invisible to every other lane, and nothing fails: a sweep reports on fewer projects than exist and
 reads as a clean bill of health. `tools/root-sync.sh --fix` copies every repo that any root holds into
@@ -306,6 +311,30 @@ the prompt still waits for the answer. So, at the end of a session, each open qu
   changes. The next session opens by asking it. The write-up does not ask it, not even "in passing".
 
 A session therefore ends with either a question and no prompt yet, or a saved prompt and no question. Never both.
+
+### Too long, or another game: a new window, and the prompt says so (0.146.0, 2027-01-01)
+
+Tefa, 2027-01-01, handing the PC over for a night of several jobs: *"start new windows with fresh prompts when needed, so
+the next window will know to do the same, put in the prompt please that when the session gets too long or you change the
+game, to start it in a new window. also make this sort of prompt addition part of Lanes and how we do things going
+forward."* Six windows carried that rule through the night by copying it into each next prompt by hand.
+- **Every hand-on prompt holds the rule**, under one fixed heading, in one fixed sentence:
+  `## When this window gets long, or the work changes: a new window`. "Too long" is a conversation summarised once, or
+  slow replies; "the work changes" is another game or project. Then: stop at the next safe point, save everything, start
+  the next piece in a new window with a fresh, long, exact prompt, which carries the same rule, the list of what is still
+  to do, and what the last window does at the very end.
+- **Nobody retypes it.** `handon.py new` prints the outline with the section filled in; `handon.py start` opens no window
+  on a prompt that lacks it or words it differently (`handon.py rule` prints it). `/fullauto`'s prompts carry it too.
+- **Two more places in the outline:** "The work for this window, in order" (required) and "The chain" (one line "Not part
+  of a chain."; or the list the person ordered, done ones struck off, this window marked, and the last window's ending).
+- **Whose yes:** a hand-on to ANOTHER job still needs the person's yes. A chain the person ordered in advance has it:
+  their yes to the chain is the yes to each hand-on in it, and its windows never end on a question (they decide, write
+  the decision down with its reason, and carry on). The same job going on in a new window because the old one grew long
+  needs no new yes, and is said in one line.
+- **The saved prompts** (`next/<project>.md`) end their "Next session" with the rule's one line
+  (`handon.py rule --short`); `handon.py saved <folder>` names the ones without it. It only reports: a project's prompt
+  gets the line when that project's next session rewrites it.
+- On or off: the extra `hand_on`.
 
 ### Talk, don't file: a short answer is just a few plain lines (0.57.0, 2026-10-10)
 
@@ -1886,7 +1915,9 @@ installed and checks newly added features for it too"*. The full scan's lock (0.
   runs. Called off sooner: `clash.py release live all`.
 - **Heavy checks step aside (0.138.1, F-523).** The test sets, the repo sweep, the release check and `gu.py scan` start
   through `tools/gentle.py`: below normal priority, and while a game runs they wait, 10 minutes at most, then go on at
-  idle priority. `LANES_GENTLE_WAIT_S` changes the wait.
+  idle priority. `LANES_GENTLE_WAIT_S` changes the wait. **The test sets and the release wait until the game is closed
+  (0.146.3, F-824)**, and look again between tests for a game that starts on the way: six tests at a time took the
+  processor to its heat limit beside somebody in the headset. `LANES_GENTLE_WAIT_S=0` runs them beside it on purpose.
 - **What a window loads (0.138.1, F-519).** Every Claude window starts every connector on the PC, about 1 GB each time.
   `connectors_<project> = a, b` in lanes.conf (or `none`) limits the windows Lanes opens itself for that project;
   `connectors_keeper` does it for the Keeper's; no line = everything, as before. `connectors.py show` lists them. Under
@@ -2185,7 +2216,8 @@ so they get better, use the MCP bridge to see the game from within, go through t
   with every tool, the board's no-person work, the ideas list, the board tidied, the game closed by its own quit, the
   full save and the game's `next/<project>.md`.
 - **The next game in a fresh window:** `fullauto.py prompt <project>` writes the hand-on prompt (the run, the game's
-  saved next prompt, what the earlier games did); `handon.py start` opens it (section 46's hand-on); the new window
+  saved next prompt, what the earlier games did, and since 0.146.0 the new-window rule with the run's list as its
+  chain); `handon.py start` opens it (the `/lanes:next` hand-on); the new window
   starts the `lanes:fullauto --continue` skill first, so the guards treat it as Claude driving.
 - **Leaving a game** (`stop`, with the reason): it needs the person in person, a Fable job, a full scan runs, another
   window holds it, the usage limit is close (then `cancel` after the save), or one fault three times. A failed test

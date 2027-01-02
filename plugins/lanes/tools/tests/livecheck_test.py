@@ -40,7 +40,9 @@ check("the Interstate '76 crash: the box named once with its text",
 check("the log not written is said once, only after the grace time",
       sum(l.startswith("LOG FAIL") for l in crash) == 1)
 check("a Collector late by a few seconds is not a fault", not any(l.startswith("COLLECTOR FAIL") for l in crash))
-check("the end names the crash and its code", "DONE: crashed 0xC0000005 after 99 s, 0 log(s) kept" in crash)
+check("F-811: a crash in play is a CRASH FAIL line with its code, never a DONE line",
+      "CRASH FAIL: THE GAME CRASHED, it did not quit: 0xC0000005 after 99 s, 0 log(s) kept" in crash
+      and not any(l.startswith("DONE") for l in crash))
 check("no ENGAGED while the log is not written", not any(l.startswith("ENGAGED") for l in crash))
 rider = run([(3, {"rider_ok": False}), (6, {"rider_ok": False}), (9, {"rider_ok": True})])
 check("0.134.0: a rider missing in the first seconds (its stamp lags while a game starts) is no FAIL",
@@ -103,7 +105,7 @@ f = L.filed_card("2026-12-03_16-51-42")
 check("a filed card is read back from the ledger", f and f["ended"] == "crashed" and f["shelved"] and f["filed"])
 done = run([(3, {}), (40, {"alive": False, "ended": dict(f, logs=[])})])
 check("a filed run ends with DONE, never 'no Collector card'",
-      any(l.startswith("DONE: crashed after 561 s") for l in done) and not any("no Collector" in l for l in done))
+      any(l.startswith("CRASH FAIL: THE GAME CRASHED, it did not quit: after 561 s") for l in done) and not any("no Collector" in l for l in done))
 # 0.131.0: the filed run's real log count (the Workshop, 2026-12-05: "0 log(s) kept" while two mod logs were shelved)
 fake.read_ledger = lambda n=200, game=None: [{"stamp": "2026-12-03_16-51-42", "ended": "closed", "seconds": "91",
                                               "shelved": "yes", "logs": "2"}]
@@ -166,14 +168,34 @@ check("F-368: a crash code with no dump, no box and no hang is not called a plai
       any(l.startswith("DONE: ended with a crash code but left no crash dump") for l in _r))
 _r = run([(3, {}), (99, {"alive": False, "ended": {"ended": "crashed", "exit_code": "0xC0000005", "seconds": 99,
                                                    "crashes": ["game.dmp"], "logs": []}})])
-check("F-368: a crash that left a dump is still a crash", any(l.startswith("DONE: crashed") for l in _r))
+check("F-368: a crash that left a dump is still a crash", any(l.startswith("CRASH FAIL: THE GAME CRASHED") for l in _r))
 _q = run([(3, {"has_window": True}), (60, {"alive": False, "quit_asked": True, "has_window": None,
                                             "ended": {"ended": "crashed", "exit_code": "0xC0000005", "seconds": 60,
                                                       "crashes": ["reframework_crash.dmp"], "logs": []}})])
 check("F-439: a crash on the way out after the session asked the game to quit is a quit, even with a dump",
       any(l.startswith("DONE: closed by its own quit, then crashed on the way out") for l in _q))
+_qc = run([(3, {}), (60, {"alive": False, "ended": {"ended": "quit, crashed on the way out", "exit_code": "0xC0000005",
+                                                     "seconds": 60, "filed": True}})])
+check("F-805: the Collector's own word for a quit that crashed on the way out is a DONE, not a crash",
+      any(l.startswith("DONE: closed by its own quit, then crashed on the way out") for l in _qc))
 import tempfile as _tf
 import time
+import io as _io
+import contextlib as _cl
+import player_signs as _PS
+_real_find = _PS.find
+for _cfg, _want in ((None, "it has no player.json in its routes folder"),
+                    ({"project": "some-game", "_file": os.path.join(os.path.expanduser("~"), "routes", "some-game", "player.json")},
+                     "its player.json (~/routes/some-game/player.json) has no \"ready\" line")):
+    _PS.find = lambda project=None, _c=_cfg, **_k: _c
+    _buf = _io.StringIO()
+    with _cl.redirect_stdout(_buf):
+        _rc = L.wait_ready("some-game")
+    _said = _buf.getvalue()
+    check("F-818: with no ready sign it says CANNOT TELL, that it did NOT wait, and how to wait instead (%s)" % _want[:34],
+          _rc == 2 and "WAIT-READY CANNOT TELL" in _said and _want in _said and "did NOT wait" in _said
+          and "state_o_matic.py" in _said and "nothing to wait for" not in _said)
+_PS.find = _real_find
 os.environ["LANES_STATE_DIR"] = _tf.mkdtemp(prefix="lc-quit-")
 _t0 = time.time() - 5
 L.quitting("some-game")

@@ -21,6 +21,14 @@ B. THE SESSION HAND-ON (extra `hand_on`, /lanes:next). On the person's yes to a 
    this session is still running, and the reply does not end with a question. Any one failing: the old window stays
    open and says which. The close is the doorman's normal /exit, so the session's own end steps run; never a kill.
 
+C. THE NEW-WINDOW RULE (0.146.0, 2027-01-01). The maintainer, handing the PC over for a night of several jobs: "put in
+   the prompt please that when the session gets too long or you change the game, to start it in a new window. also make
+   this sort of prompt addition part of Lanes and how we do things going forward". Six windows of that night copied the
+   rule into the next prompt by hand. Now the outline `new` prints holds it already filled in, under one fixed heading,
+   beside "The work for this window, in order" and "The chain"; `start` refuses a prompt without it, or with its
+   sentence reworded. `rule` prints the section, `rule --short` the one line a saved prompt (next/<project>.md) ends
+   with, `saved <file or folder>` names each saved prompt that lacks that line.
+
 Other verbs: status (this session's size, read from a transcript), check-close <transcript> (the four checks, for a
 person or a test). Tests: tests/handon_test.py. Never fails a hook: errors -> silent.
 """
@@ -57,6 +65,20 @@ SAVE_SKILLS = ("sp", "lanes:sp")
 BG_STARTED = re.compile(r"^Command running in background with ID: ([A-Za-z0-9]+)", re.M)
 BG_ENDED = re.compile(r"<task-id>([A-Za-z0-9]+)</task-id>.*?<status>(\w+)</status>", re.S)
 UNSAVED = ("REFUSED", "saved but not handed over", "changes in no saved step")
+RULE_HEADING = "## When this window gets long, or the work changes: a new window"
+RULE_TEXT = ("When this session gets too long (the conversation has been summarised once, or the replies get slow), or when "
+             "the work changes to another game or project, stop at the next safe point, save everything, and start the "
+             "next piece in a NEW window with a fresh, long, exact prompt (`/lanes:next`). The new window's prompt "
+             "carries this same rule, the whole list of what is still to do, and what the last window must do at the "
+             "very end.")
+RULE_SHORT = ("**Too long, or another game or project: a new window.** When this session has been summarised once or its "
+              "replies get slow, or the work changes to another game or project: save, and hand the rest on to a NEW "
+              "window with `/lanes:next`; its prompt carries this rule on.")
+RULE_SHORT_KEY = "Too long, or another game or project: a new window."      # what `saved` looks for
+WORK_HEADING = "## The work for this window, in order"
+CHAIN_HEADING = "## The chain"
+NO_CHAIN = "Not part of a chain."
+SAVED_TOP = re.compile(r"## Next session\s*\n(.*?)(?=\n## |\Z)", re.S)      # a saved prompt's ready part
 OUTLINE = """# Hand-on: <the next job, in a few words>
 
 ## The job, in Tefa's words
@@ -74,9 +96,18 @@ OUTLINE = """# Hand-on: <the next job, in a few words>
 ## Do NOT redo
 <what the finished job already did or ruled out, so the new session does not repeat it>
 
+%s
+<the steps, first to last, lettered; the last one is the save and, when something is left, the hand-on to a new window>
+
+%s
+<"%s" in one line; or, when the person ordered several jobs in advance: the whole list in order, what is done struck off, which one this window is, and what the last window does at the very end>
+
+%s
+%s
+
 ## Gate, model and the first step
 <GATE: / MODEL: lines, and the very first thing to do; a question only this job needs is that first step, with what each answer changes>
-"""
+""" % (WORK_HEADING, CHAIN_HEADING, NO_CHAIN, RULE_HEADING, RULE_TEXT)
 
 
 # ----- small helpers -----
@@ -303,6 +334,53 @@ def new(text):
     return 0
 
 
+def squeezed(text):
+    """every run of spaces and line breaks as one space: a rule wrapped to another width is still the rule"""
+    return " ".join((text or "").split())
+
+
+def has_heading(body, heading):
+    return any(line.strip() == heading for line in (body or "").splitlines())
+
+
+def rule_section():
+    return "%s\n%s\n" % (RULE_HEADING, RULE_TEXT)
+
+
+def prompt_faults(body):
+    """why `start` will not open a window on this prompt ([] = it may). 0.146.0: the new-window rule and the work list."""
+    why = []
+    if len((body or "").strip()) < MIN_PROMPT_CHARS:
+        why.append("it is too short: a hand-on prompt is long and exact")
+    if PLACEHOLDER.search(body or ""):
+        why.append("a line of the outline is still unfilled (<...>)")
+    if not has_heading(body, WORK_HEADING):
+        why.append('the section "%s" is missing' % WORK_HEADING)
+    if not has_heading(body, RULE_HEADING):
+        why.append('the section "%s" is missing (`handon.py rule` prints it)' % RULE_HEADING)
+    elif squeezed(RULE_TEXT) not in squeezed(body):
+        why.append("the new-window rule under its heading is not word for word (`handon.py rule` prints it)")
+    return why
+
+
+def saved_faults(path):
+    """the saved prompts (next/<project>.md) under <path> whose "Next session" does not end with the rule's one line"""
+    files = [path] if os.path.isfile(path) else sorted(
+        os.path.join(path, n) for n in (os.listdir(path) if os.path.isdir(path) else [])
+        if n.endswith(".md") and n.lower() != "readme.md")
+    out = []
+    for p in files:
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        m = SAVED_TOP.search(text)
+        if RULE_SHORT_KEY not in squeezed(m.group(1) if m else text):
+            out.append(p)
+    return out
+
+
 def plain_path(path):
     """0.135.2 (F-035): the first message may reach the new window with the home folder written as ~ or a Git Bash
     drive path (/c/...); both name the same file"""
@@ -424,8 +502,9 @@ def start(path, name=""):
         return 2
     with open(path, encoding="utf-8", errors="replace") as f:
         body = f.read()
-    if len(body.strip()) < MIN_PROMPT_CHARS or PLACEHOLDER.search(body):
-        print("hand-on: the prompt is too short or still has the outline's <...> heading; write it in full first")
+    why = prompt_faults(body)
+    if why:
+        print("hand-on: nothing opened, the prompt is not ready: %s. Write it in full first." % "; ".join(why))
         return 2
     import doorman
     hid = os.path.basename(path)[:-3]
@@ -556,6 +635,16 @@ def main(argv):
         return start(argv[1], name)
     if verb == "brief":
         return brief()
+    if verb == "rule":
+        print(RULE_SHORT if "--short" in argv else rule_section())
+        return 0
+    if verb == "saved" and len(argv) > 1:
+        lacking = saved_faults(plain_path(argv[1]))
+        for p in lacking:
+            print("no new-window rule line in its Next session: %s" % os.path.basename(p))
+        print("saved prompts: %s" % ("every one ends with the new-window rule" if not lacking else
+                                     "%d lack the rule's line (`handon.py rule --short` prints it)" % len(lacking)))
+        return 1 if lacking else 0
     if verb == "_exit" and len(argv) > 1:
         return exit_later(int(argv[1]))
     if verb == "status" and len(argv) > 1:
@@ -567,7 +656,8 @@ def main(argv):
         print("safe to close" if not why else "stays open: " + "; ".join(why))
         return 0 if not why else 1
     print(__doc__.strip().split("\n\n")[0])
-    print("usage: handon.py new <slug> | start <file> [--name N] | status <transcript> | check-close <transcript>")
+    print("usage: handon.py new <slug> | start <file> [--name N] | rule [--short] | saved <file or folder> | "
+          "status <transcript> | check-close <transcript>")
     return 2
 
 

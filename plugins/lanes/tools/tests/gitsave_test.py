@@ -254,6 +254,41 @@ put(E, "other.md", "by its name\n")
 r = subprocess.run([sys.executable, os.path.join(TOOLS, "gitsave.py"), "save", "e", "-m", "by name", "--", "other.md"], capture_output=True, text=True)
 check(r.returncode == 0 and "saved and pushed" in r.stdout and git(E, "log", "-1", "--format=%s") == "by name", "a repo's name does for its folder (%s)" % r.stdout.strip())
 check(G.top_of(G.place("board")) == G.top_of(A), "'board' is the board, whatever its folder is called")
+# F-810 (0.146.1): typed where another copy of that name stands, the name still means the copy Lanes works in
+STRAY = os.path.join(T, "elsewhere")
+os.makedirs(STRAY)
+subprocess.run(["git", "clone", "-q", HUB, os.path.join(STRAY, "e")], capture_output=True)
+put(E, "other.md", "typed from another folder\n")
+r = subprocess.run([sys.executable, os.path.join(TOOLS, "gitsave.py"), "save", "e", "-m", "from elsewhere", "--", "other.md"], capture_output=True, text=True, cwd=STRAY)
+check(r.returncode == 0 and "saved and pushed" in r.stdout and "nothing changed" not in r.stdout and git(E, "log", "-1", "--format=%s") == "from elsewhere"
+      and "not the other copy" in r.stdout, "F-810: a name typed beside an old second copy still saves the real one, and says so (%s)" % r.stdout.strip()[:160])
+check(os.path.samefile(G.place("."), os.getcwd()) and G.place(os.path.join(STRAY, "e")) == os.path.join(STRAY, "e"), "F-810: a path stays a path")
+# F-823 (0.146.2): a git that ended while it was being looked at does not count as one that started long ago
+if os.name == "nt":
+    _gone = "[pscustomobject]@{Id=999999} | Add-Member -PassThru ScriptProperty StartTime { throw 'gone' }"
+    check(G.git_since(time.time(), programs=_gone) is False, "F-823: a git program that is gone owns no lock")
+    _mute = "[pscustomobject]@{Id=$PID} | Add-Member -PassThru ScriptProperty StartTime { throw 'will not say' }"
+    check(G.git_since(time.time(), programs=_mute) is True, "F-823: one that still runs and will not say when it started still counts")
+    check(G.git_since(time.time() - 86400 * 365 * 30) in (True, False), "F-823: the real look at this PC's git programs still answers")
+# F-809 (0.146.1): the reason for a refusal is git's telling line, never its line-ending warning
+_P = subprocess.CompletedProcess
+_w = "warning: in the working copy of 'a.cpp', LF will be replaced by CRLF the next time Git touches it"
+check(G.reason(_P([], 1, "", "PRIVACY GUARD: a home path in notes.md\n" + _w + "\n"), "git commit failed") == "PRIVACY GUARD: a home path in notes.md",
+      "F-809: a hook's words win over a line-ending warning that came after them")
+check(G.reason(_P([], 128, "", _w + "\nfatal: Unable to create 'x/.git/index.lock': File exists.\n" + _w), "git commit failed").startswith("fatal: Unable to create"),
+      "F-809: a fatal line wins wherever it stands")
+_only = G.reason(_P([], 1, "", _w + "\n" + _w), "git commit failed")
+check("gave no reason (exit code 1, only 2 line-ending warning(s))" in _only and "LF will be" not in _only, "F-809: warnings only: said so, with the exit code (%s)" % _only[:80])
+GUARD = os.path.join(T, "guard-hooks")
+os.makedirs(GUARD)
+with open(os.path.join(GUARD, "pre-commit"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("#!/bin/sh\necho 'GUARD: this line may not go up' >&2\necho \"warning: in the working copy of 'b.md', LF will be replaced by CRLF the next time Git touches it\" >&2\nexit 1\n")
+git(E, "config", "core.hooksPath", GUARD.replace("\\", "/"))
+put(E, "other.md", "refused by a hook\n")
+r = G.save(E, ["other.md"], "refused")
+check(r == ("refused", "GUARD: this line may not go up"), "F-809: a real refused save names the hook's reason (%s)" % (r,))
+git(E, "config", "core.hooksPath", os.path.join(T, "nohooks"))
+git(E, "checkout", "-q", "--", "other.md"); git(E, "reset", "-q")
 r = subprocess.run([sys.executable, os.path.join(TOOLS, "gitsave.py"), "save", "nosuch", "-m", "x", "--", "other.md"], capture_output=True, text=True)
 check(r.returncode == 1 and "no copy of nosuch" in r.stdout and "name" in r.stdout, "an unknown name says what to give instead")
 

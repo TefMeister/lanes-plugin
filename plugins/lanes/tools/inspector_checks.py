@@ -158,14 +158,23 @@ def generated(lines):
 def code_lines(lines, ext):
     """Yield (line number, raw line, code with comments and strings removed), skipping block
     comments and Python docstrings the same way code-shape-scan does."""
-    in_block = in_doc = False
+    in_block = False
+    in_doc = ""          # the quote marks of the long text we are inside, or ""
     for n, raw in enumerate(lines, 1):
         s = raw.strip()
-        if ext == ".py" and s.count('"""') % 2 == 1:
-            in_doc = not in_doc
-            continue
-        if in_doc:
-            continue
+        if ext == ".py":
+            # F-817 (0.146.2): a long text in three SINGLE quotes was read as code, so a patch script that carries C++
+            # in such blocks had every "// SDK patch 26" and every C++ number counted as a loose number of its own.
+            # Both kinds of long text are skipped now, each ended only by its own marks.
+            if in_doc:
+                if s.count(in_doc) % 2 == 1:
+                    in_doc = ""
+                continue
+            present = [q for q in ('"""', "'''") if q in s]
+            first = min(present, key=s.index) if present else ""
+            if first and s.count(first) % 2 == 1:
+                in_doc = first
+                continue
         text = raw
         if ext not in shape.COMMENT_PREFIX:
             if in_block:

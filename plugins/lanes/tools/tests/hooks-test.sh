@@ -23,9 +23,9 @@ for cand in python3 python py; do
   PY="$cand"; break
 done
 [ -n "$PY" ] || { echo "hooks-test: no working python found" >&2; exit 2; }
-"$PY" "$HERE/../gentle.py" shell $$ "the Lanes test set"; export LANES_GENTLE=1     # F-523: beside live work it steps aside
+. "$HERE/step-aside.sh"          # F-523, F-824: waits while a game runs; `held` looks again on the way
 
-ok()   { printf '  ok    %s\n' "$1"; }
+ok()   { printf '  ok    %s\n' "$1"; held >&2; }
 fail() { printf '  FAIL  %s\n' "$1"; FAILED=1; }
 assert_contains()     { case "$2" in *"$1"*) ok "$3" ;; *) fail "$3 (expected: $1)";; esac; }
 assert_not_contains() { case "$2" in *"$1"*) fail "$3 (did NOT expect: $1)" ;; *) ok "$3";; esac; }

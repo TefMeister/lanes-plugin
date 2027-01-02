@@ -9,7 +9,8 @@ on screen and its own log never written. The Collector recorded all of it, but n
     python livecheck.py quitting <project>     the close step says it is asking the game to quit, so a crash on the
                                      way out after it reads as a quit, not a crash in play (F-439, 0.136.3)
     python livecheck.py wait-ready <project> [--timeout S] [--whole]   exit 0 the moment the game is in play (its
-                                     player.json "ready" line), 1 when it is not in time (F-361, 0.135.14)
+                                     player.json "ready" line), 1 when it is not in time (F-361, 0.135.14),
+                                     2 = CANNOT TELL (no "ready" line): it did not wait, wait by another sign (F-818)
 
 /lm starts it the moment it launches the game, under Claude Code's Monitor tool (each printed line is one event). It
 finds the game's process the way the Collector does (a program under the project's game folder, or --exe / --pid; a
@@ -29,7 +30,9 @@ console wrapper's child too), then prints ONE line only when something changes, 
     LIVE 14:13:53 PLAYER FAIL: THE PLAYER DIED (health 0): stop measuring, nothing after this counts
     LIVE 14:14:02 HEAT FAIL: the processor has sat at its heat limit for 2 minutes (98 degrees, limit 100): close the
                              game and let the PC cool                              (0.145.0, strain.py; once per run)
-    LIVE 14:14:13 DONE: crashed 0xC0000005 after 99 s, 0 log(s) kept, shelved
+    LIVE 14:14:13 DONE: closed after 99 s, 1 log(s) kept, shelved
+    LIVE 14:14:13 CRASH FAIL: THE GAME CRASHED, it did not quit: 0xC0000005 after 99 s, 0 log(s) kept, shelved
+                                                                    (F-811: a crash in play is never a DONE line)
 
 It never presses keys, takes focus, attaches to the game or writes anything but its own lines. On or off: `livecheck`
 (features.py, on by default). Tests drive `step()` with made-up observations.
@@ -172,7 +175,8 @@ def step(state, obs, now):
     if end and not state["done"]:
         state["done"] = True
         how = end.get("ended") or "ended"
-        if how == "crashed" and obs.get("quit_asked"):
+        crash_in_play = False
+        if how == "quit, crashed on the way out" or (how == "crashed" and obs.get("quit_asked")):     # the Collector's own word (F-805)
             # F-439 (0.136.3): the session asked the game to quit (`livecheck.py quitting`), and it crashed on the way
             # out (Village under REFramework writes a dump at every window close): a quit, not a crash in play
             how = ("closed by its own quit, then crashed on the way out (a quit, not a crash in play; a crash dump "
@@ -185,12 +189,17 @@ def step(state, obs, now):
             # close fault ends every quit in a fail-fast code): no dump, no box, no hang = most likely that
             how = ("ended with a crash code but left no crash dump, no box and no hang (most likely a quit that "
                    "crashed on the way out; the game's log says for sure),")
+        elif how == "crashed":
+            crash_in_play = True
         code = end.get("exit_code")
         n = end.get("logs_n")
         if n is None and end.get("logs") is not None:
             n = len(end.get("logs") or [])
-        out.append("DONE: %s%s after %s s%s%s" % (
-            how, (" " + str(code)) if code not in ("", None, 0, "0") and how != "closed" else "",
+        # F-811 (0.146.1): a crash in play was said as "DONE: crashed", which reads like a clean end to a session
+        # that waits for DONE. It is a FAIL line of its own; the run is over all the same.
+        out.append("%s%s%s after %s s%s%s" % (
+            "CRASH FAIL: THE GAME CRASHED, it did not quit:" if crash_in_play else "DONE: ", "" if crash_in_play else how,
+            (" " + str(code)) if code not in ("", None, 0, "0") and how != "closed" else "",
             end.get("seconds", "?"), ", %s log(s) kept" % n if n is not None else "",
             ", shelved" if end.get("shelved") else ""))
     return out
@@ -546,7 +555,15 @@ def wait_ready(project, timeout_s=None, whole=False, every_s=2.0):
     import player_signs
     cfg = player_signs.find(project=project)
     if not cfg or not cfg.get("ready"):
-        print("WAIT-READY: %s has no \"ready\" line in its player.json: nothing to wait for" % project)
+        # F-818 (0.146.2): "nothing to wait for" read as "go on", and a session went on before the game was up. It
+        # cannot tell, and says how to wait instead and where the ready sign would go.
+        where = ("its player.json (%s) has no \"ready\" line" % tilde(cfg["_file"]) if cfg and cfg.get("_file")
+                 else "it has no player.json in its routes folder")
+        print("WAIT-READY CANNOT TELL: %s: %s, so this did NOT wait and the game may not be up yet. Wait by another sign: "
+              "the live checker's READY or ENGAGED line, or State-o-matiC's verdict (python \"%s\" watch) until it says "
+              "gameplay or menu. To make this work next time, add a \"ready\" line (a piece of the game's own log line "
+              "that only comes once it is in play) to that player.json."
+              % (project, where, os.path.join(os.path.dirname(os.path.abspath(__file__)), "menu-o-matic", "state_o_matic.py").replace("\\", "/")))
         return 2
     limit = float(timeout_s or cfg.get("ready_within_s") or READY_WITHIN_S)
     start = 0 if whole else player_signs.read(cfg)["size"]
@@ -563,6 +580,11 @@ def wait_ready(project, timeout_s=None, whole=False, every_s=2.0):
         time.sleep(every_s)
     print("STUCK: %s is not in play after %d s: look at the game (a box, a menu, a shader compile?)" % (project, limit))
     return 1
+
+
+def tilde(path):
+    home = os.path.expanduser("~")
+    return ("~" + path[len(home):] if os.path.normcase(path).startswith(os.path.normcase(home)) else path).replace("\\", "/")
 
 
 def quit_file(project):

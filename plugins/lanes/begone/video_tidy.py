@@ -18,6 +18,9 @@ WHEN A VIDEO IS NO LONGER NEEDED (all three):
      or it is older than MAX_DAYS (nobody came back to that job: it was fixed or dropped).
 So a game always keeps the videos of its last test day until it is tested again, or two weeks pass.
 
+A VIDEO THAT LOST ITS INFO FILE (0.146.1, F-797): the rider's own by its name is still seen; its times are the
+file's own, and it waits an hour after its last write before anything is decided about it.
+
 WHAT STAYS: the cut frames (sheet.jpg, frames.txt, the f_*.jpg) and every report. Only the .mp4 and its .json go.
 Every removal is written to %LOCALAPPDATA%\\BeG0nE\\videos-removed.tsv (when, game, file, size, why). In a folder that
 MEGA syncs, a removed file also waits in MEGA's own Rubbish Bin for a while.
@@ -36,6 +39,7 @@ sys.path.insert(0, os.path.join(HERE, "camera-jitter"))
 import begone_common as bc  # noqa: E402
 import frames  # noqa: E402   (rec_root: the recordings folder, found the same way obs-rec.py finds it)
 
+LOST_QUIET_S = 3600              # a video with no info file that was written to this recently may still be recording
 MAX_DAYS = 14                    # a video nobody came back to for this long is no longer needed
 WAIT_BEFORE_S = 600              # a jitter report that began this long before a recording can still be on it
 REMOVED_LOG = os.path.join(bc.LOCAL, "videos-removed.tsv")
@@ -50,6 +54,19 @@ def videos(root=None):
     for side in glob.glob(os.path.join(root, "*", "*.mp4.json")):
         j = frames.load_json(side) or {}
         out.append((os.path.basename(os.path.dirname(side)), side[:-len(".json")], j))
+    # F-797 (0.146.1): a working video that lost its little info file was never seen again and stayed for good (23 of
+    # 171 on one PC). Only the rider's own by name; its times are read from the file itself.
+    have = {os.path.normcase(v) for _, v, _ in out}
+    for v in glob.glob(os.path.join(root, "*", RIDER_LABEL + "_*.mp4")):
+        if os.path.normcase(v) in have:
+            continue
+        try:
+            st = os.stat(v)
+        except OSError:
+            continue
+        stop = int(st.st_mtime * 1000)
+        out.append((os.path.basename(os.path.dirname(v)), v,
+                    {"start_ms": min(int(st.st_ctime * 1000), stop), "stop_ms": stop, "label": RIDER_LABEL, "lost": True}))
     return out
 
 
@@ -106,13 +123,16 @@ def verdicts(now=None, root=None):
         if not start or not stop:
             out.append((game, v, size, False, "still recording"))
             continue
+        if j.get("lost") and now - stop < LOST_QUIET_S * 1000:
+            out.append((game, v, size, False, "no info file, and written to within the hour: may still be recording"))
+            continue
         if any(start - WAIT_BEFORE_S * 1000 <= at <= stop for at in waiting.get(game, [])):
             out.append((game, v, size, False, "its jitter frames are not cut yet"))
             continue
         if day_of(start) < last_day[game]:
-            out.append((game, v, size, True, f"tested again on {last_day[game]}"))
+            out.append((game, v, size, True, f"tested again on {last_day[game]}" + (", its info file was lost" if j.get("lost") else "")))
         elif now - stop > MAX_DAYS * DAY * 1000:
-            out.append((game, v, size, True, f"older than {MAX_DAYS} days"))
+            out.append((game, v, size, True, f"older than {MAX_DAYS} days" + (", its info file was lost" if j.get("lost") else "")))
         else:
             out.append((game, v, size, False, "the last test of this game"))
     return sorted(out, key=lambda x: (x[0], os.path.basename(x[1])))
@@ -127,7 +147,8 @@ def tidy(now=None, root=None):
         try:
             if os.path.isfile(v):
                 os.remove(v)
-            os.remove(v + ".json")
+            if os.path.isfile(v + ".json"):
+                os.remove(v + ".json")
         except OSError:
             continue                    # in use (a player has it open): next hour
         gone.append((game, os.path.basename(v), size, why))

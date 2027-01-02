@@ -7,6 +7,7 @@ only ticked; new hands out the next number; tag writes IDs; the weekly list carr
 the gate board prints the IDs first; 0.134.0: one line per feature, games and rows on hold left out, the tidy, the
 live list. Nothing is pushed. Exit 0 = pass."""
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -129,6 +130,21 @@ check(rc == 0 and "b011" not in board, "closing GX-002 too takes the two-ID row 
 rc, out = fid(["new", "game-x", "the hand wall"])
 check(rc == 0 and out.strip().splitlines()[-1] == "GX-004", "new gives the next free number (GX-004)")
 check("- GX-004 the hand wall" in read("feature-ids.md"), "... and writes it under the game's heading")
+# F-819 (0.146.2): a new ID says that its board row is still to be written, or writes it
+_r = subprocess.run([sys.executable, FID, "new", "game-x", "said and rowed", "--board", B, "--no-commit"], capture_output=True, text=True, encoding="utf-8", env=ENV)
+check(_r.stdout.strip().splitlines()[-1] == "GX-005" and "NO BOARD ROW carries it yet" in _r.stdout and "[ID GX-005]" not in read("status/game-x.md"),
+      "F-819: new without --row says the board row is still to be written (and the ID stays the last line)")
+_r = subprocess.run([sys.executable, FID, "new", "game-x", "rowed by the tool", "--row", "build the wall grab", "--board", B, "--no-commit"], capture_output=True, text=True, encoding="utf-8", env=ENV)
+check(_r.stdout.strip().splitlines()[-1] == "GX-006" and "  [PD] `[ID GX-006]` build the wall grab" in read("status/game-x.md") and "NO BOARD ROW" not in _r.stdout,
+      "F-819: new --row writes the [PD] row with the ID onto the board")
+_r = subprocess.run([sys.executable, FID, "new", "game-x", "a test row", "--row", "wear it: the wall", "--gate", "vr user", "--board", B, "--no-commit"], capture_output=True, text=True, encoding="utf-8", env=ENV)
+check("  [VR USER] `[ID GX-007]` wear it: the wall" in read("status/game-x.md"), "F-819: --gate gives the row another tag")
+_sx = [l for l in read("status/game-x.md").splitlines() if "GX-006" not in l and "GX-007" not in l]
+with open(os.path.join(B, "status", "game-x.md"), "w", encoding="utf-8", newline="\n") as _f:
+    _f.write("\n".join(_sx) + "\n")
+_fi = [l for l in read("feature-ids.md").splitlines() if not re.match(r"- GX-00[567] ", l)]
+with open(os.path.join(B, "feature-ids.md"), "w", encoding="utf-8", newline="\n") as _f:
+    _f.write("\n".join(_fi) + "\n")
 
 # 7. tag: suggestion, then writing
 rc, out = fid(["tag", "game-x"])
@@ -189,6 +205,26 @@ rc, out = sh(["bash", gate, B], env=dict(ENV, LANES_NO_FETCH="1"))
 row = [l for l in out.splitlines() if "moving parts" in l]
 check(bool(row) and row[0].split("moving parts")[0].find("GX-001") >= 0 and "[ID" not in row[0],
       "gate-scan prints the ID at the front of the row, not inside it (%s)" % (row[0].strip()[:90] if row else out[-200:]))
+
+# F-816 (0.146.2): the board's row loop starts no helper program per row (five per row made 900 rows take 2 min 32 s
+# on Windows, holding the save queue of whoever ran it beside a save); the one allowed is the old-shell fallback
+with open(gate, encoding="utf-8") as f:
+    _loop = f.read().split("while IFS= read -r row; do", 1)[1].split("done < <(printf", 1)[0]
+check(len([l for l in _loop.splitlines() if "$(" in l.replace("$((", "") and not l.strip().startswith("#")]) == 1,
+      "F-816: the gate board's row loop runs no helper program per row (%d line(s) that do)" % len([l for l in _loop.splitlines() if "$(" in l.replace("$((", "") and not l.strip().startswith("#")]))
+with open(os.path.join(B, "status", "game-x.md"), encoding="utf-8") as f:
+    _gx = f.read()
+_extra = "  [vr user @home] `[ID GX-001 \u2705]` `[ID GX-777]` the speed check row, second ID open\n"
+with open(os.path.join(B, "status", "game-x.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(re.sub(r"(?m)^(OPEN \([^\n]*\n)", lambda m: m.group(1) + _extra, _gx, count=1))
+git(["add", "status/game-x.md"]); git(["commit", "-q", "-m", "a row with a ticked and an open ID"]); git(["update-ref", "refs/remotes/origin/main", "HEAD"])
+rc, out = sh(["bash", gate, B], env=dict(ENV, LANES_NO_FETCH="1"))
+row = [l for l in out.splitlines() if "the speed check row" in l]
+check(bool(row) and "GX-777 the speed check row" in row[0] and "GX-001" not in row[0] and "[ID" not in row[0] and "`" not in row[0],
+      "F-816: a small-letter two-word tag, a ticked ID dropped, the open one in front: as before (%s)" % (row[0].strip()[:90] if row else out[-300:]))
+with open(os.path.join(B, "status", "game-x.md"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(_gx)
+git(["add", "status/game-x.md"]); git(["commit", "-q", "-m", "back"]); git(["update-ref", "refs/remotes/origin/main", "HEAD"])
 
 # 0.131.0: a note line under the OPEN line, before the first row, is not the end of the block (Mad Max and Prototype,
 # 2026-12-05: `show` listed nothing and `close` found no row)
@@ -306,6 +342,24 @@ for words, want in (("**THE PLAN WAITS FOR TEFA'S YES**: the trees", True), ("\u
                     ("**LOOK AT THE GLOVES TOGETHER** (built)", False), ("wear b012: does the reload feel right?", False)):
     check(FIDMOD.Row(0, ["  [USER] `[ID GW-007]` " + words]).asks is want, "F-773: %s = %s" % (words[:40].encode("ascii", "ignore").decode(), "a question" if want else "a test"))
 check(not FIDMOD.Row(0, ["  [VR USER] `[ID GW-007]` waits for Tefa's yes"]).asks, "F-773: a [VR USER] row is always a test")
+# F-773 again (0.146.1): more ways of asking, and a research row with nothing built is no finished feature
+for words, want in (("**A YES IS ASKED FOR: THE PLAN FOR REDUX IN THE HEADSET** (written 2026-12-31, nothing of it built)", True),
+                    ("**THE NEW HOLSTER PLAN** needs Tefa's yes before a line is written", True),
+                    ("**THE GLOVES**: look at them together, b014", False)):
+    check(FIDMOD.Row(0, ["  [USER] `[ID GW-007]` " + words]).asks is want, "F-773 again: %s = %s" % (words[:40], "a question" if want else "a test"))
+for gate, words, want in (("FLAT", "**ONE START: DOES REDUX TAKE A NEW RULE WRITTEN AS TEXT?** (prepared 2026-12-31): start it, look at the lamp", True),
+                          ("USER", "**THE PLAN** (written, nothing of it built): one yes", True),
+                          ("FLAT", "**DOES THE KNIFE HIT NOW?** b041 installed: swing at the crate", False),
+                          ("VR USER", "wear b036: the reload", False),
+                          ("PD", "**DOES THE GAME KEEP ITS OWN TWO-EYE DRAWING?** read the frame routine", False)):
+    check(FIDMOD.Row(0, ["  [%s] `[ID GW-007]` %s" % (gate, words)]).research is want, "F-773 again: [%s] %s = %s" % (gate, words[:34], "nothing built" if want else "a built test or work"))
+sys.path.insert(0, os.path.dirname(FID))
+import shiptest as SHIPMOD
+_rows = [FIDMOD.Row(0, ["  [USER] `[ID GW-008]` **A YES IS ASKED FOR: THE PLAN** (nothing of it built)"]),
+         FIDMOD.Row(1, ["  [FLAT] `[ID GW-008]` **ONE START: DOES THE GAME TAKE A NEW RULE?** (prepared): start it once"]),
+         FIDMOD.Row(2, ["  [FLAT] `[ID GW-009]` b041 installed: swing at the crate"])]
+check(SHIPMOD.state_of(_rows, "GW-008") == "work" and SHIPMOD.state_of(_rows, "GW-009") == "test",
+      "F-773 again: a plan that waits and one research start are work, not 'built, a test waits'; a real test still is")
 with open(os.path.join(B3, "status", "game-w.md"), "w", encoding="utf-8", newline="\n") as f:
     f.write("## 1. Game W\n\nOPEN (2026-12-31):\n  [USER] `[ID GW-001]` **THE PLAN WAITS FOR TEFA'S YES**\n"
             "  [VR USER] `[ID GW-002]` wear b036\n\n### Log\n")

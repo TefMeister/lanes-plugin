@@ -40,6 +40,7 @@ name starts it anyway (the person's word, never the model's).
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -844,10 +845,17 @@ class hold:
     def __exit__(self, *_exc):
         if self.held:
             try:
-                release(FL.conf(), self.name, self.project)
+                # F-808 (0.146.1): one more go when GitHub was busy with another window's save: the file here was
+                # gone, the GitHub copy stayed, and `status` showed the job as held 25 minutes after its tool ended
+                if not release(FL.conf(), self.name, self.project)[0]:
+                    time.sleep(RELEASE_RETRY_S)
+                    release(FL.conf(), self.name, self.project)
             except Exception:
                 pass
         return False
+
+
+RELEASE_RETRY_S = 5
 
 
 def held_by(name, project, session):
@@ -1080,11 +1088,31 @@ def doc_text():
            % free_rows, "`clash.py audit` refuses a new one without a row.", ""])
 
 
+def clear_ended(c, b):
+    """F-808 (0.146.1): locks of THIS PC whose program has ended hold nothing (dead_tool_lock), but they stood in the
+    list as held until somebody typed `clash.py release`. They are given back here; returns the lines to say."""
+    me, out = FL.me(c), []
+    for rec in local_locks() + remote_locks(b):
+        if rec["job"] in JOBS and dead_tool_lock(rec, me):
+            k = key(rec["job"], rec["project"])
+            if rec.get("where") == "GitHub":
+                if os.path.isfile(os.path.join(LOCAL_DIR, k + ".lock")):
+                    continue                    # a live file here: the job is held anew, this copy is its own
+                ok = FL.push_change(b, None, "clash guard: %s gives back %s (its program ended)" % (me, k), rel=rec["rel"])
+            else:
+                ok = release(c, rec["job"], rec["project"])[0]
+            out.append("CLASH GUARD: %s was left over from a program that has ended; %s." % (
+                k, "given back now" if ok else "it blocks nothing, and could not be removed from GitHub just now"))
+    return out
+
+
 def status(c):
     b = FL.board(c)
     if b:
         FL.git(b, "fetch", "-q", "--no-write-fetch-head", "origin", timeout=GIT_TIMEOUT_S)
-    recs = local_locks() + remote_locks(b)
+    for line in clear_ended(c, b):
+        print(line)
+    recs = [r for r in local_locks() + remote_locks(b) if not dead_tool_lock(r, FL.me(c))]
     if not recs:
         print("CLASH GUARD: nothing held.")
     for r in recs:

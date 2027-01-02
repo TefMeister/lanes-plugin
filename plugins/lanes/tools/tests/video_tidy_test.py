@@ -68,6 +68,21 @@ def main():
         open(idx, "w", encoding="utf-8").write("run,game,date,time\nr1,game-d,"
                                                + time.strftime("%Y-%m-%d,%H-%M-%S", when) + "\n")
 
+        # F-797 (0.146.1): the rider's own videos that lost their info file
+        def lost(game, name, days):
+            p = video(rec, game, name, at(days), at(days) + 60000)
+            os.remove(p + ".json")
+            os.utime(p, (now - days * 86400, now - days * 86400))
+            return p
+        lost_old = lost("game-e", "begone_lost_old.mp4", 20)
+        lost_new = lost("game-f", "begone_lost_new.mp4", 2)
+        lost_now = lost("game-g", "begone_lost_now.mp4", 0)
+        lost_hand = lost("game-e", "boss-clip.mp4", 40)
+        seen = {os.path.basename(v): why for _, v, _, _, why in vt.verdicts(now=now, root=rec)}
+        check({"begone_lost_old.mp4", "begone_lost_new.mp4", "begone_lost_now.mp4"} <= set(seen) and "boss-clip.mp4" not in seen,
+              "F-797: the rider's own videos without an info file are seen; a hand-named one is left alone")
+        check("may still be recording" in seen.get("begone_lost_now.mp4", ""), "F-797: one written to within the hour is left alone")
+
         gone = {name for _, name, _, _ in vt.tidy(now=now, root=rec)}
         check("begone_old.mp4" in gone and not os.path.exists(old_day) and not os.path.exists(old_day + ".json"),
               "a video from an earlier day goes once the game is tested again (and its .json with it)")
@@ -78,7 +93,10 @@ def main():
         check(os.path.exists(waits), "a video whose jitter frames are not cut yet stays, however old")
         check(os.path.exists(by_hand) and os.path.exists(named_so), "a clip somebody started by hand stays, however old and whatever its name")
         check("begone_auto.mp4" in gone, "the rider's own goes")
-        check(os.path.isfile(vt.REMOVED_LOG) and len(open(vt.REMOVED_LOG).read().splitlines()) == 3,
+        check("begone_lost_old.mp4" in gone and not os.path.exists(lost_old), "F-797: a lost-info video older than two weeks goes")
+        check(os.path.exists(lost_new) and os.path.exists(lost_now) and os.path.exists(lost_hand),
+              "F-797: a young one, one written to just now, and a hand-named one all stay")
+        check(os.path.isfile(vt.REMOVED_LOG) and len(open(vt.REMOVED_LOG).read().splitlines()) == 4,
               "every removal is written down")
 
         os.makedirs(os.path.join(bc.data_dir(t_jit), "game-d", "r1"), exist_ok=True)

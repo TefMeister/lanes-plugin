@@ -24,10 +24,17 @@ RULES = [
     ("F-734", "docs/PROTOCOL.md", "made in ANY session"),
     ("F-734", "hooks/tools-rule", "measure its window"),
     ("F-734", "commands/pd.md", "windowcheck"),
+    ("F-813", "commands/pd.md", "The board is the one exception: it has ONE copy on the PC"),
+    ("F-813", "docs/PROTOCOL.md", "The board is the one exception: it has ONE copy on the PC"),
     ("F-744", "docs/PROTOCOL.md", "`backstage.FrontAside`"),
     ("F-746", "docs/PROTOCOL.md", "A question for the NEXT job goes into its prompt"),
     ("F-746", "commands/next.md", "never asked at the end of this session"),
     ("F-746", "tools/handon.py", "a question only this job needs"),
+    ("0.146.0", "commands/next.md", "yes to the chain is the yes to each hand-on in it"),
+    ("0.146.0", "commands/next.md", "## When this window gets long, or the work changes: a new window"),
+    ("0.146.0", "docs/PROTOCOL.md", "## When this window gets long, or the work changes: a new window"),
+    ("0.146.0", "docs/PROTOCOL.md", "never end on a question"),
+    ("0.146.0", "commands/fullauto.md", "carries the new-window rule by itself"),
     ("F-121", "docs/PROTOCOL.md", "**Launch** says which program build and which of our files a launch loads"),
 ]
 

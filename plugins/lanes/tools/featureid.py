@@ -15,6 +15,9 @@ game: `## The Darkness (DRK) <!-- the-darkness-vr -->`.
 
     python featureid.py prefix <project> <PREFIX> ["<title>"]   give a game its prefix (once)
     python featureid.py new <project> "<what the feature is>"      the next free ID, written to feature-ids.md
+                        [--row "<what is to do>" [--gate "VR USER"]]   ... and its board row with it (a [PD] row unless
+                                                                       --gate says another); without --row it says that
+                                                                       the row is still to be written (F-819)
     python featureid.py tag <project>                              open rows with no ID, each with a suggested ID
     python featureid.py tag <project> 3=DRK-015 5=new ...          write those IDs onto rows 3 and 5
     python featureid.py show <project> [<ID>]                      the open rows with IDs (or one ID's rows)
@@ -87,7 +90,15 @@ ROW_HOLD_RE = re.compile(r"⏸️ ?HOLD\b|\[HOLD\]")
 ANSWER_RE = re.compile(r"\b(?:ANSWERED|MOVED ON|REPLACED by|PARKED by|Ticked done|DONE ON [A-Z]+'S WORD|"
                        r"this was done already)\b|^\W*✅|\bWORN\b[^.\n]{0,90}?\b%s\s*:\s*[\"*_]")
 ASKS_RE = re.compile(r"❓|\bquestion for\b|\bfor %s\s*:|\bwaits? for (?:%s's|your|a|the) (?:yes|word|answer|decision)\b"
-                     r"|^\W*(?:may|shall|should|do|does|keep|leave|want)\b[^.?]{0,120}\?")
+                     r"|^\W*(?:may|shall|should|do|does|keep|leave|want)\b[^.?]{0,120}\?"
+                     # F-773 again (0.146.1): 'A YES IS ASKED FOR: THE PLAN ...', 'needs Tefa's yes', 'for Tefa's yes'
+                     r"|\b(?:a|your|%s's) (?:yes|word|decision) is (?:asked for|needed|wanted)\b"
+                     r"|\b(?:needs?|asks? for|for) (?:%s's|your) (?:yes|word|decision)\b")
+# F-773 again (0.146.1): a test row that says nothing is built, or whose headline only asks what the game does (one trial
+# start for research), is no built feature waiting for its test. A word of a build in the row makes it a test again.
+NOTHING_BUILT_RE = re.compile(r"\bnothing (?:of (?:it|this) )?(?:is |was |has been )?built\b|\bnot built yet\b", re.I)
+ONLY_ASKS_RE = re.compile(r"^\W*(?:[A-Za-z][A-Za-z ]{0,30}:\s*)?(?:does|do|is|are|can|will|what|which|how)\b[^.?]{0,140}\?", re.I)
+BUILT_WORD_RE = re.compile(r"\b(?:built|installed|wear|worn|b\d{2,4}|build \d+)\b", re.I)
 LIVE = "headset-list.txt"
 JOB = ("headsetlist", "7", "the weekly headset list",
        "the weekly headset tick list: every test waiting for you, one line each with its feature ID; put an x on "
@@ -166,7 +177,16 @@ class Row:
     def asks(self):
         """0.145.1 (F-773): a [USER] row that puts a question to the person (a design that waits for a yes) is no test: nothing
         was built yet"""
-        return self.gate == "USER" and bool(re.search(ASKS_RE.pattern % ((re.escape(person()),) * 2), self.plain(320), re.I))
+        return self.gate == "USER" and bool(re.search(ASKS_RE.pattern.replace("%s", re.escape(person())), self.plain(320), re.I))
+
+    @property
+    def research(self):
+        """F-773 again (0.146.1): a test row with nothing built behind it: it says so, or its headline only asks what the
+        game does and no word of a build stands in the row"""
+        if self.gate not in TEST_GATES:
+            return False
+        t = self.plain(100000)
+        return bool(NOTHING_BUILT_RE.search(t)) or bool(ONLY_ASKS_RE.search(t) and not BUILT_WORD_RE.search(t))
 
     def key(self):
         # 0.134.0: a hold written into the row never changes its key (a ticked list from before the hold still finds it)
@@ -510,8 +530,35 @@ def cmd_new(b, project, what, args):
     if not prefix:
         print("featureid: %s has no prefix yet: `featureid.py prefix %s <PREFIX>` first" % (project, project))
         return 2
+    # F-819 (0.146.2): `new` gave a number and wrote no board row, without a word that the row was still to be written,
+    # so a number could stay without one. `--row "<text>"` writes it (a [PD] row, or `--gate "VR USER"`); without it
+    # the tool says what is still to do. The ID stays the LAST line printed (scripts read it there).
+    text = args[args.index("--row") + 1].strip() if "--row" in args and args.index("--row") + 1 < len(args) else ""
+    gate = (args[args.index("--gate") + 1].strip().upper() if "--gate" in args and args.index("--gate") + 1 < len(args) else "PD")
+    if gate not in TEST_GATES + ("PD",):
+        print("featureid: --gate is one of PD, USER, FLAT, VR CLAUDE, VR USER")
+        return 2
+    path = status_path(b, project)
+    lines = read(path) or []
+    at = open_block(lines)[0] if text else None
+    if text and at is None:
+        print("featureid: %s's board has no OPEN block to put the row in; nothing written" % project)
+        return 2
     fid = add_entry(b, project, prefix, what)
-    save(b, [os.path.join(b, "feature-ids.md")], "Feature IDs: %s %s" % (fid, what[:60]), args)
+    paths = [os.path.join(b, "feature-ids.md")]
+    if text:
+        lines.insert(at + 1, "  [%s] `[ID %s]` %s" % (gate, fid, text))
+        if re.search(r"\):\s*none\b.*$", lines[at]):
+            lines[at] = re.sub(r":\s*none\b.*$", ":", lines[at])
+        write(path, lines)
+        paths.append(path)
+    save(b, paths, "Feature IDs: %s %s" % (fid, what[:60]), args)
+    if text:
+        print("featureid: %s's board has its row: [%s] %s" % (project, gate, text[:80]))
+    else:
+        print("featureid: %s is in feature-ids.md only: NO BOARD ROW carries it yet. Write the row now (`  [PD] `[ID %s]` "
+              "<what is to do>` in %s's OPEN block), or let the tool: featureid.py new ... --row \"<what is to do>\" next time."
+              % (fid, fid, project))
     print(fid)
     return 0
 
@@ -877,7 +924,7 @@ def main(argv):
     if not b or not os.path.isdir(os.path.join(b, "status")):
         print("featureid: no board (lanes.conf `board =`, or --board <path>)")
         return 2
-    pos = [a for i, a in enumerate(args) if not a.startswith("--") and not (i and args[i - 1] in ("--quote", "--board", "--row"))]
+    pos = [a for i, a in enumerate(args) if not a.startswith("--") and not (i and args[i - 1] in ("--quote", "--board", "--row", "--gate"))]
     if not pos:
         print(__doc__)
         return 2

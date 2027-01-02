@@ -10,7 +10,6 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import datetime
 
 T = tempfile.mkdtemp(prefix="lanes-gamewait-")
 STATE, WINDOWS = os.path.join(T, "state"), os.path.join(T, "windows")

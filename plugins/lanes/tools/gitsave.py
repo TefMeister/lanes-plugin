@@ -123,18 +123,26 @@ def place(repo):
     """0.145.1 (F-755): the folder of a repo given by its name, as the other tools take it: the board, a clone under the
     clone folder, the builds store. A path stays what it is; "" when nothing on this PC has that name."""
     folder = os.path.expanduser(repo)
-    if os.path.isdir(folder):
-        return folder
-    if not re.fullmatch(r"[\w.-]+", repo):
-        return ""
+    bare = bool(re.fullmatch(r"[\w.-]+", repo)) and repo not in (".", "..")
+    if not bare:
+        return folder if os.path.isdir(folder) else ""
+    # F-810 (0.146.1): a bare name is looked up by NAME first. Until then a folder of that name under wherever the
+    # command was typed won: `save claude-memory` from the clone folder and `save TefMeister` from the home folder each
+    # found an old second copy there and said "nothing changed" while the real one had changes.
     import doorman
     conf = doorman.conf()
     if repo in ("board", "builds") and conf.get(repo) and top_of(doorman.expand(conf[repo])):
         return doorman.expand(conf[repo])            # what every Lanes text calls them, whatever the folder's name
     named = [doorman.expand(conf[k]) for k in ("board", "builds") if conf.get(k)]
     named += [os.path.join(doorman.expand(conf.get("root") or "~/github-backups"), repo)]
-    return next((p for p in named if os.path.basename(p.rstrip("/\\")).lower() == repo.lower() and top_of(p)
-                 and os.path.isdir(p)), "")
+    by_name = next((p for p in named if os.path.basename(p.rstrip("/\\")).lower() == repo.lower() and top_of(p)
+                    and os.path.isdir(p)), "")
+    if by_name:
+        if os.path.isdir(folder) and top_of(folder) and not os.path.samefile(top_of(folder), top_of(by_name)):
+            print("gitsave: '%s' is taken as the copy Lanes works in (%s), not the other copy of that name in this folder"
+                  % (repo, tilde(by_name)))
+        return by_name
+    return folder if os.path.isdir(folder) else ""
 
 
 def key_of(folder):
@@ -303,13 +311,20 @@ def hold(repo, wait_s=WAIT_S):
 
 
 # ----- a clone somebody was cut off in -----
-def git_since(t):
+GIT_PROGRAMS = "Get-Process git -ErrorAction SilentlyContinue"
+
+
+def git_since(t, programs=GIT_PROGRAMS):
     """True when a git that started before time t still runs on this PC (it may own what was made at t), or it cannot
-    be told. A git started later cannot: on a busy PC some git always runs, and the lock would never go."""
+    be told. A git started later cannot: on a busy PC some git always runs, and the lock would never go.
+    F-823 (0.146.2): a git that ENDED between being listed and being asked its start time was written as 0, "started
+    long ago", so on a PC where other windows were saving an old lock was sometimes kept. One that is gone owns
+    nothing and is left out; 0 is only for a git that still runs and will not say when it started."""
     if os.name != "nt":
         return hidden.run(["pgrep", "-x", "git"], capture_output=True).returncode == 0
-    ps = ("@(Get-Process git -ErrorAction SilentlyContinue | ForEach-Object { try { "
-          "([DateTimeOffset]$_.StartTime).ToUnixTimeSeconds() } catch { 0 } }) -join ' '; 'ok'")
+    ps = ("@(" + programs + " | ForEach-Object { $p = $_; try { "
+          "([DateTimeOffset]$p.StartTime).ToUnixTimeSeconds() } catch { "
+          "if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) { 0 } } }) -join ' '; 'ok'")
     try:
         r = hidden.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True,
                        errors="replace", timeout=20)
@@ -470,16 +485,37 @@ def commit_as_staged(repo, rel, message):
                 os.remove(left)
 
 
+def tilde(path):
+    home = os.path.expanduser("~")
+    p = os.path.abspath(path)
+    return ("~" + p[len(home):]).replace("\\", "/") if os.path.normcase(p).startswith(os.path.normcase(home)) else p.replace("\\", "/")
+
+
+NOISE_RE = re.compile(r"^(?:warning: |hint: )|LF will be replaced by CRLF|CRLF will be replaced by LF", re.I)
+
+
+def reason(proc, what):
+    """F-809 (0.146.1): why git refused, in its own most telling line. The last line was taken, and after a save of 20
+    new files that was git's line-ending warning, so the real reason was never shown. A `fatal:` or `error:` line
+    first, else the last line that is no warning; with warnings only, that is said, with git's exit code."""
+    lines = [l.strip() for l in (proc.stderr + "\n" + proc.stdout).splitlines() if l.strip()]
+    telling = [l for l in lines if re.match(r"(?:fatal|error): ", l)] or [l for l in lines if not NOISE_RE.search(l)]
+    if telling:
+        return telling[-1][:200]
+    return "%s and gave no reason (exit code %s%s): run it again, or `git commit` by hand in that copy to see" % (
+        what, proc.returncode, ", only %d line-ending warning(s)" % len(lines) if lines else "")
+
+
 def commit(repo, paths, message):
     """"done", "same" (nothing to save) or what git said"""
     rel = [os.path.relpath(p, repo).replace("\\", "/") if os.path.isabs(p) else p for p in paths]
     a = git(repo, "add", "-A", "--", *rel)
     if a.returncode != 0:
-        return (a.stderr.strip().splitlines() or ["git add failed"])[-1][:200]
+        return reason(a, "git add failed")
     if git(repo, "diff", "--cached", "--quiet", "--", *rel).returncode == 0:
         return "same"
     c = commit_as_staged(repo, rel, message) if may_run_bit(repo, rel) else git(repo, "commit", "-q", "-m", message, "--", *rel)
-    return "done" if c.returncode == 0 else ((c.stderr + c.stdout).strip().splitlines() or ["git commit failed"])[-1][:200]
+    return "done" if c.returncode == 0 else reason(c, "git commit failed")
 
 
 def send(repo):

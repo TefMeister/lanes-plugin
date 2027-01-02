@@ -32,4 +32,19 @@ check "appended at the bottom (oldest first)" 2026-11-29 $'# log\n\n## 2026-11-2
 check "newest first"                          2026-11-29 $'# log\n\n## 2026-11-29 (second)\n- b\n\n## 2026-11-21 (first)\n- a'
 check "one entry"                             2026-10-01 $'# log\n\n## 2026-10-01\n- a'
 
+# F-837 (2027-01-02): an inbox that is a record for ever (the ideas, word for word) was counted as 244 stalled hand-overs
+for r in ideas game; do
+  mkdir -p "$TMP/root/$r/inbox"; git -C "$TMP/root/$r" init -q
+  printf 'note\n' > "$TMP/root/$r/inbox/2026-01-01-gr-note.md"
+done
+mkdir -p "$TMP/root/ideas/modding-notes/inbox"; printf 'note\n' > "$TMP/root/ideas/modding-notes/inbox/2026-01-01-gr-real.md"
+printf 'inbox_records = ideas, other   # kept for ever\n' > "$TMP/fakehome/.claude/lanes.conf"
+said=$(HOME="$TMP/fakehome" USERPROFILE="$TMP/fakehome" LANES_CONFIG="$TMP/fakehome/.claude/lanes.conf" bash "$SCAN" "$TMP/root" 2>/dev/null |
+       sed -n '/^--- 1\./,/^--- 2\./p')
+has() { case "$said" in *"$1"*) [ "$2" = yes ] ;; *) [ "$2" = no ] ;; esac && echo "ok   $3" || { echo "FAIL $3"; fail=1; }; }
+has "  ideas/inbox/2026-01-01-gr-note.md" no "an inbox kept for ever is not counted as waiting"
+has "kept for ever, not counted: ideas/inbox" yes "... and the scan says it left it out"
+has "game/inbox/2026-01-01-gr-note.md" yes "another repo's inbox still is"
+has "ideas/modding-notes/inbox/2026-01-01-gr-real.md" yes "and so is a lane's own inbox inside that repo"
+
 [ "$fail" = 0 ] && echo "gs-scan since: all passed" || { echo "gs-scan since: FAILED"; exit 1; }

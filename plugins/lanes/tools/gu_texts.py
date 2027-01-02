@@ -83,10 +83,15 @@ STATUS_RE = re.compile(r"^#+\s*status\b|\bstatus:", re.I | re.M)
 HISTORY_RE = re.compile(r"\b(came in|came with|was|were|used to|until|earlier|formerly|previously|for one day|"
                         r"replaced by|history|changelog|old(?:er)? versions?)\b", re.I)
 
+# F-836 (0.146.3): "**Every download, by name (0.142.0).** One page ..." names the version a feature arrived in, the way our
+# own front pages date a paragraph; the word "download" beside it made it an old download. Written as a tag (v1.0.2), or
+# offered as the latest or current one, it still counts.
+ARRIVED_RE = re.compile(r"\*\*(?![^*]*\b(?:latest|newest|current)\b)[^*]*\((\d+\.\d+\.\d+)\)[.:]?\*\*", re.I)
+
 
 def points_at_older(line, latest):
     """a line that offers a version older than the newest release as the current one"""
-    vs = versions(line)
+    vs = versions(ARRIVED_RE.sub("", line))
     return bool(vs and CURRENT_RE.search(line) and not HISTORY_RE.search(line) and latest not in vs
                 and any(v < latest for v in vs))
 

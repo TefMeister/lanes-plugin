@@ -38,7 +38,10 @@ for cand in python3 python py; do
   command -v "$cand" >/dev/null 2>&1 && "$cand" -c "" >/dev/null 2>&1 && { PY="$cand"; break; }
 done
 [ -n "$PY" ] || { echo "STOP: no python found"; exit 1; }
-"$PY" "$HERE/gentle.py" shell $$ "the release's check"; export LANES_GENTLE=1      # F-523: beside live work it steps aside
+# F-523, F-824: a release never runs beside a game; the two test sets look again on the way
+"$PY" "$HERE/gentle.py" shell $$ "the release's check" --until-closed \
+  || { echo "STOP: a game never closed. Nothing was tagged or published."; exit 1; }
+export LANES_GENTLE=1
 
 stop() { echo; echo "STOP: $*"; echo "Nothing was tagged or published."; exit 1; }
 ok() { echo "  ok    $*"; }
@@ -109,6 +112,8 @@ if [ "$hooks_rc" -ne 0 ]; then
   stop "the hooks test failed"
 fi
 ok "hooks test passed"
+
+"$PY" "$HERE/gentle.py" hold "the release's check" || stop "a game never closed"
 
 # 6. no black windows (0.125.1, 2026-11-26: they came back with new versions three times, each new tool repeating the
 # mistake). Every process start goes through tools/hidden.py, and a live run proves no console window shows.

@@ -195,7 +195,7 @@ def state_of(rows, fid, traces=None):
     mine = [r for r in rows if fid in r.ids(open_only=False)]
     if not mine:
         return "done" if traces is None or re.search(r"\b%s\b" % re.escape(fid), traces) else "idea"
-    return "test" if any(r.gate in F.TEST_GATES and not r.asks for r in mine) else "work"
+    return "test" if any(r.gate in F.TEST_GATES and not r.asks and not r.research for r in mine) else "work"
 
 
 def traces_of(b, project, board_text):

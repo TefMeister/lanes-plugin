@@ -1283,7 +1283,7 @@ def profile_cell(conf, pushed, snap):
             # The row must be as new as the session's own last work there. Until 0.107.0 it had to carry TODAY's
             # date, so a session that ran past midnight was told its rows were behind when they were right (rows dated
             # 11-09, work committed 11-09 19:33, box printed 11-10).
-            if mmdd >= day[5:] or (mmdd[:2] == "01" and day[5:7] == "12"):     # a January row after December work
+            if row_as_new(mmdd, day):
                 fine += 1
             else:
                 behind.append("\"%s\" (%s)" % (title[:PROFILE_TITLE_CHARS], mmdd))
@@ -1291,6 +1291,27 @@ def profile_cell(conf, pushed, snap):
         return "⚠️ this session's work is not on its row yet: %s. Refresh the row, its INDEX.json stage, and Recent " \
                "Activity if it moved forward" % ", ".join(behind)
     return "%s up to date" % plural(fine, "row", "rows") if fine else ""
+
+
+def row_as_new(mmdd, day):
+    """True when a front-page row dated 'MM-DD' (rows carry no year) is as new as work done on 'YYYY-MM-DD'. The
+    row's date is read as the one nearest to the work's day, so a 01-02 row is newer than work of 12-31, and a 12-31
+    row is OLDER than work of 01-01 (F-820: until 0.146.1 the plain text comparison called that December row up to
+    date on New Year's Day, and the release check could not pass that day)."""
+    try:
+        work = datetime.strptime(day, "%Y-%m-%d").date()
+        month, dom = int(mmdd[:2]), int(mmdd[3:])
+    except ValueError:
+        return mmdd >= day[5:]
+    best = None
+    for year in (work.year - 1, work.year, work.year + 1):
+        try:
+            row = work.replace(year=year, month=month, day=dom)
+        except ValueError:                      # 02-29 in a year that has none
+            continue
+        if best is None or abs((row - work).days) < abs((best - work).days):
+            best = row
+    return best is not None and best >= work
 
 
 def work_day(r, sub=""):

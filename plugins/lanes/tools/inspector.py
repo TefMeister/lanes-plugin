@@ -862,7 +862,15 @@ def main(argv):
         results = check_files([os.path.join(repo, r) for r in listing], baseline=False, session=session)
         for (r, p), (rec, raised, cleared) in results.items():
             print(f"INSPECTOR review of {project_name(r, p)}: {len(raised)} finding(s) raised, written to {rec.path}")
-        return 0
+        # F-838: a repo that is not watched was passed over without a word, and the review looked done
+        unwatched = sorted({project_name(repo, p) for p in {project_prefix(repo, r) for r in listing}
+                            if not repo_allowed(repo, p)})
+        if unwatched:
+            print(f"INSPECTOR: NOT LOOKED AT: {', '.join(unwatched)}. `inspector_repos` in lanes.conf names the projects it "
+                  "watches; add the name there to have it reviewed.")
+        elif not results:
+            print(f"INSPECTOR: {project_name(repo, prefix)} has no source files to review.")
+        return 3 if unwatched and not results else 0
     if cmd == "gate":
         msg = gate(repo, "--all" in rest)
         print(msg or "INSPECTOR: nothing holds this commit.")
